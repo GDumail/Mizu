@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.0.9",
+    "title": "Calm portraits & UI touch-ups",
+    "changes": [
+      "Fixed koi portraits flickering wildly in the capture card and the collection: each portrait now keeps its own body and sways smoothly instead of re-rolling a random pose every frame",
+      "Tips and notifications use rounded corners instead of a full pill shape, and wrap nicely on long texts",
+      "The season / weather HUD card now has rounded corners",
+      "The settings button uses a burger menu icon (three lines) instead of the sun-like gear"
+    ]
+  },
+  {
     "version": "0.0.8",
     "title": "Much faster CI",
     "changes": [

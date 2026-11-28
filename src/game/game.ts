@@ -751,16 +751,32 @@ function hsl(h: number): RGB {
   return [f(0), f(8), f(4)];
 }
 
-/** Draws a koi genome into a small square canvas (HUD portrait, collection cards). */
+interface PortraitState { b: KoiBody; sp: KoiSprite; genome: KoiGenome; last: number }
+const portraits = new WeakMap<HTMLCanvasElement, PortraitState>();
+
+/**
+ * Draws a koi genome into a small square canvas (HUD portrait, collection cards, capture card).
+ * Each canvas keeps its own body so animated portraits sway smoothly instead of re-rolling a pose
+ * every frame; static portraits (time = 0) are fully deterministic.
+ */
 export function renderPortrait(cv: HTMLCanvasElement, genome: KoiGenome, time = 0) {
   const S = cv.width;
   const c = cv.getContext('2d')!;
+  let st = portraits.get(cv);
+  if (!st || st.genome !== genome) {
+    const h = -Math.PI * 0.72;
+    const b = new KoiBody(Math.cos(h) * S * 0.42, Math.sin(h) * S * 0.42, h, S * 0.92);
+    b.phase = 0; b.finPhase = 0;
+    for (let i = 0; i < 30; i++) b.update(1 / 60, 0, 0, 0, i / 60);
+    st = { b, sp: new KoiSprite(), genome, last: time };
+    portraits.set(cv, st);
+  } else {
+    // idle sway in place: the tail keeps a lazy beat, the body never moves
+    const dt = Math.min(0.05, Math.max(0, time - st.last));
+    st.last = time;
+    if (dt > 0) st.b.update(dt, 0, 0, 0, time);
+  }
   c.clearRect(0, 0, S, S);
-  const h = -Math.PI * 0.72;
-  const L = S * 0.92;
-  const b = new KoiBody(Math.cos(h) * S * 0.42, Math.sin(h) * S * 0.42, h, L);
-  for (let i = 0; i < 30; i++) b.update(1 / 60, 0, 0, 0, i / 60);
-  const sp = new KoiSprite();
-  rasterizeKoi(sp, b, genome, { camX: 0, camY: 0, ppu: 1, w: S, h: S }, { water: [47, 115, 117], depthTint: 0, light: 1, time });
-  if (sp.w) c.drawImage(sp.canvas, 0, 0, sp.w, sp.h, sp.ox, sp.oy, sp.w, sp.h);
+  rasterizeKoi(st.sp, st.b, genome, { camX: 0, camY: 0, ppu: 1, w: S, h: S }, { water: [47, 115, 117], depthTint: 0, light: 1, time });
+  if (st.sp.w) c.drawImage(st.sp.canvas, 0, 0, st.sp.w, st.sp.h, st.sp.ox, st.sp.oy, st.sp.w, st.sp.h);
 }

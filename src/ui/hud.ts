@@ -13,7 +13,7 @@ export class Hud {
   private weather = el('div', 'weather');
   private dial: HTMLCanvasElement = el('canvas', 'dial');
   portrait: HTMLCanvasElement = el('canvas');
-  btnSettings = cbtn(ICONS.gear, '', 'settings');
+  btnSettings = cbtn(ICONS.menu, '', 'settings');
   btnCollection = cbtn(ICONS.grid, '', 'collection');
   private lastEnv = '';
   private toastEl = el('div', 'toast');
