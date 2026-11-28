@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.0.12",
+    "title": "The water tiles are back, lit one by one",
+    "changes": [
+      "Restored the original water caustic tiles exactly as they were (v0.0.10 pattern, motion, lines and drifting light masks)",
+      "Removed only the synchronized flash: cells squeezed by their neighbours used to fill with light on every tile at the same moment; they now fade out softly instead",
+      "Tiles now light up individually: around 3-4 random cells across the screen fill with light every 200 ms, following their animated shape exactly, then fade out within about 1-1.5 s"
+    ]
+  },
+  {
     "version": "0.0.11",
     "title": "Caustic cells light up one by one",
     "changes": [
