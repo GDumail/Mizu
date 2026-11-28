@@ -8,10 +8,11 @@ interface P { x: number; y: number; vx: number; vy: number; age: number; life: n
 /** Lightweight world-space pixel particles (sparkles, capture bursts, falling stars). */
 export class Particles {
   list: P[] = [];
+  cap = 600;
   private layer = new PixelLayer();
 
   add(x: number, y: number, vx: number, vy: number, life: number, c: RGB, kind: 0 | 1 | 2 = 0, tx?: () => [number, number]) {
-    if (this.list.length > 600) this.list.shift();
+    if (this.list.length > this.cap) this.list.shift();
     this.list.push({ x, y, vx, vy, age: 0, life, c, kind, tx });
   }
 

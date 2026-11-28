@@ -18,7 +18,16 @@ if (save.settings.lang) setLang(save.settings.lang);
 const hud = new Hud(ui);
 const game = new Game(save, hud);
 const card = new CaptureCard(ui);
-game.onCapture = e => card.push(e);
+game.onCapture = e => {
+  card.push(e);
+  if (game.save.koi.length >= 2) tip('collection', 'tip.collection', 4200);
+};
+/** One-time tips, remembered in the save. */
+function tip(id: string, k: Parameters<typeof t>[0], delay = 0) {
+  if (game.save.hints?.includes(id)) return;
+  (game.save.hints ??= []).push(id);
+  setTimeout(() => hint(t(k)), delay);
+}
 game.onHint = k => hint(t(k));
 game.onBiome = b => hud.toast(t('biome.zone'), t(('biome.' + b) as Parameters<typeof t>[0]));
 const actions = new ActionBar(ui, game);
@@ -64,6 +73,8 @@ const openSettings = () => {
 };
 hud.btnSettings.onclick = () => { sound.tap(3); openSettings(); };
 hud.btnCollection.onclick = () => { sound.tap(1); openCollection(); };
+hud.card.style.cursor = 'pointer';
+hud.card.onclick = () => { sound.tap(2); openCollection(); };
 game.input.on('collection', openCollection);
 game.input.on('action', () => actions.fire(0));
 game.input.on('action2', () => actions.fire(1));
@@ -73,11 +84,21 @@ if (import.meta.env.DEV) (window as unknown as { game: Game }).game = game;
 
 // main loop
 let last = performance.now();
+let cost = 8, slowFor = 0, fastFor = 0;
 function frame(now: number) {
   const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
   last = now;
+  const t0 = performance.now();
   game.update(dt);
   game.render(dt);
+  // auto quality: step down when frames get expensive, back up when there is headroom
+  cost += (performance.now() - t0 - cost) * 0.05;
+  if (game.playing && !document.hidden) {
+    slowFor = cost > 13 ? slowFor + dt : 0;
+    fastFor = cost < 5 ? fastFor + dt : 0;
+    if (slowFor > 3 && game.quality > 0) { game.quality--; slowFor = 0; game.resize(); game.particles.cap = game.quality ? 600 : 250; }
+    if (fastFor > 20 && game.quality < 2) { game.quality++; fastFor = 0; game.resize(); game.particles.cap = 600; }
+  }
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
@@ -85,11 +106,29 @@ requestAnimationFrame(frame);
 document.addEventListener('visibilitychange', () => { if (document.hidden) game.persist(); });
 addEventListener('pagehide', () => game.persist());
 
+// Android hardware back: close what is open, otherwise open settings (never quits by accident)
+const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
+if (cap?.isNativePlatform?.()) {
+  import('@capacitor/app').then(({ App }) => {
+    App.addListener('backButton', () => {
+      if (collection.isOpen) collection.close();
+      else if (settings.isOpen) settings.close();
+      else openSettings();
+    });
+    App.addListener('pause', () => game.persist());
+  });
+} else if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
+
 showTitle(ui).then(() => {
   sound.unlock().then(applySettings);
   applySettings();
   game.playing = true;
   hud.show(true);
   actions.show(true);
+  const src = matchMedia('(pointer: coarse)').matches ? 'tip.moveTouch' : navigator.getGamepads?.().some(Boolean) ? 'tip.movePad' : 'tip.moveKeys';
+  tip('move', src, 1400);
+  game.onActiveChange = (prev => () => { prev?.(); if (game.actives.length && game.playing) tip('ability', 'tip.ability', 600); })(game.onActiveChange);
   hud.updateEnv(game.env);
 });

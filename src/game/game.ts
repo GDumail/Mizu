@@ -18,7 +18,7 @@ import { biomeAt, dominant, LUCK_MUL, streamFlow, weighted, type BiomeId, type B
 import { Caustics, noiseTile, PondFloor } from './world/pond';
 import { LilyPads, Surface } from './world/surface';
 
-interface Fish { body: KoiBody; genome: KoiGenome; species: Species; sprite: KoiSprite; depth: number }
+interface Fish { body: KoiBody; genome: KoiGenome; species: Species; sprite: KoiSprite; depth: number; baseDepth: number; kissT: number }
 interface Npc extends Fish {
   wander: number; pace: number; seed: number; fade: number; dying: boolean;
   progress: number; ticks: number; flee: number; calmT: number; captured: boolean;
@@ -74,6 +74,8 @@ export class Game implements ActiveHost {
   onBiome?: (b: BiomeId) => void;
   private flowT = 0;
   private mythicNear = 0;
+  /** 2 = full, 1 = reduced, 0 = low (auto-tuned from frame cost) */
+  quality = 2;
 
   constructor(public save: SaveData, public hud: Hud) {
     this.cv = document.getElementById('game') as HTMLCanvasElement;
@@ -103,7 +105,7 @@ export class Game implements ActiveHost {
     const genome = genomeOf(species);
     const prev = this.player?.body;
     const body = new KoiBody(prev?.x ?? this.save.pos.x, prev?.y ?? this.save.pos.y, prev?.heading ?? -Math.PI / 2, this.playerLength(o.level, genome));
-    this.player = { body, genome, species, sprite: new KoiSprite(), depth: 0.32 };
+    this.player = { body, genome, species, sprite: new KoiSprite(), depth: 0.32, baseDepth: 0.3, kissT: 3 };
     this.zoom = 1 / sizeFactor(o.level);
     const effects = effectsOf(species);
     this.actives = effects.filter(e => e.active).map(e => ({ effect: e, power: effectPower(species, e, o.stars), cd: 0 }));
@@ -252,7 +254,7 @@ export class Game implements ActiveHost {
   resize() {
     const W = innerWidth, H = innerHeight;
     const pref = this.save.settings.pixel;
-    this.scale = pref > 0 ? pref : Math.max(2, Math.round(Math.min(W, H) / SHORT_SIDE_PX));
+    this.scale = pref > 0 ? pref : Math.max(2, Math.round(Math.min(W, H) / (SHORT_SIDE_PX - (2 - this.quality) * 28)));
     const w = Math.ceil(W / this.scale), h = Math.ceil(H / this.scale);
     this.cv.width = w; this.cv.height = h;
     this.cv.style.width = w * this.scale + 'px';
@@ -310,6 +312,7 @@ export class Game implements ActiveHost {
     this.applyCurrent(p, this.biomeW.stream, dt, sf);
     this.streamFx(dt, sf);
 
+    this.swimDepth(this.player, dt, 0.5);
     this.wakeT -= dt;
     const spd = p.speed / maxSpeed;
     if (spd > 0.35 && this.wakeT <= 0) {
@@ -345,6 +348,26 @@ export class Game implements ActiveHost {
 
     this.saveT -= dt;
     if (this.saveT <= 0 && this.playing) { this.saveT = 5; this.persist(); }
+  }
+
+  /**
+   * Koi drift slowly up and down; sometimes one rises to kiss the surface,
+   * leaving a ring and a soft "plip".
+   */
+  private swimDepth(f: Fish, dt: number, seed: number) {
+    const b = f.body;
+    f.kissT -= dt;
+    const rising = f.kissT < 1.4 && f.kissT > 0;
+    const wander = (vnoise(this.time * 0.06, seed + 9) - 0.5) * 0.3;
+    const target = rising ? 0.03 : Math.max(0.08, Math.min(0.85, f.baseDepth + wander));
+    f.depth = damp(f.depth, target, rising ? 2.2 : 0.5, dt);
+    if (f.kissT <= 0) {
+      if (f.depth < 0.12) {
+        this.surface.ripple(b.x + Math.cos(b.heading) * b.length * 0.06, b.y + Math.sin(b.heading) * b.length * 0.06, b.length * 0.35, 0.9, 1.6);
+        if (this.playing && (f === this.player || Math.random() < 0.5)) sound.amb?.drop(0.04);
+      }
+      f.kissT = 6 + Math.random() * 14;
+    }
   }
 
   /** Streams gently carry koi along. */
@@ -396,7 +419,7 @@ export class Game implements ActiveHost {
     const p = this.player.body;
     const v = this.view;
     const viewR = Math.hypot(v.w, v.h) / 2 / this.zoom;
-    const want = 7 + Math.round((v.w * v.h) / 30000) + this.mods.density;
+    const want = Math.max(4, 7 + Math.round((v.w * v.h) / 30000) + this.mods.density - (2 - this.quality) * 2);
     while (this.npcs.filter(n => !n.dying).length < want) this.spawnNpc(p, viewR, sf);
 
     const mid = Math.floor(BODY_MID);
@@ -486,6 +509,7 @@ export class Game implements ActiveHost {
         n.ticks = Math.floor(n.progress * 5);
       }
       this.emitRarityFx(n, dt, n.fade);
+      this.swimDepth(n, dt, n.seed);
     }
     this.npcs = this.npcs.filter(n => !(n.dying && n.fade <= 0));
 
@@ -505,7 +529,7 @@ export class Game implements ActiveHost {
     const len = BASE_LEN * sf * (0.62 + this.rng() * 0.42) * (genome.scale ?? 1);
     const body = new KoiBody(x, y, this.rng() * TAU, len);
     const npc: Npc = {
-      body, genome, species, sprite: new KoiSprite(), depth: 0.2 + this.rng() * 0.6,
+      body, genome, species, sprite: new KoiSprite(), depth: 0.5, baseDepth: 0.22 + this.rng() * 0.55, kissT: 2 + this.rng() * 8,
       wander: this.rng() * TAU, pace: 0.22 + this.rng() * 0.3, seed: this.rng() * 1000, fade: 0, dying: false,
       progress: 0, ticks: 0, flee: 0, calmT: 0, captured: false,
     };
@@ -562,7 +586,7 @@ export class Game implements ActiveHost {
     ctx.fillStyle = css(pal.water, pal.waterAlpha * 0.55 + w.cloud * 0.05);
     ctx.fillRect(0, 0, v.w, v.h);
 
-    this.caustics.draw(ctx, v, this.time, 0.042 * pal.caustic * (1 - this.biomeW.deep * 0.75) * env.daylight * (1 - w.cloud * 0.75) * (1 - w.fog * 0.6));
+    if (this.quality > 0) this.caustics.draw(ctx, v, this.time, 0.042 * pal.caustic * (1 - this.biomeW.deep * 0.75) * env.daylight * (1 - w.cloud * 0.75) * (1 - w.fog * 0.6));
 
     const T = 128 * 4;
     const cx = ((this.time * 3 - v.camX * v.ppu) % T + T) % T, cy = ((this.time * 1.2 - v.camY * v.ppu) % T + T) % T;

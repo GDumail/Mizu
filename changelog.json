@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.0.5",
+    "title": "Polish: depth, tips, performance, installable",
+    "changes": [
+      "Koi now drift up and down through the water: depth changes their tint, shadow distance and draw order",
+      "Now and then a koi rises to kiss the surface, leaving a ring and a soft plip",
+      "First-launch tips adapted to your device (touch, keyboard or gamepad), plus tips for the collection after your second koi and for abilities",
+      "Tapping the koi card in the HUD opens the collection",
+      "Automatic quality: on slower phones the game lowers koi count, particles, caustics and resolution, and restores them when there is headroom",
+      "Android: the hardware back button closes the open panel or opens settings instead of quitting; progress is saved when the app goes to background",
+      "Web: installable as an app (manifest, fullscreen) and playable offline thanks to a service worker cache"
+    ]
+  },
+  {
     "version": "0.0.4",
     "title": "Biomes of the endless pond",
     "changes": [
