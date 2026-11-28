@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.0.6",
+    "title": "Touch fix, living caustics, pond icon",
+    "changes": [
+      "Fixed touch controls (joystick and every button) not responding: invisible full-screen panels were catching all taps; overlays are now click-through and only real controls receive input",
+      "Joystick tracking is more robust: pointer capture failures are handled and finger moves/releases are followed at window level",
+      "Caustics no longer pulse in sync on every tile: two caustic layers with different phases and drift are masked by two moving noise fields, so each patch of light brightens and fades on its own",
+      "New app icon rendered by the game engine itself: real pond floor, water tint, caustics and lily pads behind the koi (Android adaptive background + foreground layers, legacy round icons and web icons)"
+    ]
+  },
+  {
     "version": "0.0.5",
     "title": "Polish: depth, tips, performance, installable",
     "changes": [

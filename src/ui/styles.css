@@ -28,7 +28,8 @@ html, body {
 }
 #game { position: fixed; left: 0; top: 0; image-rendering: pixelated; image-rendering: crisp-edges; touch-action: none; }
 #ui { position: fixed; inset: 0; pointer-events: none; }
-#ui > * { pointer-events: auto; }
+/* overlays are click-through by default; only real controls opt back in */
+.title, .koi-card, .top-right, .env-card, .modal.on, .actions .act { pointer-events: auto; }
 .b { font-weight: 800; }
 button { font: inherit; color: inherit; }
 

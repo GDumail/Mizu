@@ -42,14 +42,14 @@ export class Input {
 
     zone.addEventListener('pointerdown', e => {
       if (!this.enabled || this.joy.active) return;
-      zone.setPointerCapture(e.pointerId);
+      try { zone.setPointerCapture(e.pointerId); } catch { /* not capturable: window listeners below still track it */ }
       this.source = 'pointer';
       Object.assign(this.joy, { active: true, id: e.pointerId, cx: e.clientX, cy: e.clientY, x: 0, y: 0 });
       this.base.style.transform = `translate(${e.clientX}px, ${e.clientY}px)`;
       this.base.classList.add('on');
       this.knob.style.transform = 'translate(-50%, -50%)';
     });
-    zone.addEventListener('pointermove', e => {
+    addEventListener('pointermove', e => {
       if (!this.joy.active || e.pointerId !== this.joy.id) return;
       let dx = e.clientX - this.joy.cx, dy = e.clientY - this.joy.cy;
       const d = Math.hypot(dx, dy);
@@ -65,8 +65,8 @@ export class Input {
       this.knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
     });
     const end = (e: PointerEvent) => { if (e.pointerId === this.joy.id) this.endJoy(); };
-    zone.addEventListener('pointerup', end);
-    zone.addEventListener('pointercancel', end);
+    addEventListener('pointerup', end);
+    addEventListener('pointercancel', end);
   }
 
   private endJoy() {

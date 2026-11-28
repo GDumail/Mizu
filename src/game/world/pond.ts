@@ -225,15 +225,50 @@ export class Caustics {
     }
   }
 
+  private layer = document.createElement('canvas');
+  private mc = [document.createElement('canvas'), document.createElement('canvas')];
+  private maskCanvases(w: number, h: number) {
+    for (const c of this.mc) if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    return this.mc;
+  }
+  private masks = [noiseTile(128, 77, 2.5, [255, 255, 255], 0.4, 0.58), noiseTile(128, 91, 3.5, [255, 255, 255], 0.36, 0.56)];
+
+  /**
+   * Two caustic layers with different phases and drift, then two drifting noise masks:
+   * each patch of light brightens and fades on its own instead of every tile pulsing together.
+   */
   draw(ctx: CanvasRenderingContext2D, v: View, time: number, alpha: number) {
     if (alpha <= 0.01) return;
-    const fr = this.frames[Math.floor(time * 6) % this.frames.length];
-    const S = this.size;
-    const T = S;
-    const ox = Math.round(-((v.camX * FLOOR_PARALLAX * v.ppu) % T)) - T, oy = Math.round(-((v.camY * FLOOR_PARALLAX * v.ppu) % T)) - T;
-    ctx.globalAlpha = alpha;
+    const L = this.layer;
+    if (L.width !== v.w || L.height !== v.h) { L.width = v.w; L.height = v.h; }
+    const c = L.getContext('2d')!;
+    c.imageSmoothingEnabled = false;
+    c.globalCompositeOperation = 'source-over';
+    c.clearRect(0, 0, v.w, v.h);
+    const T = this.size, F = this.frames.length;
+    const bx = v.camX * FLOOR_PARALLAX * v.ppu, by = v.camY * FLOOR_PARALLAX * v.ppu;
+    const tile = (cc: CanvasRenderingContext2D, img: CanvasImageSource, offX: number, offY: number, size: number) => {
+      const ox = Math.round(-(((offX % size) + size) % size)), oy = Math.round(-(((offY % size) + size) % size));
+      for (let y = oy; y < v.h; y += size) for (let x = ox; x < v.w; x += size) cc.drawImage(img, x, y, size, size);
+    };
+    c.globalCompositeOperation = 'lighter';
+    tile(c, this.frames[Math.floor(time * 6) % F], bx, by, T);
+    tile(c, this.frames[(Math.floor(time * 4.7) + 13) % F], bx + T * 0.5 + time * 2.3, by + T * 0.37 - time * 1.7, T);
+    // drifting brightness mask = product of two noise fields (built full-screen first:
+    // destination-in clears everything outside the drawn image, so it must be one draw)
+    const [M, M2] = this.maskCanvases(v.w, v.h);
+    const m = M.getContext('2d')!, m2 = M2.getContext('2d')!;
+    m.globalCompositeOperation = 'source-over'; m.clearRect(0, 0, v.w, v.h);
+    m2.clearRect(0, 0, v.w, v.h);
+    tile(m, this.masks[0], bx * 0.9 + time * 7, by * 0.9 + time * 3, 128 * 3);
+    tile(m2, this.masks[1], bx * 1.1 - time * 5, by * 1.1 + time * 6, 128 * 2);
+    m.globalCompositeOperation = 'destination-in';
+    m.drawImage(M2, 0, 0);
+    c.globalCompositeOperation = 'destination-in';
+    c.drawImage(M, 0, 0);
+    ctx.globalAlpha = Math.min(1, alpha * 2.7);
     ctx.globalCompositeOperation = 'lighter';
-    for (let y = oy; y < v.h; y += T) for (let x = ox; x < v.w; x += T) ctx.drawImage(fr, x, y, T, T);
+    ctx.drawImage(L, 0, 0);
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
   }
