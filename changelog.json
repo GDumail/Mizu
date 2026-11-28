@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.0.13",
+    "title": "Smoother settings",
+    "changes": [
+      "Removed the pixel size setting: pixel scale is always automatic (and tuned by the auto-quality system)",
+      "Changing the language (or toggling vibration) no longer snaps the settings layout: the panel height glides to its new size and the content cross-fades",
+      "Save buttons (Export / Import / Reset) now sit on a fixed three-column row that never wraps, whatever the language or screen width"
+    ]
+  },
+  {
     "version": "0.0.12",
     "title": "The water tiles are back, lit one by one",
     "changes": [

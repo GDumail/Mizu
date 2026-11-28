@@ -44,7 +44,7 @@ export class SettingsPanel {
     this.modal.appendChild(sheet);
     this.modal.addEventListener('pointerdown', e => { if (e.target === this.modal) this.close(); });
     parent.appendChild(this.modal);
-    onLang(() => this.build());
+    onLang(() => { if (this.isOpen) this.smoothBuild(); });
   }
 
   get isOpen() { return this.modal.classList.contains('on'); }
@@ -55,6 +55,24 @@ export class SettingsPanel {
   }
 
   private haptic() { if (this.hooks.save().settings.haptics) navigator.vibrate?.(8); }
+
+  /**
+   * Rebuilds the panel without any snap: the sheet height glides from the old layout to the new one
+   * (FLIP) while the content cross-fades, so a longer word in another language never jolts the page.
+   */
+  private smoothBuild() {
+    const b = this.body;
+    const h0 = b.getBoundingClientRect().height;
+    this.build();
+    const h1 = b.getBoundingClientRect().height;
+    b.getAnimations().forEach(a => a.cancel());
+    if (Math.abs(h1 - h0) > 0.5) {
+      b.animate([{ height: h0 + 'px', overflow: 'hidden' }, { height: h1 + 'px', overflow: 'hidden' }], { duration: 380, easing: 'cubic-bezier(.22,1,.36,1)' });
+    }
+    for (const sec of Array.from(b.children) as HTMLElement[]) {
+      sec.animate([{ opacity: 0.25, transform: 'translateY(3px)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: 'ease-out' });
+    }
+  }
 
   private build() {
     const d = this.hooks.save();
@@ -91,20 +109,11 @@ export class SettingsPanel {
 
     // display
     const dp = sec('settings.display');
-    const stepper = el('div', 'stepper');
-    const minus = cbtn(ICONS.minus, 'sm'), plus = cbtn(ICONS.plus, 'sm');
-    const val = el('div', 'val');
-    const show = () => { val.textContent = st.pixel === 0 ? t('settings.pixel.auto') : '×' + st.pixel; };
-    show();
-    minus.onclick = () => { st.pixel = st.pixel === 0 ? 0 : st.pixel - 1; if (st.pixel === 1) st.pixel = 0; show(); this.hooks.apply(); sound.tap(1); this.haptic(); };
-    plus.onclick = () => { st.pixel = st.pixel === 0 ? 2 : Math.min(8, st.pixel + 1); show(); this.hooks.apply(); sound.tap(3); this.haptic(); };
-    stepper.append(minus, val, plus);
-    row(dp, 'settings.pixel', stepper);
     const hp = el('div', 'seg');
     [true, false].forEach((on, i) => {
       const btn = cbtn('', st.haptics === on ? 'sel' : '');
       btn.textContent = t(on ? 'on' : 'off');
-      btn.onclick = () => { st.haptics = on; this.hooks.apply(); this.build(); sound.tap(i + 2); this.haptic(); };
+      btn.onclick = () => { st.haptics = on; this.hooks.apply(); this.smoothBuild(); sound.tap(i + 2); this.haptic(); };
       hp.appendChild(btn);
     });
     row(dp, 'settings.haptics', hp);

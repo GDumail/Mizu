@@ -253,8 +253,8 @@ export class Game implements ActiveHost {
 
   resize() {
     const W = innerWidth, H = innerHeight;
-    const pref = this.save.settings.pixel;
-    this.scale = pref > 0 ? pref : Math.max(2, Math.round(Math.min(W, H) / (SHORT_SIDE_PX - (2 - this.quality) * 28)));
+    // pixel size is always automatic (the manual setting was removed)
+    this.scale = Math.max(2, Math.round(Math.min(W, H) / (SHORT_SIDE_PX - (2 - this.quality) * 28)));
     const w = Math.ceil(W / this.scale), h = Math.ceil(H / this.scale);
     this.cv.width = w; this.cv.height = h;
     this.cv.style.width = w * this.scale + 'px';

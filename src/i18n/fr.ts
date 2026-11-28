@@ -17,8 +17,6 @@ export const fr: Record<Key, string> = {
   'settings.sfx': 'Effets',
   'settings.ambience': 'Ambiance',
   'settings.display': 'Affichage',
-  'settings.pixel': 'Taille des pixels',
-  'settings.pixel.auto': 'Auto',
   'settings.haptics': 'Vibrations',
   'settings.save': 'Sauvegarde',
   'settings.export': 'Exporter',

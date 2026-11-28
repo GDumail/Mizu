@@ -15,8 +15,6 @@ export const en = {
   'settings.sfx': 'Effects',
   'settings.ambience': 'Ambience',
   'settings.display': 'Display',
-  'settings.pixel': 'Pixel size',
-  'settings.pixel.auto': 'Auto',
   'settings.haptics': 'Vibration',
   'settings.save': 'Save data',
   'settings.export': 'Export',
