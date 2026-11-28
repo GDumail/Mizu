@@ -65,22 +65,21 @@ export const deepShader: Shader = (wx, wy, _inv, c) => {
 };
 
 export const streamShader: Shader = (wx, wy, _inv, c) => {
-  // fine, light gravel washed by the current
-  const cell = 4;
-  const hx = Math.floor(wx / cell), hy = Math.floor(wy / cell);
-  const h = hash2(hx, hy, 21);
-  const base = 0.88 + 0.12 * fbm(wx / 40, wy / 40, 22, 2);
-  const tone = [[192, 188, 170], [180, 176, 160], [200, 194, 176], [172, 168, 154]][(h * 4) | 0];
-  const lx = (wx / cell - hx) - 0.5, ly = (wy / cell - hy) - 0.5;
-  const edge = lx * lx + ly * ly > 0.22 ? 0.93 : lx + ly < -0.25 ? 1.04 : 1;
-  c[0] = tone[0] * base * edge; c[1] = tone[1] * base * edge; c[2] = tone[2] * base * edge;
+  // smooth pale sand washed by the current, with soft darker silt veins
+  const n = fbm(wx / 55, wy / 55, 22, 3);
+  const vein = smoothstep(0.08, 0.0, Math.abs(fbm(wx / 90, wy / 90, 25, 2) - 0.5));
+  let l = 0.9 + 0.14 * n - 0.1 * vein;
+  l = Math.round(l * 12) / 12; // gentle posterisation, no speckle
+  c[0] = 198 * l; c[1] = 192 * l; c[2] = 170 * l;
   // occasional smooth river stones
-  const sx = Math.floor(wx / 26), sy = Math.floor(wy / 26);
-  if (hash2(sx, sy, 23) < 0.3) {
-    const cx = (sx + 0.5) * 26, cy = (sy + 0.5) * 26, r = 5 + hash2(sx, sy, 24) * 6;
-    const dx = (wx - cx) / r, dy = (wy - cy) / (r * 0.7);
+  const sx = Math.floor(wx / 34), sy = Math.floor(wy / 34);
+  if (hash2(sx, sy, 23) < 0.28) {
+    const cx = (sx + 0.3 + 0.4 * hash2(sx, sy, 26)) * 34, cy = (sy + 0.3 + 0.4 * hash2(sx, sy, 27)) * 34;
+    const r = 4 + hash2(sx, sy, 24) * 6;
+    const dx = (wx - cx) / r, dy = (wy - cy) / (r * 0.72);
     const q = dx * dx + dy * dy;
-    if (q < 1) { const l = q > 0.7 ? 0.75 : dx + dy < -0.5 ? 1.15 : 0.98; c[0] = 150 * l; c[1] = 152 * l; c[2] = 148 * l; }
+    if (q < 1) { const k = q > 0.7 ? 0.78 : dx + dy < -0.5 ? 1.12 : 0.97; c[0] = 152 * k; c[1] = 154 * k; c[2] = 150 * k; }
+    else if (q < 1.45) { c[0] *= 0.9; c[1] *= 0.9; c[2] *= 0.92; } // contact shadow
   }
 };
 
@@ -123,33 +122,76 @@ export const templeShader: Shader = (wx, wy, inv, c) => {
   c[0] = r; c[1] = gg; c[2] = b;
 };
 
+/**
+ * Sunken temple: whole wooden decks lying on the silt. Each deck is one rotated rectangle made of
+ * parallel planks with ragged, broken ends and a few missing boards. Decks live on a checkerboard of
+ * large cells with bounded size, so two decks can never overlap or cut through each other.
+ */
+const DECK = 170;
+function deckAt(wx: number, wy: number, inv: number): number[] | null {
+  const gx = Math.floor(wx / DECK), gy = Math.floor(wy / DECK);
+  for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
+    const cx = gx + ox, cy = gy + oy;
+    if (((cx + cy) & 1) !== 0 || hash2(cx, cy, 61) > 0.62) continue;
+    const ccx = (cx + 0.4 + 0.2 * hash2(cx, cy, 62)) * DECK, ccy = (cy + 0.4 + 0.2 * hash2(cx, cy, 63)) * DECK;
+    const ang = hash2(cx, cy, 64) * Math.PI;
+    const halfL = 34 + hash2(cx, cy, 65) * 32;   // along the planks
+    const halfW = 22 + hash2(cx, cy, 66) * 20;   // across the planks
+    const ca = Math.cos(ang), sa = Math.sin(ang);
+    const dx = wx - ccx, dy = wy - ccy;
+    const u = dx * ca + dy * sa, v = -dx * sa + dy * ca;
+    if (Math.abs(v) > halfW + 3 || Math.abs(u) > halfL + 8) continue;
+    const plankW = 7;
+    const pi = Math.floor((v + halfW) / plankW);
+    const fv = (v + halfW) / plankW - pi;
+    // each plank has its own ragged length (broken ends) and some are missing
+    const seed = cx * 131 + cy * 977;
+    const len = halfL * (0.72 + 0.28 * hash2(pi, seed, 67)) + 8 * hash2(pi, seed, 68);
+    const missing = hash2(pi, seed, 69) < 0.16;
+    const inside = Math.abs(v) <= halfW && Math.abs(u) <= len && !missing;
+    if (!inside) {
+      // soft contact shadow just around the deck outline
+      if (Math.abs(v) <= halfW + 2.5 && Math.abs(u) <= halfL + 2.5) return [-1];
+      continue;
+    }
+    const tone = 0.78 + 0.26 * hash2(pi, seed, 70);
+    const grain = 0.93 + 0.07 * Math.sin(u * 0.8 + 6 * vnoise(u / 12, pi + seed, 71));
+    let l = tone * grain;
+    if (fv < 0.14 + inv / plankW) l *= 0.5;                 // seam between planks
+    if (Math.abs(u) > len - 1.2 - inv) l *= 0.7;            // darker broken end
+    const nail = Math.abs(Math.abs(u) - halfL * 0.7) < 0.9 && Math.abs(fv - 0.55) < 0.12;
+    if (nail) l *= 0.45;
+    const moss = fbm(wx / 18, wy / 18, 72, 2) > 0.64;
+    return moss ? [104 * l, 124 * l, 70 * l] : [156 * l, 112 * l, 70 * l];
+  }
+  return null;
+}
+
 export const ruinsShader: Shader = (wx, wy, inv, c) => {
   // dark silt
   const n = fbm(wx / 70, wy / 70, 41, 2);
   let r = 92 + 20 * n, g = 92 + 18 * n, b = 80 + 14 * n;
-  // sunken planks in patches, each patch with its own direction
-  const P = 90;
+  const deck = deckAt(wx, wy, inv);
+  if (deck && deck[0] >= 0) { c[0] = deck[0]; c[1] = deck[1]; c[2] = deck[2]; return; }
+  if (deck) { r *= 0.78; g *= 0.78; b *= 0.8; }
+  // a few loose single planks drifting on the silt
+  const P = 64;
   const px = Math.floor(wx / P), py = Math.floor(wy / P);
-  if (hash2(px, py, 42) < 0.55) {
-    const a = hash2(px, py, 43) * Math.PI;
-    const ca = Math.cos(a), sa = Math.sin(a);
-    const u = wx * ca + wy * sa, v = -wx * sa + wy * ca;
-    const plank = Math.floor(v / 7);
-    const fv = v / 7 - plank;
-    const gap = hash2(plank, Math.floor(u / 40), 44) < 0.25; // broken / missing planks
-    const inPatch = vnoise(wx / 35, wy / 35, 45) > 0.42;
-    if (inPatch && !gap) {
-      const tone = 0.8 + 0.25 * hash2(plank, 0, 46);
-      const grain = 0.92 + 0.08 * Math.sin(u * 0.9 + vnoise(u / 10, plank, 47) * 6);
-      let l = tone * grain;
-      if (fv < 0.12 + inv / 7) l *= 0.55;
-      r = 116 * l; g = 84 * l; b = 58 * l;
+  if (((px + py) & 1) === 1 && hash2(px, py, 73) < 0.3) {
+    const ccx = (px + 0.5) * P, ccy = (py + 0.5) * P, ang = hash2(px, py, 74) * Math.PI;
+    const u = (wx - ccx) * Math.cos(ang) + (wy - ccy) * Math.sin(ang);
+    const v = -(wx - ccx) * Math.sin(ang) + (wy - ccy) * Math.cos(ang);
+    const hl = 12 + hash2(px, py, 75) * 12;
+    if (Math.abs(u) < hl && Math.abs(v) < 3.2) {
+      let l = 0.85 + 0.08 * Math.sin(u * 0.9);
+      if (Math.abs(v) > 2.6 - inv || Math.abs(u) > hl - 1) l *= 0.65;
+      c[0] = 146 * l; c[1] = 106 * l; c[2] = 68 * l; return;
     }
   }
   // scattered roof tiles (kawara)
-  const T = 38;
+  const T = 46;
   const tx = Math.floor(wx / T), ty = Math.floor(wy / T);
-  if (hash2(tx, ty, 48) < 0.22) {
+  if (hash2(tx, ty, 48) < 0.2) {
     const cx = (tx + 0.5) * T, cy = (ty + 0.5) * T;
     const dx = wx - cx, dy = wy - cy;
     if (Math.abs(dx) < 11 && Math.abs(dy) < 8) {

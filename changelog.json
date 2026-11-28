@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.0.10",
+    "title": "Sunken decks, clear streams, visible currents",
+    "changes": [
+      "Sunken temple rebuilt: wooden decks are now whole rotated platforms of parallel planks with ragged broken ends, missing boards, seams, nails, moss and a contact shadow; decks are placed so they never overlap or cut through each other",
+      "Loose single planks and roof tiles are scattered between decks; wood is warmer and easier to read under water",
+      "Murmuring stream bed is now smooth pale sand with soft silt veins and river stones (no more dotted gravel)",
+      "Current particles: bright flow streaks with fading tails and drifting specks follow the stream so its direction is always visible",
+      "Fixed the pond floor drifting away from the real world position far from home (floor parallax): the floor you see now always matches the biome, currents and toasts"
+    ]
+  },
+  {
     "version": "0.0.9",
     "title": "Calm portraits & UI touch-ups",
     "changes": [

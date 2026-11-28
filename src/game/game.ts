@@ -378,19 +378,21 @@ export class Game implements ActiveHost {
     b.place(b.x + fx * k, b.y + fy * k);
   }
 
-  /** Little flow streaks drifting along streams. */
+  /** Flow streaks and specks drifting along streams, showing which way the current runs. */
   private streamFx(dt: number, sf: number) {
     if (this.biomeW.stream < 0.05 && this.biomeW.garden > 0.95) return;
-    this.flowT += dt * 14;
     const v = this.view;
+    this.flowT += dt * (this.quality === 0 ? 18 : 42);
+    const W = v.w / v.ppu, H = v.h / v.ppu;
     while (this.flowT > 1) {
       this.flowT--;
-      const x = v.camX + (Math.random() - 0.5) * v.w / v.ppu, y = v.camY + (Math.random() - 0.5) * v.h / v.ppu;
+      const x = v.camX + (Math.random() - 0.5) * W * 1.1, y = v.camY + (Math.random() - 0.5) * H * 1.1;
       const w = biomeAt(x, y, {} as BiomeW).stream;
-      if (w < 0.4) continue;
+      if (w < 0.35) continue;
       const [fx, fy] = streamFlow(x, y);
-      this.particles.add(x, y, fx * 40 * sf, fy * 40 * sf, 1 + Math.random(), [225, 245, 245], 0);
-      this.particles.add(x - fx * 2, y - fy * 2, fx * 40 * sf, fy * 40 * sf, 1 + Math.random(), [200, 230, 232], 0);
+      const speed = (34 + Math.random() * 26) * sf * w;
+      if (Math.random() < 0.7) this.particles.add(x, y, fx * speed, fy * speed, 1.4 + Math.random() * 1.2, [232, 248, 246], 3);
+      else this.particles.add(x, y, fx * speed * 0.8, fy * speed * 0.8, 2 + Math.random() * 1.5, [205, 226, 222], 0);
     }
   }
 

@@ -3,7 +3,8 @@ import type { View } from '../koi/render';
 import { BIOMES, biomeAt, SHADERS, type BiomeW } from './biomes';
 
 export const CHUNK = 192;
-export const FLOOR_PARALLAX = 0.9;
+/** 1 = the floor stays aligned with the world (biomes, currents and visuals always match) */
+export const FLOOR_PARALLAX = 1;
 
 const SAND: RGB = [196, 188, 154];
 const SILT: RGB = [150, 142, 112];
