@@ -2,6 +2,7 @@ import { clamp, hash2, mulberry32, TAU, type RGB } from '../../core/math';
 import type { View } from '../koi/render';
 import type { Environment } from './environment';
 import { CHUNK } from './pond';
+import { biomeAt, PAD_MUL, weighted, type BiomeW } from './biomes';
 
 /** Screen-size pixel buffer for cheap per-pixel surface effects. */
 export class PixelLayer {
@@ -221,7 +222,7 @@ export class Surface {
 
 // ---------------- lily pads ----------------
 
-interface Pad { id: number; x: number; y: number; r: number; notch: number; h: number; flower: number; tone: number; vis: number }
+interface Pad { id: number; x: number; y: number; r: number; notch: number; h: number; flower: number; tone: number; vis: number; mul: number }
 
 export class LilyPads {
   private cache = new Map<string, HTMLCanvasElement>();
@@ -235,13 +236,14 @@ export class LilyPads {
     if (p) return p;
     p = [];
     const rnd = mulberry32((cx * 92837111) ^ (cy * 689287499) ^ 0x5bd1e995);
-    const clusters = Math.floor(rnd() * 3.2);
+    const clusters = Math.floor(rnd() * 3.2 + (weighted(biomeAt((cx + 0.5) * CHUNK, (cy + 0.5) * CHUNK, {} as BiomeW), PAD_MUL) > 1.1 ? 1.5 : 0));
     for (let c = 0; c < clusters; c++) {
       const ccx = cx * CHUNK + rnd() * CHUNK, ccy = cy * CHUNK + rnd() * CHUNK;
       const count = 2 + Math.floor(rnd() * 6);
       for (let i = 0; i < count; i++) {
         const a = rnd() * TAU, d = rnd() * 34;
-        p.push({ id: Math.floor(rnd() * 1e9), x: ccx + Math.cos(a) * d, y: ccy + Math.sin(a) * d, r: 7 + rnd() * 12, notch: rnd() * TAU, h: rnd(), flower: rnd(), tone: rnd(), vis: 1 });
+        const x = ccx + Math.cos(a) * d, y = ccy + Math.sin(a) * d;
+        p.push({ id: Math.floor(rnd() * 1e9), x, y, r: 7 + rnd() * 12, notch: rnd() * TAU, h: rnd(), flower: rnd(), tone: rnd(), vis: 1, mul: weighted(biomeAt(x, y, {} as BiomeW), PAD_MUL) });
       }
     }
     this.chunkPads.set(key, p);
@@ -333,7 +335,7 @@ export class LilyPads {
     const draws: { s: HTMLCanvasElement; x: number; y: number; so: number; a: number; vis: number }[] = [];
     for (let cy = r0; cy <= r1; cy++) for (let cx = c0; cx <= c1; cx++) {
       for (const p of this.padsFor(cx, cy)) {
-        const vis = clamp((pal.padDensity - p.h) * 8, 0, 1);
+        const vis = clamp((pal.padDensity * Math.min(1, p.mul) - p.h) * 8, 0, 1);
         if (vis <= 0) continue;
         const bob = Math.sin(time * 0.35 + p.id) * 1.2;
         const x = (p.x + bob - v.camX) * v.ppu + v.w / 2, y = (p.y + Math.cos(time * 0.3 + p.id) - v.camY) * v.ppu + v.h / 2;

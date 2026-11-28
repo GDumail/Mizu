@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.0.4",
+    "title": "Biomes of the endless pond",
+    "changes": [
+      "The infinite pond is now made of six procedural biomes that blend smoothly into each other: Koi garden, Murmuring stream, Temple garden, Sunken temple, Bamboo grove and Deep lake",
+      "Koi garden: sand, silt, moss, pebbles and mossy rocks (the area around the start is always a garden)",
+      "Murmuring stream: winding gravel channels with river stones, flow streaks and a gentle current that carries every koi along",
+      "Temple garden: submerged mossy flagstones with cracks and stone lanterns seen from above, extra lily pads",
+      "Sunken temple: dark silt, broken wooden planks laid in different directions and scattered roof tiles",
+      "Bamboo grove: fallen bamboo leaves and long stalk shadows across the water",
+      "Deep lake: dark blue depths with tall kelp, few lily pads and dimmer caustics",
+      "Each biome changes lily pad density and rarity odds (Sunken temple x1.6, Deep lake x1.35, Temple garden x1.25)",
+      "Slanted 'Area' banner when entering a new biome; babbling stream ambience near running water",
+      "Music transforms near a mythic koi: a glassy, glittering koto arpeggio and a bright high pad fade in with proximity",
+      "Floor chunks compute biome weights on a coarse grid to stay fast"
+    ]
+  },
+  {
     "version": "0.0.3",
     "title": "Koi powers & the Collection",
     "changes": [

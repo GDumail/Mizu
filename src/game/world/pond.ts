@@ -1,5 +1,6 @@
 import { fbm, hash2, mulberry32, smoothstep, TAU, vnoise, type RGB } from '../../core/math';
 import type { View } from '../koi/render';
+import { BIOMES, biomeAt, SHADERS, type BiomeW } from './biomes';
 
 export const CHUNK = 192;
 export const FLOOR_PARALLAX = 0.9;
@@ -32,12 +33,29 @@ export class PondFloor {
     const inv = 1 / ppu;
     const PEB = 7;   // pebble cell size
     const RCK = 64;  // rock cell size
+    // biome weights on a coarse grid, bilinearly interpolated per pixel
+    const G = 6, GN = Math.ceil(size / G) + 2;
+    const grid: Record<string, Float32Array> = {};
+    for (const bi of BIOMES) grid[bi] = new Float32Array(GN * GN);
+    const tmp = {} as BiomeW;
+    for (let gy = 0; gy < GN; gy++) for (let gx = 0; gx < GN; gx++) {
+      biomeAt(x0 + gx * G * inv, y0 + gy * G * inv, tmp);
+      for (const bi of BIOMES) grid[bi][gy * GN + gx] = tmp[bi];
+    }
+    const wAt = (bi: string, px: number, py: number) => {
+      const fx = px / G, fy = py / G, ix = Math.floor(fx), iy = Math.floor(fy), tx = fx - ix, ty = fy - iy;
+      const a = grid[bi], i = iy * GN + ix;
+      return (a[i] * (1 - tx) + a[i + 1] * tx) * (1 - ty) + (a[i + GN] * (1 - tx) + a[i + GN + 1] * tx) * ty;
+    };
+    const sc = [0, 0, 0];
     for (let py = 0; py < size; py++) {
       for (let px = 0; px < size; px++) {
         const wx = x0 + (px + 0.5) * inv, wy = y0 + (py + 0.5) * inv;
+        let r = 0, g = 0, b = 0;
+        const wG = wAt('garden', px, py);
+        if (wG > 0.01) {
         const n = fbm(wx / 110, wy / 110, 3, 3);
         const m = fbm(wx / 47 + 40, wy / 47, 9, 2);
-        let r: number, g: number, b: number;
         // soft blend sand → silt → moss
         const ts = smoothstep(0.5, 0.62, n), tm = smoothstep(0.46, 0.36, n);
         const shadeM = 0.9 + 0.1 * m;
@@ -94,6 +112,15 @@ export class PondFloor {
             }
           }
         }
+        r *= wG; g *= wG; b *= wG;
+        }
+        for (let bi = 1; bi < BIOMES.length; bi++) {
+          const id = BIOMES[bi];
+          const w = wAt(id, px, py);
+          if (w <= 0.01) continue;
+          SHADERS[id]!(wx, wy, inv, sc);
+          r += sc[0] * w; g += sc[1] * w; b += sc[2] * w;
+        }
         const k = (py * size + px) * 4;
         d[k] = r; d[k + 1] = g; d[k + 2] = b; d[k + 3] = 255;
       }
@@ -103,12 +130,15 @@ export class PondFloor {
     // swaying plants anchored in this chunk
     const rnd = mulberry32((cx * 73856093) ^ (cy * 19349663));
     const plants: Plant[] = [];
-    const np = Math.floor(rnd() * 5);
+    const np = Math.floor(rnd() * 6);
     for (let i = 0; i < np; i++) {
       const px = x0 + rnd() * CHUNK, py = y0 + rnd() * CHUNK;
-      if (fbm(px / 110, py / 110, 3, 3) > 0.5) continue; // plants grow on silt / moss
-      const cl = 1 + Math.floor(rnd() * 3);
-      for (let j = 0; j < cl; j++) plants.push({ x: px + (rnd() - 0.5) * 20, y: py + (rnd() - 0.5) * 20, h: 10 + rnd() * 16, blades: 3 + Math.floor(rnd() * 4), seed: rnd() * 100, hue: rnd() });
+      const bw = biomeAt(px, py, {} as BiomeW);
+      if (bw.stream > 0.3) continue; // the current keeps streams clear
+      const kelp = bw.deep > 0.5;
+      if (!kelp && fbm(px / 110, py / 110, 3, 3) > 0.5 && bw.garden > 0.5) continue; // plants grow on silt / moss
+      const cl = (kelp ? 3 : 1) + Math.floor(rnd() * 3);
+      for (let j = 0; j < cl; j++) plants.push({ x: px + (rnd() - 0.5) * 20, y: py + (rnd() - 0.5) * 20, h: kelp ? 30 + rnd() * 28 : 10 + rnd() * 16, blades: 3 + Math.floor(rnd() * 4), seed: rnd() * 100, hue: kelp ? -0.6 : rnd() });
     }
     return { canvas: cv, plants };
   }

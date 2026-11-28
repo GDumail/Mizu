@@ -14,6 +14,7 @@ import { defaultMods, effectPower, effectsOf, type ActiveHost, type Effect, type
 import { Particles } from './particles';
 import { BASE_LEN, expToNext, sizeFactor } from './progression';
 import { Environment, newEnv, WEATHERS, type WeatherKind } from './world/environment';
+import { biomeAt, dominant, LUCK_MUL, streamFlow, weighted, type BiomeId, type BiomeW } from './world/biomes';
 import { Caustics, noiseTile, PondFloor } from './world/pond';
 import { LilyPads, Surface } from './world/surface';
 
@@ -67,6 +68,12 @@ export class Game implements ActiveHost {
   private shimmerT = 0;
   private rng = mulberry32(Date.now() & 0xffffffff);
   private lastSeason = '';
+  biome: BiomeId = 'garden';
+  biomeW: BiomeW = biomeAt(0, 0, {} as BiomeW);
+  private biomeT = 0;
+  onBiome?: (b: BiomeId) => void;
+  private flowT = 0;
+  private mythicNear = 0;
 
   constructor(public save: SaveData, public hud: Hud) {
     this.cv = document.getElementById('game') as HTMLCanvasElement;
@@ -292,6 +299,17 @@ export class Game implements ActiveHost {
     p.update(dt, dx, dy, maxSpeed, this.time, this.mods.turn, this.mods.glide);
     if (dashing && Math.random() < dt * 30) this.particles.add(p.rx[16], p.ry[16], 0, 0, 0.5, [220, 250, 255], 0);
 
+    // biome tracking and stream current
+    this.biomeT -= dt;
+    if (this.biomeT <= 0) {
+      this.biomeT = 0.3;
+      biomeAt(p.x, p.y, this.biomeW);
+      const d = dominant(this.biomeW);
+      if (d !== this.biome && this.biomeW[d] > 0.6) { this.biome = d; if (this.playing) this.onBiome?.(d); }
+    }
+    this.applyCurrent(p, this.biomeW.stream, dt, sf);
+    this.streamFx(dt, sf);
+
     this.wakeT -= dt;
     const spd = p.speed / maxSpeed;
     if (spd > 0.35 && this.wakeT <= 0) {
@@ -312,8 +330,8 @@ export class Game implements ActiveHost {
 
     const w = this.env.weather;
     const seasonIdx = ['spring', 'summer', 'autumn', 'winter'].indexOf(this.env.seasonBlend > 0.5 ? this.env.seasonNext : this.env.season);
-    if (sound.music) sound.music.mood = { night: 1 - this.env.daylight, rain: w.rain, storm: w.storm, season: seasonIdx };
-    if (sound.amb) sound.amb.mood = { daylight: this.env.daylight, rain: w.rain, storm: w.storm, wind: w.cloud * 0.4 + w.leaves * 0.5, season: seasonIdx, snow: w.snow };
+    if (sound.music) sound.music.mood = { night: 1 - this.env.daylight, rain: w.rain, storm: w.storm, season: seasonIdx, mythic: this.mythicNear };
+    if (sound.amb) sound.amb.mood = { daylight: this.env.daylight, rain: w.rain, storm: w.storm, wind: w.cloud * 0.4 + w.leaves * 0.5, season: seasonIdx, snow: w.snow, stream: this.biomeW.stream };
     sound.update(dt);
 
     this.envT -= dt;
@@ -327,6 +345,30 @@ export class Game implements ActiveHost {
 
     this.saveT -= dt;
     if (this.saveT <= 0 && this.playing) { this.saveT = 5; this.persist(); }
+  }
+
+  /** Streams gently carry koi along. */
+  private applyCurrent(b: KoiBody, strength: number, dt: number, sf: number) {
+    if (strength < 0.02) return;
+    const [fx, fy] = streamFlow(b.x, b.y);
+    const k = strength * 34 * sf * dt;
+    b.place(b.x + fx * k, b.y + fy * k);
+  }
+
+  /** Little flow streaks drifting along streams. */
+  private streamFx(dt: number, sf: number) {
+    if (this.biomeW.stream < 0.05 && this.biomeW.garden > 0.95) return;
+    this.flowT += dt * 14;
+    const v = this.view;
+    while (this.flowT > 1) {
+      this.flowT--;
+      const x = v.camX + (Math.random() - 0.5) * v.w / v.ppu, y = v.camY + (Math.random() - 0.5) * v.h / v.ppu;
+      const w = biomeAt(x, y, {} as BiomeW).stream;
+      if (w < 0.4) continue;
+      const [fx, fy] = streamFlow(x, y);
+      this.particles.add(x, y, fx * 40 * sf, fy * 40 * sf, 1 + Math.random(), [225, 245, 245], 0);
+      this.particles.add(x - fx * 2, y - fy * 2, fx * 40 * sf, fy * 40 * sf, 1 + Math.random(), [200, 230, 232], 0);
+    }
   }
 
   persist() {
@@ -423,6 +465,7 @@ export class Game implements ActiveHost {
       const tl = Math.hypot(tx, ty) || 1;
       if (n.flee <= 0) n.wander += angleDiff(n.wander, Math.atan2(ty, tx)) * dt * 0.8;
       b.update(dt, (tx / tl) * pace, (ty / tl) * pace, 64 * sf * (n.flee > 0 ? 1.1 : 1), this.time);
+      if (this.biomeW.stream > 0.02) this.applyCurrent(b, biomeAt(b.x, b.y, {} as BiomeW).stream, dt, sf);
 
       // befriending progress
       if (engaged && !n.dying) {
@@ -446,6 +489,7 @@ export class Game implements ActiveHost {
     }
     this.npcs = this.npcs.filter(n => !(n.dying && n.fade <= 0));
 
+    this.mythicNear = shimmer;
     this.shimmerT -= dt;
     if (shimmer > 0 && this.shimmerT <= 0) { this.shimmerT = 0.22; sound.shimmer(shimmer); }
   }
@@ -455,7 +499,7 @@ export class Game implements ActiveHost {
     const x = p.x + Math.cos(a) * d, y = p.y + Math.sin(a) * d;
     // the pond grows a little more generous the further you wander from home
     const far = Math.hypot(x, y);
-    const luck = this.mods.luck * (1 + Math.min(1.5, far / 25000));
+    const luck = this.mods.luck * (1 + Math.min(1.5, far / 25000)) * weighted(biomeAt(x, y, {} as BiomeW), LUCK_MUL);
     const species = randomSpecies(this.rng, forced ?? rollRarity(this.rng, luck));
     const genome = genomeOf(species);
     const len = BASE_LEN * sf * (0.62 + this.rng() * 0.42) * (genome.scale ?? 1);
@@ -518,7 +562,7 @@ export class Game implements ActiveHost {
     ctx.fillStyle = css(pal.water, pal.waterAlpha * 0.55 + w.cloud * 0.05);
     ctx.fillRect(0, 0, v.w, v.h);
 
-    this.caustics.draw(ctx, v, this.time, 0.042 * pal.caustic * env.daylight * (1 - w.cloud * 0.75) * (1 - w.fog * 0.6));
+    this.caustics.draw(ctx, v, this.time, 0.042 * pal.caustic * (1 - this.biomeW.deep * 0.75) * env.daylight * (1 - w.cloud * 0.75) * (1 - w.fog * 0.6));
 
     const T = 128 * 4;
     const cx = ((this.time * 3 - v.camX * v.ppu) % T + T) % T, cy = ((this.time * 1.2 - v.camY * v.ppu) % T + T) % T;

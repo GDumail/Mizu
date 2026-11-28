@@ -20,6 +20,7 @@ const game = new Game(save, hud);
 const card = new CaptureCard(ui);
 game.onCapture = e => card.push(e);
 game.onHint = k => hint(t(k));
+game.onBiome = b => hud.toast(t('biome.zone'), t(('biome.' + b) as Parameters<typeof t>[0]));
 const actions = new ActionBar(ui, game);
 const collection = new Collection(ui, game);
 collection.onClose = () => { game.paused = false; game.input.enabled = true; };

@@ -1,7 +1,7 @@
 import type { AudioEngine } from './engine';
 import { flute, pad, renderKoto, renderPiano, Sampler } from './instruments';
 
-export interface Mood { night: number; rain: number; storm: number; season: number /* 0..3 */ }
+export interface Mood { night: number; rain: number; storm: number; season: number /* 0..3 */; mythic?: number /* 0..1 proximity */ }
 
 // Chord progressions as scale-degree triads/7ths (0-based degrees of a major scale)
 const PROGS: number[][] = [
@@ -175,6 +175,17 @@ export class Music {
         else if (s.lead === 1) this.koto.play(note, when, 0.3, out, len * B + 1);
         else flute(this.eng, note, when, len * B * 0.95, 0.13, out);
       }
+    }
+
+    // a mythic koi nearby: the music opens up into a glassy, glittering arpeggio
+    const myth = m.mythic ?? 0;
+    if (myth > 0.15) {
+      for (let i = 0; i < 8; i++) {
+        if (Math.random() > 0.45 + myth * 0.5) continue;
+        const note = this.yoNote(5 + ((i * 2 + this.bar) % 7), this.key) + 12;
+        this.koto.play(Math.min(96, note), t + i * B * 0.5, 0.08 + myth * 0.12, out, B * 2);
+      }
+      if (this.bar % 2 === 0) pad(this.eng, chord.map(n => n + 24), t, B * 8, 0.12 * myth, out, 2600);
     }
 
     // soft lo-fi beat

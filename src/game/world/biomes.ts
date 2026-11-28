@@ -1,0 +1,190 @@
+import { fbm, hash2, smoothstep, vnoise } from '../../core/math';
+
+export const BIOMES = ['garden', 'stream', 'temple', 'ruins', 'bamboo', 'deep'] as const;
+export type BiomeId = (typeof BIOMES)[number];
+export type BiomeW = Record<BiomeId, number>;
+
+/** Lily pad density, rarity luck and plant height per biome. */
+export const PAD_MUL: BiomeW = { garden: 1, stream: 0, temple: 1.3, ruins: 0.55, bamboo: 0.5, deep: 0.12 };
+export const LUCK_MUL: BiomeW = { garden: 1, stream: 1.1, temple: 1.25, ruins: 1.6, bamboo: 1.1, deep: 1.35 };
+
+const out: BiomeW = { garden: 1, stream: 0, temple: 0, ruins: 0, bamboo: 0, deep: 0 };
+
+/**
+ * Smooth biome weights at a world position (they sum to 1).
+ * Large noise fields carve regions; a ridged noise line draws streams across them.
+ * The area around the start is always a calm koi garden.
+ */
+export function biomeAt(x: number, y: number, o: BiomeW = out): BiomeW {
+  const depth = fbm(x / 1700, y / 1700, 101, 2);
+  const style = fbm(x / 2300 + 50, y / 2300, 202, 2);
+  const riv = Math.abs(fbm(x / 1200, y / 1200, 303, 2) - 0.5);
+  const home = smoothstep(500, 950, Math.hypot(x, y));
+  let deep = smoothstep(0.4, 0.32, depth) * home;
+  let temple = smoothstep(0.6, 0.67, style) * (1 - deep) * home;
+  let ruins = smoothstep(0.4, 0.33, style) * smoothstep(0.58, 0.48, depth) * (1 - deep) * home;
+  let bamboo = smoothstep(0.57, 0.65, depth) * smoothstep(0.42, 0.47, style) * smoothstep(0.6, 0.55, style) * (1 - temple) * home;
+  const stream = smoothstep(0.03, 0.017, riv) * (1 - deep) * home;
+  const k = 1 - stream;
+  deep *= k; temple *= k; ruins *= k; bamboo *= k;
+  const garden = Math.max(0, 1 - deep - temple - ruins - bamboo - stream);
+  const sum = garden + deep + temple + ruins + bamboo + stream || 1;
+  o.garden = garden / sum; o.stream = stream / sum; o.temple = temple / sum;
+  o.ruins = ruins / sum; o.bamboo = bamboo / sum; o.deep = deep / sum;
+  return o;
+}
+
+export function dominant(w: BiomeW): BiomeId {
+  let best: BiomeId = 'garden', v = -1;
+  for (const b of BIOMES) if (w[b] > v) { v = w[b]; best = b; }
+  return best;
+}
+
+export const weighted = (w: BiomeW, table: BiomeW) => BIOMES.reduce((a, b) => a + w[b] * table[b], 0);
+
+/** Stream flow direction (along the ridge line of the river noise) as a unit vector. */
+export function streamFlow(x: number, y: number): [number, number] {
+  const e = 6;
+  const f = (a: number, b: number) => fbm(a / 1200, b / 1200, 303, 2);
+  const gx = f(x + e, y) - f(x - e, y), gy = f(x, y + e) - f(x, y - e);
+  const l = Math.hypot(gx, gy) || 1;
+  // perpendicular to the gradient; orientation flips by side, keep one consistent direction
+  return [-gy / l, gx / l];
+}
+
+// ---------------------------------------------------------------- floor shaders
+// Each writes an albedo color into `c` for a world position. `inv` is world units per pixel.
+
+export type Shader = (wx: number, wy: number, inv: number, c: number[]) => void;
+
+export const deepShader: Shader = (wx, wy, _inv, c) => {
+  const n = fbm(wx / 90, wy / 90, 11, 3);
+  const l = 0.85 + 0.3 * n;
+  c[0] = 64 * l; c[1] = 80 * l; c[2] = 86 * l;
+  if (hash2(Math.floor(wx / 2), Math.floor(wy / 2), 12) > 0.96) { c[0] += 10; c[1] += 12; c[2] += 12; }
+};
+
+export const streamShader: Shader = (wx, wy, _inv, c) => {
+  // fine, light gravel washed by the current
+  const cell = 4;
+  const hx = Math.floor(wx / cell), hy = Math.floor(wy / cell);
+  const h = hash2(hx, hy, 21);
+  const base = 0.88 + 0.12 * fbm(wx / 40, wy / 40, 22, 2);
+  const tone = [[192, 188, 170], [180, 176, 160], [200, 194, 176], [172, 168, 154]][(h * 4) | 0];
+  const lx = (wx / cell - hx) - 0.5, ly = (wy / cell - hy) - 0.5;
+  const edge = lx * lx + ly * ly > 0.22 ? 0.93 : lx + ly < -0.25 ? 1.04 : 1;
+  c[0] = tone[0] * base * edge; c[1] = tone[1] * base * edge; c[2] = tone[2] * base * edge;
+  // occasional smooth river stones
+  const sx = Math.floor(wx / 26), sy = Math.floor(wy / 26);
+  if (hash2(sx, sy, 23) < 0.3) {
+    const cx = (sx + 0.5) * 26, cy = (sy + 0.5) * 26, r = 5 + hash2(sx, sy, 24) * 6;
+    const dx = (wx - cx) / r, dy = (wy - cy) / (r * 0.7);
+    const q = dx * dx + dy * dy;
+    if (q < 1) { const l = q > 0.7 ? 0.75 : dx + dy < -0.5 ? 1.15 : 0.98; c[0] = 150 * l; c[1] = 152 * l; c[2] = 148 * l; }
+  }
+};
+
+export const templeShader: Shader = (wx, wy, inv, c) => {
+  const T = 24;
+  const row = Math.floor(wy / T);
+  const ox = (row % 2) * T * 0.5;
+  const tx = Math.floor((wx + ox) / T);
+  const fx = ((wx + ox) / T) - tx, fy = wy / T - row;
+  const g = 1.4 / T + inv / T;
+  const tone = 0.86 + 0.2 * hash2(tx, row, 31);
+  let r = 170 * tone, gg = 165 * tone, b = 150 * tone;
+  const moss = fbm(wx / 30, wy / 30, 32, 2);
+  if (fx < g || fy < g) { // grout
+    r = 96; gg = 100; b = 86;
+    if (moss > 0.5) { r = 92; gg = 124; b = 78; }
+  } else {
+    if (moss > 0.66) { r = r * 0.7 + 30; gg = gg * 0.7 + 50; b = b * 0.7 + 18; }
+    // bevel light
+    if (fx < g * 2.5 || fy < g * 2.5) { r *= 1.08; gg *= 1.08; b *= 1.08; }
+    if (fx > 1 - g * 2.5 || fy > 1 - g * 2.5) { r *= 0.88; gg *= 0.88; b *= 0.88; }
+    // hairline cracks
+    if (Math.abs(vnoise(wx / 6, wy / 6, 33) - 0.5) < 0.02) { r *= 0.8; gg *= 0.8; b *= 0.8; }
+  }
+  // submerged stone lanterns (seen from above)
+  const L = 150;
+  const lx = Math.floor(wx / L), ly = Math.floor(wy / L);
+  if (hash2(lx, ly, 34) < 0.3) {
+    const cx = (lx + 0.5) * L, cy = (ly + 0.5) * L;
+    const dx = wx - cx, dy = wy - cy;
+    const ad = Math.max(Math.abs(dx), Math.abs(dy));
+    const rd = Math.hypot(dx, dy);
+    if (ad < 10) {
+      let l = rd < 6.5 ? (rd < 2.5 ? 0.45 : 1.12 - (dx + dy) * 0.02) : 0.9 - (dx + dy) * 0.012;
+      if (ad > 9 - inv) l *= 0.6;
+      if (rd > 6.5 - inv && rd < 6.5 + inv * 0.5) l *= 0.65;
+      r = 150 * l; gg = 150 * l; b = 142 * l;
+    } else if (ad < 12.5) { r *= 0.72; gg *= 0.74; b *= 0.76; }
+  }
+  c[0] = r; c[1] = gg; c[2] = b;
+};
+
+export const ruinsShader: Shader = (wx, wy, inv, c) => {
+  // dark silt
+  const n = fbm(wx / 70, wy / 70, 41, 2);
+  let r = 92 + 20 * n, g = 92 + 18 * n, b = 80 + 14 * n;
+  // sunken planks in patches, each patch with its own direction
+  const P = 90;
+  const px = Math.floor(wx / P), py = Math.floor(wy / P);
+  if (hash2(px, py, 42) < 0.55) {
+    const a = hash2(px, py, 43) * Math.PI;
+    const ca = Math.cos(a), sa = Math.sin(a);
+    const u = wx * ca + wy * sa, v = -wx * sa + wy * ca;
+    const plank = Math.floor(v / 7);
+    const fv = v / 7 - plank;
+    const gap = hash2(plank, Math.floor(u / 40), 44) < 0.25; // broken / missing planks
+    const inPatch = vnoise(wx / 35, wy / 35, 45) > 0.42;
+    if (inPatch && !gap) {
+      const tone = 0.8 + 0.25 * hash2(plank, 0, 46);
+      const grain = 0.92 + 0.08 * Math.sin(u * 0.9 + vnoise(u / 10, plank, 47) * 6);
+      let l = tone * grain;
+      if (fv < 0.12 + inv / 7) l *= 0.55;
+      r = 116 * l; g = 84 * l; b = 58 * l;
+    }
+  }
+  // scattered roof tiles (kawara)
+  const T = 38;
+  const tx = Math.floor(wx / T), ty = Math.floor(wy / T);
+  if (hash2(tx, ty, 48) < 0.22) {
+    const cx = (tx + 0.5) * T, cy = (ty + 0.5) * T;
+    const dx = wx - cx, dy = wy - cy;
+    if (Math.abs(dx) < 11 && Math.abs(dy) < 8) {
+      const arc = Math.abs(Math.sin((dx / 11) * Math.PI * 1.5));
+      const l = 0.7 + 0.4 * arc;
+      r = 86 * l; g = 96 * l; b = 110 * l;
+    }
+  }
+  c[0] = r; c[1] = g; c[2] = b;
+};
+
+export const bambooShader: Shader = (wx, wy, _inv, c) => {
+  const n = fbm(wx / 60, wy / 60, 51, 2);
+  let r = 128 + 20 * n, g = 124 + 22 * n, b = 92 + 10 * n;
+  // fallen bamboo leaves: thin slanted blades
+  const C = 5;
+  const hx = Math.floor(wx / C), hy = Math.floor(wy / C);
+  const h = hash2(hx, hy, 52);
+  if (h < 0.55) {
+    const a = hash2(hx, hy, 53) * Math.PI;
+    const cx = (hx + 0.5) * C, cy = (hy + 0.5) * C;
+    const dx = wx - cx, dy = wy - cy;
+    const u = dx * Math.cos(a) + dy * Math.sin(a), v = -dx * Math.sin(a) + dy * Math.cos(a);
+    if (Math.abs(u) < 3.2 && Math.abs(v) < 0.75 * (1 - Math.abs(u) / 3.4)) {
+      const k = hash2(hx, hy, 54);
+      const col = k < 0.4 ? [170, 160, 80] : k < 0.75 ? [140, 150, 70] : [150, 110, 60];
+      r = col[0]; g = col[1]; b = col[2];
+    }
+  }
+  // long shadows of bamboo stalks above the water
+  const s = (wx * 0.8 + wy * 0.35) % 31;
+  if ((s + 31) % 31 < 2.2) { r *= 0.78; g *= 0.8; b *= 0.82; }
+  c[0] = r; c[1] = g; c[2] = b;
+};
+
+export const SHADERS: Partial<Record<BiomeId, Shader>> = {
+  deep: deepShader, stream: streamShader, temple: templeShader, ruins: ruinsShader, bamboo: bambooShader,
+};
