@@ -5,6 +5,7 @@ import { Game } from './game/game';
 import { setLang, t } from './i18n';
 import { defaultSave, load, persist, wipe, type SaveData } from './save/save';
 import { snack } from './ui/dom';
+import { CaptureCard, hint } from './ui/capture';
 import { Hud } from './ui/hud';
 import { SettingsPanel } from './ui/settings';
 import { showTitle } from './ui/title';
@@ -15,6 +16,9 @@ if (save.settings.lang) setLang(save.settings.lang);
 
 const hud = new Hud(ui);
 const game = new Game(save, hud);
+const card = new CaptureCard(ui);
+game.onCapture = e => card.push(e);
+game.onHint = k => hint(t(k));
 
 const applySettings = () => {
   const s = save.settings;

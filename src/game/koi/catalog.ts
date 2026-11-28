@@ -1,0 +1,147 @@
+import { hex, mix, mulberry32, pick, range, type RGB, type Rng } from '../../core/math';
+import { getLang, t, type Key } from '../../i18n';
+import { C, layer, makeGenome, type KoiGenome } from './genome';
+import { EPITHETS, NOUNS, RARITY_NOUNS } from './names';
+
+export const RARITIES = ['common', 'uncommon', 'rare', 'veryRare', 'epic', 'legendary', 'mythic'] as const;
+export type Rarity = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+export const PER_RARITY = 50;
+
+/** Distinct, readable rarity colors (mythic is drawn as a prism). */
+export const RARITY_COLOR: string[] = ['#98a3a8', '#4fb36a', '#3b8fe2', '#9a5ce6', '#f2872a', '#f2bf2e', '#ff5fa2'];
+/** Per-spawn base weights in percent. Legendary & mythic are deliberately tiny. */
+export const RARITY_WEIGHT = [58.34, 26, 10, 4, 1.5, 0.15, 0.01];
+/** Seconds of harmonious swimming needed to befriend a koi. */
+export const CAPTURE_TIME = [2.2, 2.8, 3.5, 4.4, 5.4, 6.8, 8.5];
+export const CAPTURE_EXP = [10, 18, 30, 50, 85, 150, 300];
+/** 0..1: how easily the koi gets startled by a fast approach. */
+export const SKITTISH = [0, 0.1, 0.25, 0.4, 0.55, 0.7, 0.8];
+
+export interface Species {
+  id: string;
+  index: number;
+  rarity: Rarity;
+  base: string;     // variety key (common..very rare) or noun key (epic+)
+  epithet: number;  // index in EPITHETS, -1 for none
+  seed: number;
+}
+
+const COMMON_V = ['kohaku', 'tancho', 'kigoi', 'benigoi', 'chagoi', 'soragoi', 'karasu', 'shiroUtsuri', 'hiUtsuri', 'kiUtsuri', 'ochiba', 'sanke'];
+const UNCOMMON_V = ['sanke', 'showa', 'asagi', 'shusui', 'goshiki', 'kujaku', 'kumonryu', 'kohaku', 'tancho', 'shiroUtsuri'];
+const RARE_V = ['kohaku', 'sanke', 'showa', 'asagi', 'kujaku', 'goshiki', 'chagoi', 'benigoi', 'kigoi', 'hiUtsuri'];
+const METALLIC_V = ['hikariMuji', 'platinum', 'kujaku', 'kohaku', 'showa', 'kiUtsuri', 'ochiba', 'shusui'];
+
+const UNREAL: RGB[] = ['#3fd3c9', '#ff8fc0', '#8d7bff', '#6fe39a', '#2f6df0', '#ff6a4d', '#c76bff', '#ffd166', '#5ad0ff', '#f25f8a', '#b5f25a', '#ff9a3c']
+  .map(hex);
+
+function build(): Species[] {
+  const list: Species[] = [];
+  for (let r = 0 as Rarity; r <= 6; r = (r + 1) as Rarity) {
+    const rng = mulberry32(1000 + r * 7919);
+    const used = new Set<string>();
+    for (let i = 0; i < PER_RARITY; i++) {
+      let base: string, ep: number;
+      const pool = r === 0 ? COMMON_V : r === 1 ? UNCOMMON_V : r === 2 ? RARE_V : r === 3 ? METALLIC_V : RARITY_NOUNS[r];
+      do {
+        base = r <= 3 && i < pool.length ? pool[i] : pick(rng, pool);
+        // the first koi of each variety keeps its plain name (common & uncommon)
+        ep = r <= 1 && i < pool.length ? -1 : Math.floor(rng() * EPITHETS.length);
+      } while (used.has(base + ep));
+      used.add(base + ep);
+      const index = list.length;
+      list.push({ id: 's' + String(index).padStart(3, '0'), index, rarity: r, base, epithet: ep, seed: Math.floor(rng() * 1e9) });
+    }
+  }
+  return list;
+}
+
+export const SPECIES: Species[] = build();
+export const SPECIES_BY_ID = new Map(SPECIES.map(s => [s.id, s]));
+export const STARTER_ID = SPECIES[0].id; // plain Kohaku
+
+export function speciesName(s: Species): string {
+  const fr = getLang() === 'fr';
+  const noun = NOUNS[s.base];
+  const baseName = noun ? noun[fr ? 1 : 0] : t(('variety.' + s.base) as Key);
+  if (s.epithet < 0) return baseName;
+  const e = EPITHETS[s.epithet];
+  return fr ? `${baseName} ${e[1]}` : `${e[0]} ${baseName}`;
+}
+
+export const rarityName = (r: Rarity) => t(('rarity.' + RARITIES[r]) as Key);
+
+// ---------------------------------------------------------------- genomes
+
+const genomes = new Map<string, KoiGenome>();
+
+export function genomeOf(s: Species): KoiGenome {
+  let g = genomes.get(s.id);
+  if (g) return g;
+  const r = mulberry32(s.seed);
+  g = makeGenomeFor(s, r);
+  genomes.set(s.id, g);
+  return g;
+}
+
+function makeGenomeFor(s: Species, r: Rng): KoiGenome {
+  switch (s.rarity) {
+    case 0: return makeGenome(s.base, s.seed);
+    case 1: {
+      const g = makeGenome(s.base, s.seed);
+      if (r() < 0.35) g.doitsu = mix(g.base, C.sumi, 0.6);
+      if (r() < 0.2) g.finLength = range(r, 1.2, 1.5);
+      return g;
+    }
+    case 2: {
+      const g = makeGenome(s.base, s.seed);
+      g.ginrin = true;
+      g.finLength = range(r, 1.2, 1.55);
+      if (r() < 0.3) g.layers.push(layer(r, pick(r, [C.red, C.orange, C.sumi]), 6, 0.68, 0.1, 0, 0, true));
+      return g;
+    }
+    case 3: {
+      const g = makeGenome(s.base, s.seed);
+      g.metallic = range(r, 0.75, 1);
+      g.finLength = range(r, 1.7, 2.05);
+      g.ginrin = r() < 0.5;
+      const tone = pick(r, [C.gold, C.platinum, hex('#f0a24a'), hex('#d9d2c0'), hex('#f4d27a')]);
+      g.base = mix(g.base, tone, 0.55);
+      g.finColor = mix(g.finColor, tone, 0.6);
+      return g;
+    }
+    default: {
+      // epic, legendary, mythic: colors that don't exist in real ponds
+      const a = pick(r, UNREAL), b = pick(r, UNREAL.filter(c => c !== a));
+      const g = makeGenome('kohaku', s.seed);
+      g.variety = s.base;
+      g.base = mix(a, [255, 255, 255], 0.25);
+      g.layers = [layer(r, b, range(r, 2.2, 3.4), range(r, 0.47, 0.54), 0.2)];
+      if (r() < 0.4) g.layers.push(layer(r, mix(a, [20, 20, 40], 0.6), 6.5, 0.66, 0.1, 0, 0, true));
+      if (r() < 0.35) g.net = mix(a, [10, 20, 40], 0.4);
+      g.finColor = mix(b, [255, 255, 255], 0.35);
+      g.finEdge = mix(a, [255, 255, 255], 0.6);
+      g.ginrin = true;
+      g.metallic = s.rarity >= 5 ? 0.6 : range(r, 0.2, 0.6);
+      g.finLength = s.rarity === 4 ? range(r, 1.5, 1.95) : s.rarity === 5 ? range(r, 2.05, 2.35) : range(r, 2.25, 2.55);
+      g.glow = mix(a, [255, 255, 255], 0.3);
+      g.sparkle = s.rarity >= 5 ? mix(b, [255, 240, 200], 0.5) : undefined;
+      g.scale = s.rarity === 4 ? 1.05 : s.rarity === 5 ? 1.12 : 1.18;
+      if (s.rarity === 5) g.animHue = range(r, 0.04, 0.09) * (r() < 0.5 ? -1 : 1);
+      if (s.rarity === 6) { g.prism = true; g.glow = [255, 250, 255]; g.sparkle = [255, 255, 255]; }
+      return g;
+    }
+  }
+}
+
+/** Weighted rarity roll; `luck` > 1 shifts odds toward rarer koi. */
+export function rollRarity(rng: Rng, luck = 1): Rarity {
+  const w = RARITY_WEIGHT.map((x, i) => (i >= 2 ? x * Math.pow(luck, i - 1) : x));
+  const total = w.reduce((a, b) => a + b, 0);
+  let v = rng() * total;
+  for (let i = 0; i < w.length; i++) if ((v -= w[i]) <= 0) return i as Rarity;
+  return 0;
+}
+
+export function randomSpecies(rng: Rng, rarity: Rarity): Species {
+  return SPECIES[rarity * PER_RARITY + Math.floor(rng() * PER_RARITY)];
+}

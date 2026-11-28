@@ -1,4 +1,4 @@
-import { clamp, type RGB } from '../../core/math';
+import { clamp, hash2, TAU, type RGB } from '../../core/math';
 import { KoiBody, TAIL_LEN } from './body';
 import { patternColor, type KoiGenome } from './genome';
 
@@ -129,6 +129,7 @@ export function rasterizeKoi(sp: KoiSprite, b: KoiBody, g: KoiGenome, view: View
   const fc = g.finColor, fe = g.finEdge ?? g.finColor;
   const tailW = Lpx * (0.05 + 0.03 * fl);
   const tailFan = Lpx * 0.16 * Math.sqrt(fl) * scale;
+  const fx = !!(g.prism || g.animHue);
 
   for (let py = 0; py < h; py++) {
     for (let px = 0; px < w; px++) {
@@ -165,7 +166,10 @@ export function rasterizeKoi(sp: KoiSprite, b: KoiBody, g: KoiGenome, view: View
         let l = 0.7 + 0.36 * Math.sqrt(1 - av * av);
         if (av < 0.22 && bu > 0.16 && bu < 0.72) l += 0.05;
         if (g.metallic > 0 && Math.abs(v - sheenPos) < 0.2) l += 0.28 * g.metallic;
+        // gin-rin: individual scales catch the light and twinkle
+        if (g.ginrin && bu > 0.14 && bu < 0.86 && hash2((bu * 44) | 0, ((v + 1) * 4) | 0, ((look.time * 2.2) | 0) + g.seed % 97) > 0.86) l += 0.3;
         l = Math.round(l * 7) / 7; // pixel-art light bands
+        if (fx) { const c = colorFx(g, r, gg, bb, bu, bd / Lpx, look.time); r = c[0]; gg = c[1]; bb = c[2]; }
         // eyes
         if (bu > 0.055 && bu < 0.105 && av > 0.55 && av < 0.92) { r = g.eye[0]; gg = g.eye[1]; bb = g.eye[2]; l = 1; }
         r *= l; gg *= l; bb *= l;
@@ -184,6 +188,7 @@ export function rasterizeKoi(sp: KoiSprite, b: KoiBody, g: KoiGenome, view: View
             const ray = ((ad / Math.max(Lpx * 0.03, 1)) | 0) % 2;
             const c = edge > 0.72 || ut > 0.85 ? fe : fc;
             r = c[0]; gg = c[1]; bb = c[2];
+            if (fx) { const q = colorFx(g, r, gg, bb, bu, bd / Lpx, look.time); r = q[0]; gg = q[1]; bb = q[2]; }
             a = (130 + ray * 30 + ut * 30) | 0; m = 1;
           }
         }
@@ -200,6 +205,7 @@ export function rasterizeKoi(sp: KoiSprite, b: KoiBody, g: KoiGenome, view: View
               if (Math.abs(ay) < fwid) {
                 const c = tt > 0.7 ? fe : fc;
                 r = c[0]; gg = c[1]; bb = c[2];
+                if (fx) { const q = colorFx(g, r, gg, bb, 0.3 + tt * 0.2, ay / Lpx, look.time); r = q[0]; gg = q[1]; bb = q[2]; }
                 a = (120 + 60 * (1 - tt)) | 0; m = 1;
                 break;
               }
@@ -234,4 +240,26 @@ export function rasterizeKoi(sp: KoiSprite, b: KoiBody, g: KoiGenome, view: View
     }
   }
   sp.commit();
+}
+
+const fxOut: RGB = [0, 0, 0];
+
+/** Animated color effects for legendary (hue drift) and mythic (prism) koi. */
+function colorFx(g: KoiGenome, r: number, gg: number, bb: number, u: number, y: number, time: number): RGB {
+  if (g.prism) {
+    const L = (r + gg + bb) / 765;
+    const h = (((u * 1.1 + y * 2 + time * 0.12) % 1) + 1) % 1;
+    const i = Math.floor(h * 6), f = h * 6 - i;
+    const s = 0.5, p = 1 - s, q = 1 - s * f, t = 1 - s * (1 - f);
+    const rgb = [[1, t, p], [q, 1, p], [p, 1, t], [p, q, 1], [t, p, 1], [1, p, q]][i % 6];
+    const k = 255 * (0.42 + 0.68 * L);
+    fxOut[0] = rgb[0] * k; fxOut[1] = rgb[1] * k; fxOut[2] = rgb[2] * k;
+    return fxOut;
+  }
+  const a = time * (g.animHue ?? 0) * TAU + u * 2.2;
+  const c = Math.cos(a), s = Math.sin(a);
+  fxOut[0] = r * (0.299 + 0.701 * c + 0.168 * s) + gg * (0.587 - 0.587 * c + 0.33 * s) + bb * (0.114 - 0.114 * c - 0.497 * s);
+  fxOut[1] = r * (0.299 - 0.299 * c - 0.328 * s) + gg * (0.587 + 0.413 * c + 0.035 * s) + bb * (0.114 - 0.114 * c + 0.292 * s);
+  fxOut[2] = r * (0.299 - 0.3 * c + 1.25 * s) + gg * (0.587 - 0.588 * c - 1.05 * s) + bb * (0.114 + 0.886 * c - 0.203 * s);
+  return fxOut;
 }

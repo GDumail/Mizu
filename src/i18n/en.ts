@@ -69,5 +69,16 @@ export const en = {
   'variety.ochiba': 'Ochiba',
   'variety.kumonryu': 'Kumonryū',
   'rarity.common': 'Common',
+  'rarity.uncommon': 'Uncommon',
+  'rarity.rare': 'Rare',
+  'rarity.veryRare': 'Very rare',
+  'rarity.epic': 'Epic',
+  'rarity.legendary': 'Legendary',
+  'rarity.mythic': 'Mythic',
+  'capture.new': 'New koi!',
+  'capture.dupe': 'Reunion',
+  'capture.hint': 'Swim gently alongside it, in the same direction…',
+  'capture.levelUp': 'Level up!',
+  'capture.star': 'Star',
 };
 export type Key = keyof typeof en;

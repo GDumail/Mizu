@@ -26,16 +26,23 @@ export interface KoiGenome {
   finLength: number;     // 1 = standard, ~1.9 = butterfly
   bodyWidth: number;     // relative half width (0.12..0.15)
   eye: RGB;
+  // ---- rarity traits ----
+  ginrin?: boolean;      // sparkling scales
+  animHue?: number;      // animated hue drift speed (legendary)
+  prism?: boolean;       // prismatic rainbow body (mythic)
+  glow?: RGB;            // soft aura
+  sparkle?: RGB;         // particle color
+  scale?: number;        // body size multiplier
 }
 
-const C = {
+export const C = {
   white: hex('#f4efe6'), cream: hex('#efe4cf'), red: hex('#d8452f'), deepRed: hex('#b8291f'),
   orange: hex('#ec7a2c'), black: hex('#1f1d22'), sumi: hex('#2a2729'), yellow: hex('#f1c445'),
   gold: hex('#e9b83f'), platinum: hex('#e6e8ea'), blueGrey: hex('#7d97a8'), indigo: hex('#4f6b86'),
   brown: hex('#9a6a3d'), bronze: hex('#b4874a'), olive: hex('#8d8d5a'), lavender: hex('#b7a9c9'),
 };
 
-const layer = (r: Rng, color: RGB, freq: number, thresh: number, dorsal = 0.15, head = 0, tail = 0, spots = false): PatchLayer =>
+export const layer = (r: Rng, color: RGB, freq: number, thresh: number, dorsal = 0.15, head = 0, tail = 0, spots = false): PatchLayer =>
   ({ color, freq, thresh, seed: Math.floor(r() * 1e6), dorsal, head, tail, spots });
 
 type Recipe = (r: Rng) => Omit<KoiGenome, 'variety' | 'seed' | 'metallic' | 'finLength' | 'bodyWidth' | 'eye'> & Partial<KoiGenome>;

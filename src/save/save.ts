@@ -1,7 +1,8 @@
 import type { EnvState } from '../game/world/environment';
 import type { Lang } from '../i18n';
 
-export interface OwnedKoi { uid: string; variety: string; seed: number; level: number; exp: number; stars: number }
+/** One entry per befriended species. `uid` is the species id (see catalog). */
+export interface OwnedKoi { uid: string; level: number; exp: number; stars: number; caught: number }
 
 export interface Settings {
   lang: Lang | null;
@@ -18,16 +19,18 @@ export interface SaveData {
   env: EnvState | null;
   pos: { x: number; y: number };
   playTime: number;
+  hints?: string[];   // one-time tips already shown
 }
 
 const KEY = 'mizu.save.v1';
+const STARTER = 's000'; // plain Kohaku, see catalog STARTER_ID
 
 export function defaultSave(): SaveData {
   return {
     v: 1,
     settings: { lang: null, music: 0.7, sfx: 0.8, ambience: 0.7, pixel: 0, haptics: true },
-    koi: [{ uid: 'starter', variety: 'kohaku', seed: 7, level: 1, exp: 0, stars: 0 }],
-    active: 'starter',
+    koi: [{ uid: STARTER, level: 1, exp: 0, stars: 0, caught: 0 }],
+    active: STARTER,
     env: null,
     pos: { x: 0, y: 0 },
     playTime: 0,
@@ -46,6 +49,12 @@ function migrate(d: Partial<SaveData>): SaveData {
   const def = defaultSave();
   const out = { ...def, ...d, settings: { ...def.settings, ...(d.settings ?? {}) } } as SaveData;
   if (!out.koi?.length) { out.koi = def.koi; out.active = def.active; }
+  // v0.0.1 saves stored the starter as { uid: 'starter', variety, seed }
+  for (const k of out.koi) {
+    if (k.uid === 'starter') { if (out.active === 'starter') out.active = STARTER; k.uid = STARTER; }
+    k.caught ??= 0; k.stars ??= 0;
+  }
+  if (!out.koi.some(k => k.uid === out.active)) out.active = out.koi[0].uid;
   return out;
 }
 

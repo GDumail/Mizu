@@ -117,6 +117,9 @@ export class Music {
     return [n(deg), n(deg + 2), n(deg + 4), n(deg + 6)];
   }
 
+  /** Pentatonic note `step` above the current key (public for SFX that stay in key). */
+  note(step: number): number { return this.yoNote(step, this.key); }
+
   private yoNote(step: number, base: number): number {
     const o = Math.floor(step / 5), i = ((step % 5) + 5) % 5;
     return base + 12 + YO[i] + o * 12;

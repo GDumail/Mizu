@@ -1,22 +1,40 @@
 import { sound } from '../audio/sound';
-import { angleDiff, clamp, css, damp, mix, mulberry32, TAU, vnoise } from '../core/math';
+import { angleDiff, clamp, css, damp, hex, mix, mulberry32, TAU, vnoise, type RGB } from '../core/math';
 import { t, type Key } from '../i18n';
 import { Input } from '../input/input';
 import { persist, type OwnedKoi, type SaveData } from '../save/save';
 import type { Hud } from '../ui/hud';
 import { KoiBody } from './koi/body';
-import { makeGenome, randomCommonGenome, type KoiGenome } from './koi/genome';
+import {
+  CAPTURE_EXP, CAPTURE_TIME, genomeOf, randomSpecies, RARITY_COLOR, rollRarity, SKITTISH, SPECIES, SPECIES_BY_ID, type Species,
+} from './koi/catalog';
+import type { KoiGenome } from './koi/genome';
 import { KoiSprite, rasterizeKoi, type View } from './koi/render';
+import { Particles } from './particles';
 import { BASE_LEN, expToNext, sizeFactor } from './progression';
 import { Environment, newEnv } from './world/environment';
 import { Caustics, noiseTile, PondFloor } from './world/pond';
 import { LilyPads, Surface } from './world/surface';
 
-interface Fish { body: KoiBody; genome: KoiGenome; sprite: KoiSprite; depth: number }
-interface Npc extends Fish { wander: number; pace: number; seed: number; fade: number; dying: boolean }
+interface Fish { body: KoiBody; genome: KoiGenome; species: Species; sprite: KoiSprite; depth: number }
+interface Npc extends Fish {
+  wander: number; pace: number; seed: number; fade: number; dying: boolean;
+  progress: number; ticks: number; flee: number; calmT: number; captured: boolean;
+}
+
+export interface CaptureEvent { species: Species; isNew: boolean; stars: number; exp: number; levelsGained: number; level: number }
+
+/** Tunable multipliers, driven by the active koi's effects. */
+export interface Mods {
+  speed: number; turn: number; capture: number; luck: number; exp: number;
+  calm: number;      // 0..1 reduces how skittish koi are
+  reach: number;     // capture distance multiplier
+}
+export const defaultMods = (): Mods => ({ speed: 1, turn: 1, capture: 1, luck: 1, exp: 1, calm: 0, reach: 1 });
 
 /** Target size of the short screen side in game pixels. */
 const SHORT_SIDE_PX = 215;
+const rarityRGB = RARITY_COLOR.map(hex);
 
 export class Game {
   cv: HTMLCanvasElement;
@@ -28,6 +46,7 @@ export class Game {
   caustics = new Caustics();
   surface = new Surface();
   lilies = new LilyPads();
+  particles = new Particles();
   clouds = noiseTile(128, 5, 3, [18, 44, 52], 0.5, 0.72);
   fogTex = noiseTile(128, 9, 2.5, [236, 242, 242], 0.3, 0.78);
   vignette = document.createElement('canvas');
@@ -35,14 +54,18 @@ export class Game {
   player!: Fish;
   owned!: OwnedKoi;
   npcs: Npc[] = [];
+  mods: Mods = defaultMods();
   time = 0;
   cam = { x: 0, y: 0 };
   zoom = 1;
   playing = false;
   paused = false;
+  onCapture?: (e: CaptureEvent) => void;
+  onHint?: (k: Key) => void;
   private wakeT = 0;
   private saveT = 0;
   private envT = 0;
+  private shimmerT = 0;
   private rng = mulberry32(Date.now() & 0xffffffff);
   private lastSeason = '';
 
@@ -64,32 +87,44 @@ export class Game {
     this.resize();
   }
 
+  get activeSpecies(): Species { return this.player.species; }
+
   setActive(uid: string) {
     const o = this.save.koi.find(k => k.uid === uid) ?? this.save.koi[0];
     this.owned = o;
     this.save.active = o.uid;
-    const sf = sizeFactor(o.level);
+    const species = SPECIES_BY_ID.get(o.uid) ?? SPECIES[0];
+    const genome = genomeOf(species);
     const prev = this.player?.body;
-    const body = new KoiBody(prev?.x ?? this.save.pos.x, prev?.y ?? this.save.pos.y, prev?.heading ?? -Math.PI / 2, BASE_LEN * sf);
-    this.player = { body, genome: makeGenome(o.variety, o.seed), sprite: new KoiSprite(), depth: 0.32 };
-    this.zoom = 1 / sf;
+    const body = new KoiBody(prev?.x ?? this.save.pos.x, prev?.y ?? this.save.pos.y, prev?.heading ?? -Math.PI / 2, this.playerLength(o.level, genome));
+    this.player = { body, genome, species, sprite: new KoiSprite(), depth: 0.32 };
+    this.zoom = 1 / sizeFactor(o.level);
     this.refreshHud();
     this.drawPortrait();
   }
 
+  private playerLength(level: number, g: KoiGenome) { return BASE_LEN * sizeFactor(level) * (g.scale ?? 1); }
+
   refreshHud() {
     const o = this.owned;
-    this.hud.setKoi(o.variety, o.level, o.exp / expToNext(o.level));
+    this.hud.setKoi(this.player.species, o.level, o.exp / expToNext(o.level), o.stars);
   }
 
-  /** Grants EXP to the active koi; handles level-ups (no cap). */
-  gainExp(n: number) {
+  /** Grants EXP to the active koi; handles level-ups (no cap). Returns levels gained. */
+  gainExp(n: number): number {
     const o = this.owned;
     o.exp += n;
-    let up = false;
-    while (o.exp >= expToNext(o.level)) { o.exp -= expToNext(o.level); o.level++; up = true; }
-    if (up) this.player.body.setLength(BASE_LEN * sizeFactor(o.level));
+    let up = 0;
+    while (o.exp >= expToNext(o.level)) { o.exp -= expToNext(o.level); o.level++; up++; }
+    if (up) {
+      this.player.body.setLength(this.playerLength(o.level, this.player.genome));
+      const p = this.player.body;
+      this.particles.burst(p.px[6], p.py[6], 26, p.length * 2.2, [255, 236, 170], 1);
+      for (let i = 0; i < 3; i++) setTimeout(() => this.surface.ripple(p.x, p.y, p.length * (0.6 + i * 0.35), 1, 1.8), i * 180);
+      sound.levelUp();
+    }
     this.refreshHud();
+    return up;
   }
 
   resize() {
@@ -102,7 +137,6 @@ export class Game {
     this.cv.style.height = h * this.scale + 'px';
     this.view.w = w; this.view.h = h;
     this.ctx.imageSmoothingEnabled = false;
-    // vignette
     const v = this.vignette;
     v.width = w; v.height = h;
     const vc = v.getContext('2d')!;
@@ -113,14 +147,7 @@ export class Game {
   }
 
   drawPortrait() {
-    const c = this.hud.portrait.getContext('2d')!;
-    c.clearRect(0, 0, 48, 48);
-    const h = -Math.PI * 0.72;
-    const b = new KoiBody(Math.cos(h) * 20, Math.sin(h) * 20, h, 44);
-    for (let i = 0; i < 30; i++) b.update(1 / 60, 0, 0, 0, i / 60);
-    const sp = new KoiSprite();
-    rasterizeKoi(sp, b, this.player.genome, { camX: 0, camY: 0, ppu: 1, w: 48, h: 48 }, { water: [47, 115, 117], depthTint: 0, light: 1, time: 0 });
-    if (sp.w) c.drawImage(sp.canvas, 0, 0, sp.w, sp.h, sp.ox, sp.oy, sp.w, sp.h);
+    renderPortrait(this.hud.portrait, this.player.genome);
   }
 
   // ---------------------------------------------------------------- update
@@ -135,16 +162,14 @@ export class Game {
     const sf = sizeFactor(this.owned.level);
     let dx = this.input.x, dy = this.input.y;
     if (!this.playing) {
-      // idle autopilot on the title screen: lazy figure-eights
-      const a = this.time * 0.18;
+      const a = this.time * 0.18; // idle autopilot on the title screen
       dx = Math.cos(a) * 0.5; dy = Math.sin(a * 2) * 0.5;
     }
     if (this.paused) { dx = 0; dy = 0; }
-    const maxSpeed = 64 * sf * (this.input.boost ? 1.45 : 1);
+    const maxSpeed = 64 * sf * this.mods.speed * (this.input.boost ? 1.45 : 1);
     const prevTurn = p.turnVel;
     p.update(dt, dx, dy, maxSpeed, this.time);
 
-    // wake + sounds
     this.wakeT -= dt;
     const spd = p.speed / maxSpeed;
     if (spd > 0.35 && this.wakeT <= 0) {
@@ -154,22 +179,21 @@ export class Game {
     if (this.playing && Math.abs(p.turnVel - prevTurn) > 0.12 && Math.abs(p.turnVel) > 2.2 && spd > 0.3) sound.swish(spd);
     if (this.playing && Math.random() < dt * 0.08) sound.bubble();
 
-    this.updateNpcs(dt, sf);
+    this.updateNpcs(dt, sf, p.speed / (64 * sf * this.mods.speed));
+    this.emitRarityFx(this.player, dt);
+    this.particles.update(dt);
 
-    // camera: smooth follow with a little look-ahead
     const look = p.length * 0.9 * spd;
     this.cam.x = damp(this.cam.x, p.x + Math.cos(p.heading) * look, 2.6, dt);
     this.cam.y = damp(this.cam.y, p.y + Math.sin(p.heading) * look, 2.6, dt);
     this.zoom = damp(this.zoom, 1 / sf, 1.5, dt);
 
-    // sound mood
     const w = this.env.weather;
     const seasonIdx = ['spring', 'summer', 'autumn', 'winter'].indexOf(this.env.seasonBlend > 0.5 ? this.env.seasonNext : this.env.season);
     if (sound.music) sound.music.mood = { night: 1 - this.env.daylight, rain: w.rain, storm: w.storm, season: seasonIdx };
     if (sound.amb) sound.amb.mood = { daylight: this.env.daylight, rain: w.rain, storm: w.storm, wind: w.cloud * 0.4 + w.leaves * 0.5, season: seasonIdx, snow: w.snow };
     sound.update(dt);
 
-    // HUD env (throttled)
     this.envT -= dt;
     if (this.envT <= 0) {
       this.envT = 0.5;
@@ -189,44 +213,156 @@ export class Game {
     persist(this.save);
   }
 
-  private updateNpcs(dt: number, sf: number) {
+  /** Sparkles for legendary / mythic koi (and falling stars for mythics). */
+  private emitRarityFx(f: Fish, dt: number, fade = 1) {
+    const g = f.genome, b = f.body;
+    if (!g.sparkle || fade < 0.3) return;
+    const rate = f.species.rarity === 6 ? 16 : 7;
+    if (Math.random() < dt * rate) {
+      const i = Math.floor(Math.random() * 12);
+      this.particles.add(b.rx[i] + (Math.random() - 0.5) * 4, b.ry[i] + (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 6, -4 - Math.random() * 6, 0.9 + Math.random() * 0.8, g.sparkle, 1);
+    }
+    if (f.species.rarity === 6 && Math.random() < dt * 3) {
+      const hue: RGB[] = [[255, 180, 220], [180, 220, 255], [255, 240, 170], [190, 255, 210]];
+      this.particles.add(b.x + (Math.random() - 0.5) * b.length, b.y - b.length * 1.4, (Math.random() - 0.5) * 8, 30 + Math.random() * 20, 1.3, hue[(Math.random() * 4) | 0], 1);
+    }
+  }
+
+  private updateNpcs(dt: number, sf: number, playerPace: number) {
     const p = this.player.body;
     const v = this.view;
     const viewR = Math.hypot(v.w, v.h) / 2 / this.zoom;
     const want = 7 + Math.round((v.w * v.h) / 30000);
-    // spawn just outside the view
-    while (this.npcs.filter(n => !n.dying).length < want) {
-      const a = this.rng() * TAU, d = viewR * (1.05 + this.rng() * 0.5);
-      const x = p.x + Math.cos(a) * d, y = p.y + Math.sin(a) * d;
-      const len = BASE_LEN * sf * (0.62 + this.rng() * 0.42);
-      const body = new KoiBody(x, y, this.rng() * TAU, len);
-      this.npcs.push({ body, genome: randomCommonGenome(this.rng), sprite: new KoiSprite(), depth: 0.2 + this.rng() * 0.6, wander: this.rng() * TAU, pace: 0.22 + this.rng() * 0.3, seed: this.rng() * 1000, fade: 0, dying: false });
+    while (this.npcs.filter(n => !n.dying).length < want) this.spawnNpc(p, viewR, sf);
+
+    const mid = Math.floor(BODY_MID);
+    const pmx = p.px[mid], pmy = p.py[mid];
+    // pick the single closest koi we are befriending
+    let target: Npc | null = null, best = 1e9;
+    for (const n of this.npcs) {
+      if (n.dying || n.flee > 0) continue;
+      const d = Math.hypot(n.body.px[mid] - pmx, n.body.py[mid] - pmy);
+      const reach = ((p.length + n.body.length) * 0.55 + 6) * this.mods.reach;
+      if (d < reach && d < best) { best = d; target = n; }
     }
+
+    let shimmer = 0;
     for (const n of this.npcs) {
       const b = n.body;
+      const r = n.species.rarity;
       const dist = Math.hypot(b.x - p.x, b.y - p.y);
       if (dist > viewR * 2.2) n.dying = true;
-      n.fade = clamp(n.fade + (n.dying ? -dt : dt) * 0.8, 0, 1);
-      // smooth noise-driven wandering
-      n.wander += (vnoise(this.time * 0.15, n.seed) - 0.5) * dt * 2.4;
-      let tx = Math.cos(n.wander), ty = Math.sin(n.wander);
-      // drift back toward the player area so the pond never feels empty
-      if (dist > viewR * 1.3) { tx += (p.x - b.x) / dist * 0.8; ty += (p.y - b.y) / dist * 0.8; }
-      // keep a polite distance from the player
-      const pr = p.length * 1.3 + b.length;
-      if (dist < pr) { tx += (b.x - p.x) / dist * 1.5; ty += (b.y - p.y) / dist * 1.5; }
-      // separation
+      n.fade = clamp(n.fade + (n.dying ? -dt * (n.captured ? 2.2 : 1) : dt) * 0.8, 0, 1);
+      if (r === 6 && !n.dying) shimmer = Math.max(shimmer, clamp(1 - dist / (viewR * 1.2), 0, 1));
+
+      // startle: rare koi dislike being rushed head-on (never right after calming down)
+      const skit = SKITTISH[r] * (1 - this.mods.calm);
+      const closing = dist > 0 ? (Math.cos(p.heading) * (b.x - p.x) + Math.sin(p.heading) * (b.y - p.y)) / dist : 0;
+      if (this.playing && skit > 0 && n.flee <= 0 && n.calmT <= 0 && !n.dying && dist < (p.length + b.length) * 1.1
+        && playerPace > 0.95 - skit * 0.3 && closing > 0.6 && Math.random() < dt * 4 * skit) {
+        n.flee = 1.6 + skit * 1.6;
+        n.calmT = n.flee + 4;
+        n.progress *= 0.5;
+        sound.startle();
+        this.surface.ripple(b.x, b.y, b.length * 0.5, 0.9, 1);
+      }
+      n.calmT = Math.max(0, n.calmT - dt);
+      n.flee = Math.max(0, n.flee - dt);
+
+      let tx: number, ty: number, pace: number;
+      const engaged = n === target && this.playing;
+      if (n.flee > 0) {
+        tx = (b.x - p.x) / (dist || 1); ty = (b.y - p.y) / (dist || 1);
+        pace = 1;
+        n.wander = Math.atan2(ty, tx);
+      } else if (engaged) {
+        // a befriended koi swims calmly and steadily alongside
+        tx = Math.cos(n.wander); ty = Math.sin(n.wander);
+        pace = 0.32;
+        n.wander += (vnoise(this.time * 0.1, n.seed) - 0.5) * dt * 0.6;
+      } else {
+        n.wander += (vnoise(this.time * 0.15, n.seed) - 0.5) * dt * 2.4;
+        tx = Math.cos(n.wander); ty = Math.sin(n.wander);
+        if (dist > viewR * 1.3) { tx += (p.x - b.x) / dist * 0.8; ty += (p.y - b.y) / dist * 0.8; }
+        const pr = p.length * 1.1 + b.length;
+        if (dist < pr && !engaged) { tx += (b.x - p.x) / dist * 0.9; ty += (b.y - p.y) / dist * 0.9; }
+        pace = n.pace * (0.75 + 0.5 * vnoise(this.time * 0.1, n.seed + 50));
+      }
       for (const m of this.npcs) {
         if (m === n) continue;
         const ddx = b.x - m.body.x, ddy = b.y - m.body.y, dd = Math.hypot(ddx, ddy);
         if (dd < b.length * 1.1 && dd > 0) { tx += ddx / dd * 0.6; ty += ddy / dd * 0.6; }
       }
       const tl = Math.hypot(tx, ty) || 1;
-      n.wander += angleDiff(n.wander, Math.atan2(ty, tx)) * dt * 0.8;
-      const pace = n.pace * (0.75 + 0.5 * vnoise(this.time * 0.1, n.seed + 50));
-      b.update(dt, (tx / tl) * pace, (ty / tl) * pace, 64 * sf, this.time);
+      if (n.flee <= 0) n.wander += angleDiff(n.wander, Math.atan2(ty, tx)) * dt * 0.8;
+      b.update(dt, (tx / tl) * pace, (ty / tl) * pace, 64 * sf * (n.flee > 0 ? 1.1 : 1), this.time);
+
+      // befriending progress
+      if (engaged && !n.dying) {
+        const align = Math.cos(angleDiff(p.heading, b.heading));
+        const together = align > 0.45 && playerPace > 0.08 && playerPace < 0.95;
+        const rate = (this.mods.capture / CAPTURE_TIME[r]) * (together ? 1 : align > 0 ? 0.25 : 0);
+        n.progress += rate * dt;
+        if (!this.save.hints?.includes('capture')) {
+          (this.save.hints ??= []).push('capture');
+          this.onHint?.('capture.hint');
+        }
+        const step = Math.floor(n.progress * 5);
+        if (step > n.ticks && step < 5) { n.ticks = step; sound.captureTick(step, r); this.surface.ripple(b.px[mid], b.py[mid], b.length * 0.35, 0.8, 0.9); }
+        if (n.progress >= 1) this.capture(n);
+      } else if (!n.dying) {
+        n.progress = Math.max(0, n.progress - dt * 0.3);
+        n.ticks = Math.floor(n.progress * 5);
+      }
+      this.emitRarityFx(n, dt, n.fade);
     }
     this.npcs = this.npcs.filter(n => !(n.dying && n.fade <= 0));
+
+    this.shimmerT -= dt;
+    if (shimmer > 0 && this.shimmerT <= 0) { this.shimmerT = 0.22; sound.shimmer(shimmer); }
+  }
+
+  private spawnNpc(p: KoiBody, viewR: number, sf: number) {
+    const a = this.rng() * TAU, d = viewR * (1.05 + this.rng() * 0.5);
+    const x = p.x + Math.cos(a) * d, y = p.y + Math.sin(a) * d;
+    // the pond grows a little more generous the further you wander from home
+    const far = Math.hypot(x, y);
+    const luck = this.mods.luck * (1 + Math.min(1.5, far / 25000));
+    const species = randomSpecies(this.rng, rollRarity(this.rng, luck));
+    const genome = genomeOf(species);
+    const len = BASE_LEN * sf * (0.62 + this.rng() * 0.42) * (genome.scale ?? 1);
+    const body = new KoiBody(x, y, this.rng() * TAU, len);
+    this.npcs.push({
+      body, genome, species, sprite: new KoiSprite(), depth: 0.2 + this.rng() * 0.6,
+      wander: this.rng() * TAU, pace: 0.22 + this.rng() * 0.3, seed: this.rng() * 1000, fade: 0, dying: false,
+      progress: 0, ticks: 0, flee: 0, calmT: 0, captured: false,
+    });
+  }
+
+  private capture(n: Npc) {
+    n.dying = true; n.captured = true; n.progress = 1;
+    const s = n.species, r = s.rarity, b = n.body;
+    const col = rarityRGB[r];
+    const mid = Math.floor(BODY_MID);
+    this.particles.burst(b.px[mid], b.py[mid], 18 + r * 6, b.length * 1.6, col, r >= 2 ? 1 : 0);
+    const pb = this.player.body;
+    for (let i = 0; i < 12 + r * 5; i++) {
+      const a = Math.random() * TAU, sp = b.length * (1 + Math.random() * 1.5);
+      this.particles.add(b.px[mid], b.py[mid], Math.cos(a) * sp, Math.sin(a) * sp, 1.1 + Math.random() * 0.5, mix(col, [255, 255, 255], 0.4), 2, () => [pb.px[mid], pb.py[mid]]);
+    }
+    for (let i = 0; i < 2 + Math.min(3, r); i++) setTimeout(() => this.surface.ripple(b.px[mid], b.py[mid], b.length * (0.5 + i * 0.4), 1, 1.6), i * 140);
+    sound.captureDone(r);
+    if (this.save.settings.haptics) navigator.vibrate?.(r >= 4 ? [20, 40, 20, 40, 60] : [18]);
+
+    let owned = this.save.koi.find(k => k.uid === s.id);
+    const isNew = !owned;
+    if (!owned) { owned = { uid: s.id, level: 1, exp: 0, stars: 0, caught: Date.now() }; this.save.koi.push(owned); }
+    else owned.stars = Math.min(5, owned.stars + 1);
+    const exp = Math.round(CAPTURE_EXP[r] * (isNew ? 1 : 1.5) * (1 + this.owned.level * 0.08) * this.mods.exp);
+    const before = this.owned.level;
+    const levelsGained = this.gainExp(exp);
+    this.persist();
+    this.onCapture?.({ species: s, isNew, stars: owned.stars, exp, levelsGained, level: before + levelsGained });
   }
 
   // ---------------------------------------------------------------- render
@@ -235,7 +371,6 @@ export class Game {
     const ctx = this.ctx;
     const v = this.view;
     v.ppu = this.zoom;
-    // pixel-snap the camera so the floor never shimmers
     v.camX = Math.round(this.cam.x * v.ppu) / v.ppu;
     v.camY = Math.round(this.cam.y * v.ppu) / v.ppu;
     const env = this.env, pal = env.palette, w = env.weather;
@@ -244,7 +379,6 @@ export class Game {
     ctx.globalAlpha = 1;
     this.floor.draw(ctx, v, this.time);
 
-    // water body over the floor
     ctx.globalCompositeOperation = 'multiply';
     ctx.fillStyle = css(mix(pal.water, [255, 255, 255], 0.42));
     ctx.fillRect(0, 0, v.w, v.h);
@@ -254,50 +388,47 @@ export class Game {
 
     this.caustics.draw(ctx, v, this.time, 0.042 * pal.caustic * env.daylight * (1 - w.cloud * 0.75) * (1 - w.fog * 0.6));
 
-    // drifting cloud shadows
-    const cs = 4;
-    const T = 128 * cs;
+    const T = 128 * 4;
     const cx = ((this.time * 3 - v.camX * v.ppu) % T + T) % T, cy = ((this.time * 1.2 - v.camY * v.ppu) % T + T) % T;
     ctx.globalAlpha = 0.06 + w.cloud * 0.2;
     for (let y = -T + cy; y < v.h; y += T) for (let x = -T + cx; x < v.w; x += T) ctx.drawImage(this.clouds, Math.round(x), Math.round(y), T, T);
     ctx.globalAlpha = 1;
 
-    // koi: deep first
     const look = { water: pal.water, depthTint: 0, light: 1, time: this.time };
     const fishes: Fish[] = [...this.npcs, this.player].sort((a, b) => b.depth - a.depth);
     for (const f of fishes) {
-      look.depthTint = 0.05 + f.depth * 0.45;
+      look.depthTint = (0.05 + f.depth * 0.45) * (f.genome.glow ? 0.5 : 1);
       rasterizeKoi(f.sprite, f.body, f.genome, v, look);
     }
+    const fadeOf = (f: Fish) => ('fade' in f ? (f as Npc).fade : 1);
     for (const f of fishes) {
       const s = f.sprite;
       if (!s.w) continue;
-      const fade = 'fade' in f ? (f as Npc).fade : 1;
       const off = Math.max(1, Math.round(f.body.length * v.ppu * (0.05 + f.depth * 0.22)));
-      ctx.globalAlpha = fade;
+      ctx.globalAlpha = fadeOf(f);
       ctx.drawImage(s.shadow, 0, 0, s.w, s.h, s.ox + off, s.oy + Math.round(off * 1.3), s.w, s.h);
     }
     for (const f of fishes) {
       const s = f.sprite;
       if (!s.w) continue;
-      ctx.globalAlpha = 'fade' in f ? (f as Npc).fade : 1;
+      ctx.globalAlpha = fadeOf(f);
       ctx.drawImage(s.canvas, 0, 0, s.w, s.h, s.ox, s.oy, s.w, s.h);
     }
     ctx.globalAlpha = 1;
 
     this.surface.update(dt, v, env, this.time);
     this.surface.draw(ctx, v, env, this.time);
+    this.drawCaptureRings(ctx, v);
 
     const pb = this.player.body;
     const psx = (pb.x - v.camX) * v.ppu + v.w / 2, psy = (pb.y - v.camY) * v.ppu + v.h / 2;
-    const mid = Math.floor(pb.px.length / 2);
+    const mid = Math.floor(BODY_MID);
     const msx = (pb.px[mid] - v.camX) * v.ppu + v.w / 2, msy = (pb.py[mid] - v.camY) * v.ppu + v.h / 2;
     const pr = pb.length * v.ppu * 0.3;
     this.lilies.draw(ctx, v, env, this.time, dt, [{ x: psx, y: psy, r: pr }, { x: msx, y: msy, r: pr }]);
 
     this.surface.drawAir(ctx);
 
-    // fog banks
     if (w.fog > 0.02) {
       const ft = 128 * 3;
       const fx = ((this.time * 4 - v.camX * v.ppu * 1.1) % ft + ft) % ft, fy = ((this.time * 1.5 - v.camY * v.ppu * 1.1) % ft + ft) % ft;
@@ -309,7 +440,6 @@ export class Game {
       ctx.globalAlpha = 1;
     }
 
-    // day / night / dusk tint
     const tn = env.tint;
     if (tn[0] < 254 || tn[1] < 254 || tn[2] < 254) {
       ctx.globalCompositeOperation = 'multiply';
@@ -317,7 +447,10 @@ export class Game {
       ctx.fillRect(0, 0, v.w, v.h);
       ctx.globalCompositeOperation = 'source-over';
     }
+    // auras glow through the night
+    this.drawAuras(ctx, v, fishes, fadeOf, 1 - env.daylight);
     this.surface.drawGlow(ctx, v, this.time);
+    this.particles.draw(ctx, v);
 
     if (env.lightning > 0) {
       ctx.globalAlpha = env.lightning * env.lightning * 0.55;
@@ -327,4 +460,75 @@ export class Game {
     }
     ctx.drawImage(this.vignette, 0, 0);
   }
+
+  private drawAuras(ctx: CanvasRenderingContext2D, v: View, fishes: Fish[], fadeOf: (f: Fish) => number, night: number) {
+    ctx.globalCompositeOperation = 'lighter';
+    for (const f of fishes) {
+      const g = f.genome;
+      if (!g.glow) continue;
+      const b = f.body, r = f.species.rarity;
+      const pulse = 0.75 + 0.25 * Math.sin(this.time * (r === 6 ? 3 : 1.6) + b.x * 0.01);
+      const strength = (r === 4 ? 0.16 : r === 5 ? 0.24 : 0.34) * (1 + night * 0.8) * pulse * fadeOf(f);
+      const rad = b.length * v.ppu * (r === 6 ? 0.42 : 0.32);
+      for (let i = 1; i < 13; i += 3) {
+        const x = (b.rx[i] - v.camX) * v.ppu + v.w / 2, y = (b.ry[i] - v.camY) * v.ppu + v.h / 2;
+        if (x < -rad || y < -rad || x > v.w + rad || y > v.h + rad) continue;
+        const c = r === 6 ? hsl(this.time * 0.15 + i * 0.06) : g.glow;
+        const grd = ctx.createRadialGradient(x, y, 0, x, y, rad);
+        grd.addColorStop(0, css(c, strength));
+        grd.addColorStop(1, css(c, 0));
+        ctx.fillStyle = grd;
+        ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+      }
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  /** Pixel ring around the koi being befriended, filling in its rarity color. */
+  private drawCaptureRings(ctx: CanvasRenderingContext2D, v: View) {
+    const mid = Math.floor(BODY_MID);
+    for (const n of this.npcs) {
+      if (n.progress <= 0.001 || n.captured) continue;
+      const b = n.body;
+      const cx = (b.px[mid] - v.camX) * v.ppu + v.w / 2, cy = (b.py[mid] - v.camY) * v.ppu + v.h / 2;
+      const R = b.length * v.ppu * 0.62 + 3;
+      const steps = Math.ceil(R * 7);
+      const col = rarityRGB[n.species.rarity];
+      const pulse = 0.7 + 0.3 * Math.sin(this.time * 6);
+      for (let i = 0; i < steps; i++) {
+        const tt = i / steps;
+        const a = -Math.PI / 2 + tt * TAU;
+        const x = Math.round(cx + Math.cos(a) * R), y = Math.round(cy + Math.sin(a) * R);
+        if (tt <= n.progress) {
+          ctx.fillStyle = css(n.species.rarity === 6 ? hsl(tt + this.time * 0.3) : col, 0.95);
+          ctx.fillRect(x, y, 1, 1);
+        } else if (i % 3 === 0) {
+          ctx.fillStyle = `rgba(255,255,255,${0.35 * pulse})`;
+          ctx.fillRect(x, y, 1, 1);
+        }
+      }
+    }
+  }
+}
+
+const BODY_MID = 6;
+
+function hsl(h: number): RGB {
+  h = ((h % 1) + 1) % 1;
+  const f = (n: number) => { const k = (n + h * 12) % 12; return 255 * (0.72 - 0.28 * Math.max(-1, Math.min(k - 3, 9 - k, 1))); };
+  return [f(0), f(8), f(4)];
+}
+
+/** Draws a koi genome into a small square canvas (HUD portrait, collection cards). */
+export function renderPortrait(cv: HTMLCanvasElement, genome: KoiGenome, time = 0) {
+  const S = cv.width;
+  const c = cv.getContext('2d')!;
+  c.clearRect(0, 0, S, S);
+  const h = -Math.PI * 0.72;
+  const L = S * 0.92;
+  const b = new KoiBody(Math.cos(h) * S * 0.42, Math.sin(h) * S * 0.42, h, L);
+  for (let i = 0; i < 30; i++) b.update(1 / 60, 0, 0, 0, i / 60);
+  const sp = new KoiSprite();
+  rasterizeKoi(sp, b, genome, { camX: 0, camY: 0, ppu: 1, w: S, h: S }, { water: [47, 115, 117], depthTint: 0, light: 1, time });
+  if (sp.w) c.drawImage(sp.canvas, 0, 0, sp.w, sp.h, sp.ox, sp.oy, sp.w, sp.h);
 }

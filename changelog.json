@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.0.2",
+    "title": "Befriending koi: 350 species, 7 rarities, capture",
+    "changes": [
+      "Added a catalogue of 350 unique koi species: 50 per rarity (Common, Uncommon, Rare, Very rare, Epic, Legendary, Mythic), each with a deterministic genome and a FR/EN name",
+      "Rarity is readable at a glance: gin-rin twinkling scales (Rare), metallic sheen and butterfly fins (Very rare), unreal colours and a soft aura (Epic), drifting animated hues, veil fins, halo and sparkles (Legendary), prismatic rainbow body, glow and falling stars (Mythic)",
+      "Mythic koi emit a continuous shimmering bell twinkle when nearby",
+      "Rarity-weighted spawning (Legendary 0.15%, Mythic 0.01% per koi) with slightly better odds the further you swim from home",
+      "Capture by swimming in harmony: stay alongside a koi heading the same way to fill a pixel ring in its rarity colour; rarer koi take longer",
+      "Rarer koi can be startled by a fast head-on rush and dart away, then calm down again",
+      "Capture celebration: rarity-coloured bursts, sparks flying into your koi, ripples, ascending bell tones and haptics",
+      "Slanted capture card showing rarity, animated portrait, name, EXP gained, level-up and duplicate stars",
+      "Duplicates grant 1.5x EXP and a star (up to 5); EXP scales gently with level so progression never stalls",
+      "Level-up burst, ripples and chime; the HUD koi card now shows species name, rarity colour and stars",
+      "One-time hint explaining how to befriend a koi",
+      "Save format moved to species ids (older saves are migrated automatically)"
+    ]
+  },
+  {
     "version": "0.0.1",
     "title": "First ripple: the pond, the koi, the seasons",
     "changes": [

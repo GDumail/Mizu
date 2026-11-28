@@ -1,5 +1,6 @@
 import { TAU } from '../core/math';
 import type { Environment } from '../game/world/environment';
+import { rarityName, RARITY_COLOR, speciesName, type Species } from '../game/koi/catalog';
 import { t, onLang, type Key } from '../i18n';
 import { cbtn, el, ICONS, tx } from './dom';
 
@@ -17,17 +18,20 @@ export class Hud {
   private lastEnv = '';
   private toastEl = el('div', 'toast');
   private toastTimer = 0;
-  private variety: Key = 'variety.kohaku';
+  private species: Species | null = null;
+  private rarityEl = el('span', 'rarity');
+  private starsEl = el('span', 'stars');
+  card!: HTMLElement;
 
   constructor(parent: HTMLElement) {
     // koi card (tilted toward the scene)
-    const card = el('div', 'koi-card tilt-l');
+    const card = this.card = el('div', 'koi-card tilt-l');
     const portrait = el('div', 'portrait');
     this.portrait.width = this.portrait.height = 48;
     portrait.appendChild(this.portrait);
     const meta = el('div', 'meta');
     const tag = el('div', 'tag');
-    tag.append(el('i'), tx('rarity.common', 'span', 'rarity'));
+    tag.append(el('i'), this.rarityEl, this.starsEl);
     const row = el('div', 'lvl-row');
     const lv = el('div', 'lvl');
     lv.append(tx('hud.level'), this.lvl);
@@ -49,16 +53,26 @@ export class Hud {
     this.root.append(card, tr, env);
     this.toastEl.appendChild(el('div', 'band', '<div class="small"></div><div class="big"></div>'));
     parent.append(this.root, this.toastEl);
-    onLang(() => { this.lastEnv = ''; this.name.textContent = t(this.variety); });
+    onLang(() => { this.lastEnv = ''; this.renderKoi(); });
   }
 
   show(on: boolean) { this.root.classList.toggle('on', on); }
 
-  setKoi(variety: string, level: number, expFrac: number) {
-    this.variety = ('variety.' + variety) as Key;
-    this.name.textContent = t(this.variety);
+  setKoi(species: Species, level: number, expFrac: number, stars: number) {
+    this.species = species;
     this.lvl.textContent = String(level);
     this.expFill.style.width = (expFrac * 100).toFixed(1) + '%';
+    this.starsEl.textContent = stars ? '★'.repeat(stars) : '';
+    this.renderKoi();
+  }
+
+  private renderKoi() {
+    const s = this.species;
+    if (!s) return;
+    this.name.textContent = speciesName(s);
+    this.rarityEl.textContent = rarityName(s.rarity);
+    this.card.dataset.rarity = String(s.rarity);
+    this.card.style.setProperty('--rc', RARITY_COLOR[s.rarity]);
   }
 
   toast(small: string, big: string) {

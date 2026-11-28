@@ -74,6 +74,48 @@ export class Sound {
     o.start(t); o.stop(t + 0.1);
   }
 
+  private bellAt(step: number, when: number, vel: number, pan = 0, send = 0.5, oct = 0) {
+    if (!this.eng || !this.bell || !this.music) return;
+    const m = this.music.note(step) + 12 + oct * 12;
+    this.bell.play(Math.max(72, Math.min(100, m)), when, vel, this.eng.out(this.eng.sfx, 1, pan, send), 1.6);
+  }
+
+  /** soft ascending tones while befriending a koi (step 0..4) */
+  captureTick(step: number, rarity: number) {
+    if (!this.eng) return;
+    this.bellAt(step + Math.min(3, rarity), this.eng.now + 0.01, 0.09 + rarity * 0.01);
+  }
+
+  /** completion flourish; rarer koi get longer, brighter cascades */
+  captureDone(rarity: number) {
+    if (!this.eng) return;
+    const t = this.eng.now + 0.02;
+    const n = 3 + rarity;
+    for (let i = 0; i < n; i++) this.bellAt(i + rarity, t + i * (0.07 - rarity * 0.004), 0.16, (i % 2 ? 0.3 : -0.3), 0.6);
+    this.music?.uiPluck(0, 0.3);
+    this.music?.uiPluck(4, 0.25);
+    if (rarity >= 4) for (let i = 0; i < 10 + rarity * 4; i++) this.bellAt(Math.floor(Math.random() * 6) + 5, t + 0.4 + Math.random() * 1.6, 0.05, Math.random() * 1.6 - 0.8, 0.8, 1);
+  }
+
+  /** the unmistakable twinkle of a mythic koi nearby (0..1 proximity) */
+  shimmer(near: number) {
+    if (!this.eng || Math.random() > 0.35 + near * 0.5) return;
+    this.bellAt(Math.floor(Math.random() * 8) + 4, this.eng.now + Math.random() * 0.1, 0.02 + near * 0.06, Math.random() * 1.6 - 0.8, 0.9, 1);
+  }
+
+  levelUp() {
+    if (!this.eng) return;
+    const t = this.eng.now + 0.05;
+    [0, 2, 4, 5, 7].forEach((s, i) => this.bellAt(s, t + i * 0.09, 0.14, 0, 0.6));
+    this.chime(true);
+  }
+
+  /** a startled koi darts off */
+  startle() {
+    this.swishCd = 0;
+    this.swish(1, Math.random() - 0.5);
+  }
+
   update(dt: number) {
     this.swishCd = Math.max(0, this.swishCd - dt);
     this.amb?.update(dt);

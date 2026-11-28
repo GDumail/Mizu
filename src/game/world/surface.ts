@@ -4,7 +4,7 @@ import type { Environment } from './environment';
 import { CHUNK } from './pond';
 
 /** Screen-size pixel buffer for cheap per-pixel surface effects. */
-class PixelLayer {
+export class PixelLayer {
   canvas = document.createElement('canvas');
   ctx = this.canvas.getContext('2d')!;
   img!: ImageData;
