@@ -30,19 +30,14 @@ Every push to `main` runs `.github/workflows/release.yml`:
 ### One-time setup
 
 - **Pages**: *Settings → Pages → Source: GitHub Actions*.
-- **APK signing** (otherwise the APK is signed with a throwaway debug key and updates won't install over each other):
+- **APK signing** (required for updates to install over the previous version): run once
 
-  ```bash
-  keytool -genkeypair -v -keystore mizu-release.jks -alias mizu -keyalg RSA -keysize 2048 -validity 36500
+  ```powershell
+  powershell -ExecutionPolicy Bypass -File scripts/setup-signing.ps1
   ```
 
-  Then add these repository secrets (*Settings → Secrets and variables → Actions*):
-
-  | Secret | Value |
-  |---|---|
-  | `MIZU_KEYSTORE_BASE64` | `base64 -w0 mizu-release.jks` output |
-  | `MIZU_KEYSTORE_PASSWORD` | keystore password |
-  | `MIZU_KEY_ALIAS` | `mizu` |
-  | `MIZU_KEY_PASSWORD` | key password |
-
-  Keep the `.jks` file safe and out of git.
+  It creates `mizu-release.jks` and `signing-secrets.txt` (both git-ignored) and, if the GitHub CLI is
+  installed, sets the secrets directly. Otherwise paste the 4 values from `signing-secrets.txt` into
+  *Settings → Secrets and variables → Actions*: `MIZU_KEYSTORE_BASE64`, `MIZU_KEYSTORE_PASSWORD`,
+  `MIZU_KEY_ALIAS`, `MIZU_KEY_PASSWORD`. Back both files up: losing the key breaks updates.
+  Without these secrets the APK is signed with a throwaway debug key that changes every build.

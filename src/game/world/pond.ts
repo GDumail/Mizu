@@ -231,11 +231,11 @@ export class Caustics {
     for (const c of this.mc) if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
     return this.mc;
   }
-  private masks = [noiseTile(128, 77, 2.5, [255, 255, 255], 0.4, 0.58), noiseTile(128, 91, 3.5, [255, 255, 255], 0.36, 0.56)];
+  private masks = [noiseTile(128, 77, 2.5, [255, 255, 255], 0.3, 0.62), noiseTile(128, 91, 3.5, [255, 255, 255], 0.28, 0.6)];
 
   /**
-   * Two caustic layers with different phases and drift, then two drifting noise masks:
-   * each patch of light brightens and fades on its own instead of every tile pulsing together.
+   * The repeating caustic tile, lit through two drifting noise masks: the pattern repeats,
+   * but each area brightens and fades on its own instead of every tile pulsing together.
    */
   draw(ctx: CanvasRenderingContext2D, v: View, time: number, alpha: number) {
     if (alpha <= 0.01) return;
@@ -251,10 +251,10 @@ export class Caustics {
       const ox = Math.round(-(((offX % size) + size) % size)), oy = Math.round(-(((offY % size) + size) % size));
       for (let y = oy; y < v.h; y += size) for (let x = ox; x < v.w; x += size) cc.drawImage(img, x, y, size, size);
     };
-    c.globalCompositeOperation = 'lighter';
+    // the classic repeating caustic pattern (one layer, crisp)...
+    c.globalCompositeOperation = 'source-over';
     tile(c, this.frames[Math.floor(time * 6) % F], bx, by, T);
-    tile(c, this.frames[(Math.floor(time * 4.7) + 13) % F], bx + T * 0.5 + time * 2.3, by + T * 0.37 - time * 1.7, T);
-    // drifting brightness mask = product of two noise fields (built full-screen first:
+    // ...lit by a drifting, non-repeating brightness mask = product of two noise fields (built full-screen first:
     // destination-in clears everything outside the drawn image, so it must be one draw)
     const [M, M2] = this.maskCanvases(v.w, v.h);
     const m = M.getContext('2d')!, m2 = M2.getContext('2d')!;
@@ -266,7 +266,7 @@ export class Caustics {
     m.drawImage(M2, 0, 0);
     c.globalCompositeOperation = 'destination-in';
     c.drawImage(M, 0, 0);
-    ctx.globalAlpha = Math.min(1, alpha * 2.7);
+    ctx.globalAlpha = Math.min(1, alpha * 2.4);
     ctx.globalCompositeOperation = 'lighter';
     ctx.drawImage(L, 0, 0);
     ctx.globalCompositeOperation = 'source-over';

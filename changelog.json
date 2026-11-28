@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.0.7",
+    "title": "Classic caustics, parallax UI, stable signing",
+    "changes": [
+      "Caustics are back to the original repeating tile pattern, now lit through two drifting noise masks so the brightness never pulses in sync from tile to tile",
+      "Desktop: the tilted 3D UI follows the mouse with a smooth parallax (HUD cards, buttons, settings and collection sheets, capture card, title)",
+      "Touch devices: the UI is now flat and straight (no side tilt) for clarity on phones",
+      "Added scripts/setup-signing.ps1: creates a permanent release keystore and the 4 GitHub secrets (sets them automatically if the GitHub CLI is installed) so new APKs install over previous ones",
+      "README: signing setup instructions"
+    ]
+  },
+  {
     "version": "0.0.6",
     "title": "Touch fix, living caustics, pond icon",
     "changes": [

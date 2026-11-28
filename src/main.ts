@@ -8,10 +8,12 @@ import { ActionBar } from './ui/actions';
 import { CaptureCard, hint } from './ui/capture';
 import { Collection } from './ui/collection';
 import { Hud } from './ui/hud';
+import { initParallax } from './ui/parallax';
 import { SettingsPanel } from './ui/settings';
 import { showTitle } from './ui/title';
 
 const ui = document.getElementById('ui')!;
+initParallax();
 let save: SaveData = load();
 if (save.settings.lang) setLang(save.settings.lang);
 

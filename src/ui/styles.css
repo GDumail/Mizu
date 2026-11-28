@@ -12,6 +12,8 @@
   --shadow: 0 10px 30px rgba(20, 40, 48, 0.18), 0 2px 6px rgba(20, 40, 48, 0.12);
   --r-btn: 999px;
   --tilt: 16deg;
+  --px: 0; /* mouse parallax, -1..1 (desktop) */
+  --py: 0;
   --font: 'Montserrat Variable', 'Montserrat', system-ui, sans-serif;
   --safe-t: env(safe-area-inset-top, 0px);
   --safe-b: env(safe-area-inset-bottom, 0px);
@@ -55,8 +57,8 @@ button { font: inherit; color: inherit; }
 .hud { position: fixed; inset: 0; pointer-events: none; perspective: 900px; opacity: 0; transition: opacity .8s ease; }
 .hud.on { opacity: 1; }
 .hud > * { pointer-events: auto; }
-.tilt-l { transform-origin: left center; transform: rotateY(var(--tilt)); }
-.tilt-r { transform-origin: right center; transform: rotateY(calc(var(--tilt) * -1)); }
+.tilt-l { transform-origin: left center; transform: rotateY(calc(var(--tilt) + var(--px) * 7deg)) rotateX(calc(var(--py) * -6deg)) translateX(calc(var(--px) * -4px)); }
+.tilt-r { transform-origin: right center; transform: rotateY(calc(var(--tilt) * -1 + var(--px) * 7deg)) rotateX(calc(var(--py) * -6deg)) translateX(calc(var(--px) * -4px)); }
 
 .koi-card {
   position: absolute; left: calc(var(--pad) + var(--safe-l)); top: calc(var(--pad) + var(--safe-t));
@@ -117,7 +119,7 @@ button { font: inherit; color: inherit; }
   transition: opacity .9s ease, transform .9s cubic-bezier(.22,1,.36,1);
 }
 .title.out { opacity: 0; transform: scale(1.06); pointer-events: none; }
-.title .block { text-align: center; transform: perspective(900px) rotateY(-10deg) rotateZ(-2deg); }
+.title .block { text-align: center; transform: perspective(900px) rotateY(calc(-10deg + var(--px) * 10deg)) rotateX(calc(var(--py) * -6deg)) rotateZ(-2deg); }
 .title .kanji { font-size: clamp(14px, 2.4vmin, 18px); letter-spacing: .5em; color: var(--ink-2); font-weight: 800; font-style: normal; }
 .title h1 { margin: 0; font-weight: 800; font-size: clamp(72px, 18vmin, 160px); line-height: .9; letter-spacing: -.03em; color: var(--ink); text-shadow: 0 6px 0 rgba(255,255,255,.7); }
 .title h1 span { color: var(--accent); }
@@ -147,7 +149,7 @@ button { font: inherit; color: inherit; }
   transition: transform .5s cubic-bezier(.22,1,.36,1), opacity .35s ease;
   scrollbar-width: thin;
 }
-.modal.on .sheet { transform: rotateY(-5deg) rotateX(1deg); opacity: 1; }
+.modal.on .sheet { transform: rotateY(calc(-5deg + var(--px) * 4deg)) rotateX(calc(1deg - var(--py) * 3deg)); opacity: 1; }
 .sheet header {
   position: sticky; top: 0; z-index: 2; background: var(--paper);
   display: flex; align-items: center; justify-content: space-between; padding: 18px 18px 12px 24px;
@@ -225,7 +227,7 @@ button { font: inherit; color: inherit; }
   transition: transform .65s cubic-bezier(.22,1,.36,1), opacity .4s ease;
   filter: drop-shadow(0 18px 30px rgba(20,40,48,.25));
 }
-.cap.on { transform: translate(0, -50%) perspective(900px) rotateY(-16deg); opacity: 1; }
+.cap.on { transform: translate(0, -50%) perspective(900px) rotateY(calc(-16deg + var(--px) * 7deg)) rotateX(calc(var(--py) * -5deg)); opacity: 1; }
 .cap-band {
   display: flex; justify-content: space-between; align-items: center; gap: 10px;
   background: var(--rc); color: #fff; padding: 8px 18px 8px 16px; font-weight: 800; font-size: 13px; letter-spacing: .06em; text-transform: uppercase;
@@ -333,4 +335,21 @@ button { font: inherit; color: inherit; }
   .coll-grid { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
   .kpic { width: 54px; height: 54px; }
   .act-label { display: none; }
+}
+
+/* ---------- touch devices: flat, straight UI ---------- */
+@media (hover: none) and (pointer: coarse) {
+  :root { --tilt: 0deg; }
+  .tilt-l, .tilt-r { transform: none; }
+  .title .block { transform: rotateZ(-2deg); }
+  .sheet { transform: translateY(24px) scale(.96); }
+  .modal.on .sheet { transform: none; }
+  .cap { transform: translate(120%, -50%); }
+  .cap.on { transform: translate(0, -50%); }
+  .toast .band { transform: translateX(-130%); }
+  .toast.on .band { transform: none; }
+}
+@media (hover: none) and (pointer: coarse) and (max-width: 520px) {
+  .cap { transform: translate(120%, 0); }
+  .cap.on { transform: none; }
 }
