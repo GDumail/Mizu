@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.0.11",
+    "title": "Caustic cells light up one by one",
+    "changes": [
+      "The caustic web keeps its repeating tile pattern, but cells no longer fill with light in sync on every tile (the moving points had made the same cells collapse and brighten together roughly every 2 s)",
+      "New per-cell lighting: about 3-4 random cells anywhere on screen start glowing every 200 ms, each fading in and out over about 1-2 s with its own intensity",
+      "Each cell glow is a pre-rendered, wrap-aware pixel sprite with a two-step soft fill, so the effect stays crisp and cheap"
+    ]
+  },
+  {
     "version": "0.0.10",
     "title": "Sunken decks, clear streams, visible currents",
     "changes": [
