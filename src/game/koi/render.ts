@@ -1,0 +1,237 @@
+import { clamp, type RGB } from '../../core/math';
+import { KoiBody, TAIL_LEN } from './body';
+import { patternColor, type KoiGenome } from './genome';
+
+export interface View { camX: number; camY: number; ppu: number; w: number; h: number }
+
+const NU = 96, NV = 25;
+const texCache = new WeakMap<KoiGenome, Float32Array>();
+
+/** Pre-computes the pattern in (u, v) space so per-pixel shading is a lookup. */
+function patternTex(g: KoiGenome): Float32Array {
+  let t = texCache.get(g);
+  if (t) return t;
+  t = new Float32Array(NU * NV * 3);
+  for (let i = 0; i < NU; i++) {
+    const u = i / (NU - 1);
+    for (let j = 0; j < NV; j++) {
+      const v = (j / (NV - 1)) * 2 - 1;
+      const y = v * g.bodyWidth * profile(u);
+      const c = patternColor(g, u, v, y);
+      const k = (i * NV + j) * 3;
+      t[k] = c[0]; t[k + 1] = c[1]; t[k + 2] = c[2];
+    }
+  }
+  texCache.set(g, t);
+  return t;
+}
+
+/** Top-down half width profile of a koi body (0..1). */
+export function profile(u: number): number {
+  if (u <= 0 || u >= 1) return 0;
+  const p = Math.sin(Math.PI * Math.pow(u, 0.56));
+  // slightly fuller shoulders, slim peduncle
+  return Math.max(p, u > 0.8 ? 0.16 * (1 - (u - 0.8) * 1.5) : 0);
+}
+
+export class KoiSprite {
+  canvas = document.createElement('canvas');
+  shadow = document.createElement('canvas');
+  ox = 0; oy = 0; w = 0; h = 0;
+  private ctx = this.canvas.getContext('2d')!;
+  private sctx = this.shadow.getContext('2d')!;
+  private img: ImageData | null = null;
+  private simg: ImageData | null = null;
+  private mask = new Uint8Array(0);
+
+  ensure(w: number, h: number) {
+    if (!this.img || this.img.width < w || this.img.height < h) {
+      const W = Math.max(w, (this.img?.width ?? 0)), H = Math.max(h, (this.img?.height ?? 0));
+      this.canvas.width = this.shadow.width = W;
+      this.canvas.height = this.shadow.height = H;
+      this.img = this.ctx.createImageData(W, H);
+      this.simg = this.sctx.createImageData(W, H);
+      this.mask = new Uint8Array(W * H);
+    }
+    this.w = w; this.h = h;
+    return { img: this.img!, simg: this.simg!, mask: this.mask };
+  }
+  commit() {
+    this.ctx.putImageData(this.img!, 0, 0, 0, 0, this.w, this.h);
+    this.sctx.putImageData(this.simg!, 0, 0, 0, 0, this.w, this.h);
+  }
+}
+
+export interface KoiLook {
+  water: RGB;       // water color used for depth tint
+  depthTint: number;
+  light: number;    // global brightness multiplier (day / night)
+  time: number;
+}
+
+const segBuf = new Float32Array(32 * 8);
+
+export function rasterizeKoi(sp: KoiSprite, b: KoiBody, g: KoiGenome, view: View, look: KoiLook, scale = 1) {
+  const n = b.rx.length;
+  const ppu = view.ppu;
+  const Lpx = b.length * ppu;
+  const sx = (i: number) => (b.rx[i] - view.camX) * ppu + view.w / 2;
+  const sy = (i: number) => (b.ry[i] - view.camY) * ppu + view.h / 2;
+
+  let minX = 1e9, minY = 1e9, maxX = -1e9, maxY = -1e9;
+  for (let i = 0; i < n; i++) {
+    const x = sx(i), y = sy(i);
+    if (x < minX) minX = x; if (x > maxX) maxX = x;
+    if (y < minY) minY = y; if (y > maxY) maxY = y;
+  }
+  const margin = Lpx * (0.2 + 0.2 * g.finLength) + 3;
+  const ox = Math.floor(minX - margin), oy = Math.floor(minY - margin);
+  const w = Math.ceil(maxX + margin) - ox, h = Math.ceil(maxY + margin) - oy;
+  if (ox > view.w || oy > view.h || ox + w < 0 || oy + h < 0 || w > 2000 || h > 2000) { sp.w = 0; return; }
+  sp.ox = ox; sp.oy = oy;
+  const { img, simg, mask } = sp.ensure(w, h);
+  const data = img.data, sdata = simg.data, IW = img.width;
+
+  // segments in sprite-local pixel space
+  const ns = n - 1;
+  for (let i = 0; i < ns; i++) {
+    const ax = sx(i) - ox, ay = sy(i) - oy, bx = sx(i + 1) - ox, by = sy(i + 1) - oy;
+    const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1e-6;
+    const k = i * 8;
+    segBuf[k] = ax; segBuf[k + 1] = ay; segBuf[k + 2] = dx; segBuf[k + 3] = dy;
+    segBuf[k + 4] = l2; segBuf[k + 5] = b.uAt(i); segBuf[k + 6] = b.uAt(i + 1); segBuf[k + 7] = 1 / Math.sqrt(l2);
+  }
+
+  // fins: pectoral (u .22) and pelvic (u .5)
+  const fins: number[] = [];
+  const addFin = (u: number, len: number, wid: number, spread: number, flap: number) => {
+    const fi = Math.round(u * 13);
+    const ax = sx(fi) - ox, ay = sy(fi) - oy;
+    const tx = sx(fi) - sx(fi + 1), ty = sy(fi) - sy(fi + 1);
+    const tl = Math.hypot(tx, ty) || 1;
+    const back = Math.atan2(-ty / tl, -tx / tl);
+    const hw = profile(u) * g.bodyWidth * Lpx * 0.8;
+    for (const side of [-1, 1]) {
+      const nx = -ty / tl * side, ny = tx / tl * side;
+      const ang = back - side * (spread + flap); // symmetric outward flap
+      fins.push(ax + nx * hw, ay + ny * hw, Math.cos(ang), Math.sin(ang), len, wid);
+    }
+  };
+  const fl = g.finLength;
+  addFin(0.22, Lpx * 0.19 * fl, Lpx * 0.062 * Math.sqrt(fl), 1.0, 0.32 * Math.sin(b.finPhase));
+  addFin(0.5, Lpx * 0.085 * fl, Lpx * 0.032 * Math.sqrt(fl), 0.75, 0.15 * Math.sin(b.finPhase + 1.3));
+  const tex = patternTex(g);
+  const halfMax = g.bodyWidth * Lpx;
+  const light = look.light;
+  const tint = clamp(look.depthTint, 0, 0.9);
+  const wr = look.water[0], wg = look.water[1], wb = look.water[2];
+  const sheenPos = Math.sin(b.heading * 1.7 + look.time * 0.6) * 0.55;
+  const fc = g.finColor, fe = g.finEdge ?? g.finColor;
+  const tailW = Lpx * (0.05 + 0.03 * fl);
+  const tailFan = Lpx * 0.16 * Math.sqrt(fl) * scale;
+
+  for (let py = 0; py < h; py++) {
+    for (let px = 0; px < w; px++) {
+      const idx = py * IW + px;
+      const p4 = idx * 4;
+      const qx = px + 0.5, qy = py + 0.5;
+      // nearest spine segment
+      let best = 1e9, bu = 0, bd = 0;
+      for (let s = 0; s < ns; s++) {
+        const k = s * 8;
+        const rx = qx - segBuf[k], ry = qy - segBuf[k + 1];
+        let t = (rx * segBuf[k + 2] + ry * segBuf[k + 3]) / segBuf[k + 4];
+        t = t < 0 ? 0 : t > 1 ? 1 : t;
+        const ex = rx - segBuf[k + 2] * t, ey = ry - segBuf[k + 3] * t;
+        const d2 = ex * ex + ey * ey;
+        if (d2 < best) {
+          best = d2;
+          bu = segBuf[k + 5] + (segBuf[k + 6] - segBuf[k + 5]) * t;
+          bd = (segBuf[k + 2] * ry - segBuf[k + 3] * rx) * segBuf[k + 7];
+        }
+      }
+      const dist = Math.sqrt(best);
+      let r = 0, gg = 0, bb = 0, a = 0, m = 0;
+
+      const hw = profile(bu) * halfMax;
+      if (bu < 1 && dist <= hw) {
+        // ---------- body ----------
+        const v = clamp(bd / hw, -1, 1);
+        const iu = Math.min(NU - 1, (bu * (NU - 1) + 0.5) | 0);
+        const iv = Math.min(NV - 1, (((v + 1) * 0.5) * (NV - 1) + 0.5) | 0);
+        const k = (iu * NV + iv) * 3;
+        r = tex[k]; gg = tex[k + 1]; bb = tex[k + 2];
+        const av = Math.abs(v);
+        let l = 0.7 + 0.36 * Math.sqrt(1 - av * av);
+        if (av < 0.22 && bu > 0.16 && bu < 0.72) l += 0.05;
+        if (g.metallic > 0 && Math.abs(v - sheenPos) < 0.2) l += 0.28 * g.metallic;
+        l = Math.round(l * 7) / 7; // pixel-art light bands
+        // eyes
+        if (bu > 0.055 && bu < 0.105 && av > 0.55 && av < 0.92) { r = g.eye[0]; gg = g.eye[1]; bb = g.eye[2]; l = 1; }
+        r *= l; gg *= l; bb *= l;
+        a = 255; m = 2;
+      } else {
+        // ---------- tail fin ----------
+        if (bu > 0.86) {
+          const ut = clamp((bu - 0.86) / (TAIL_LEN + 0.14), 0, 1);
+          let fw = tailW * 0.4 + tailFan * Math.pow(ut, 0.85);
+          // forked caudal fin: notch grows near the tip
+          const notch = ut > 0.62 ? (ut - 0.62) * tailFan * 1.7 : 0;
+          const ad = Math.abs(bd);
+          if (bu >= 1 + TAIL_LEN - 0.001) fw *= 0.0; // nothing beyond tip
+          if (ad <= fw && ad >= notch) {
+            const edge = ad / Math.max(fw, 0.01);
+            const ray = ((ad / Math.max(Lpx * 0.03, 1)) | 0) % 2;
+            const c = edge > 0.72 || ut > 0.85 ? fe : fc;
+            r = c[0]; gg = c[1]; bb = c[2];
+            a = (130 + ray * 30 + ut * 30) | 0; m = 1;
+          }
+        }
+        // ---------- pectoral / pelvic fins ----------
+        if (m === 0) {
+          for (let f = 0; f < fins.length; f += 6) {
+            const lx = qx - fins[f], ly = qy - fins[f + 1];
+            const ax = lx * fins[f + 2] + ly * fins[f + 3];
+            const ay = -lx * fins[f + 3] + ly * fins[f + 2];
+            const flen = fins[f + 4];
+            if (ax > 0 && ax < flen) {
+              const tt = ax / flen;
+              const fwid = fins[f + 5] * Math.sin(Math.PI * Math.pow(tt, 0.55));
+              if (Math.abs(ay) < fwid) {
+                const c = tt > 0.7 ? fe : fc;
+                r = c[0]; gg = c[1]; bb = c[2];
+                a = (120 + 60 * (1 - tt)) | 0; m = 1;
+                break;
+              }
+            }
+          }
+        }
+      }
+      mask[idx] = m;
+      if (m) {
+        // depth tint + global light
+        r = (r + (wr - r) * tint) * light; gg = (gg + (wg - gg) * tint) * light; bb = (bb + (wb - bb) * tint) * light;
+        data[p4] = r; data[p4 + 1] = gg; data[p4 + 2] = bb; data[p4 + 3] = a;
+        sdata[p4] = 10; sdata[p4 + 1] = 30; sdata[p4 + 2] = 40; sdata[p4 + 3] = m === 2 ? 70 : 32;
+      } else {
+        data[p4 + 3] = 0; sdata[p4 + 3] = 0;
+      }
+    }
+  }
+
+  // outline pass: soft dark rim around the body only
+  for (let py = 1; py < h - 1; py++) {
+    for (let px = 1; px < w - 1; px++) {
+      const idx = py * IW + px;
+      if (mask[idx] === 2) continue;
+      if (mask[idx - 1] === 2 || mask[idx + 1] === 2 || mask[idx - IW] === 2 || mask[idx + IW] === 2) {
+        const p4 = idx * 4;
+        const nb = mask[idx - 1] === 2 ? idx - 1 : mask[idx + 1] === 2 ? idx + 1 : mask[idx - IW] === 2 ? idx - IW : idx + IW;
+        const n4 = nb * 4;
+        data[p4] = data[n4] * 0.42; data[p4 + 1] = data[n4 + 1] * 0.45; data[p4 + 2] = data[n4 + 2] * 0.5;
+        data[p4 + 3] = 215;
+      }
+    }
+  }
+  sp.commit();
+}

@@ -1,0 +1,43 @@
+import { el, tx } from './dom';
+
+declare const __APP_VERSION__: string;
+
+/** Title overlay shown over the live pond. Resolves on first interaction (unlocks audio). */
+export function showTitle(parent: HTMLElement): Promise<void> {
+  const root = el('div', 'title');
+  const block = el('div', 'block');
+  block.append(el('div', 'kanji', '水 · み ず'), el('h1', '', 'Miz<span>u</span>'), tx('title.tagline', 'div', 'tagline'));
+  const cta = el('div', 'cta');
+  const touch = matchMedia('(pointer: coarse)').matches;
+  cta.append(el('span', 'dot'), tx(touch ? 'title.start' : 'title.startKey'));
+  block.appendChild(cta);
+  root.append(block, el('div', 'ver', 'v' + __APP_VERSION__));
+  parent.appendChild(root);
+  return new Promise(resolve => {
+    let done = false;
+    const go = () => {
+      if (done) return;
+      done = true;
+      removeEventListener('keydown', go);
+      clearInterval(pad);
+      root.classList.add('out');
+      setTimeout(() => root.remove(), 1000);
+      resolve();
+    };
+    root.addEventListener('pointerdown', go, { once: true });
+    addEventListener('keydown', go);
+    // gamepads: only a fresh press (released → pressed) after the title has settled counts
+    const FACE = [0, 1, 2, 3, 9]; // A/B/X/Y (Cross/Circle/Square/Triangle) + Start/Options
+    const born = performance.now();
+    const prev = new Map<number, boolean[]>();
+    const pad = window.setInterval(() => {
+      for (const g of navigator.getGamepads?.() ?? []) {
+        if (!g) continue;
+        const now = g.buttons.map(b => b.pressed);
+        const before = prev.get(g.index);
+        prev.set(g.index, now);
+        if (before && performance.now() - born > 600 && FACE.some(i => now[i] && !before[i])) go();
+      }
+    }, 50);
+  });
+}

@@ -1,0 +1,26 @@
+[
+  {
+    "version": "0.0.1",
+    "title": "First ripple: the pond, the koi, the seasons",
+    "changes": [
+      "Procedural pixel-art koi renderer: articulated 18-joint spine, per-pixel body/fin rasterisation, banded lighting, soft outline and depth tint",
+      "Realistic swimming: follow-the-leader spine with joint limits, carangiform travelling wave, gliding deceleration, tight turns at low speed and wide arcs at speed",
+      "20 real koi varieties as procedural genomes (Kohaku, Tanchō, Sanke, Shōwa, Utsuri, Asagi, Shūsui, Ōgon, Kujaku, Chagoi, Karasu...) with metallic sheen, scale nets, doitsu scales and butterfly fins",
+      "Infinite procedural pond floor (sand, silt, moss, pebbles, mossy rocks, swaying water plants) built in cached chunks with depth parallax",
+      "Animated organic caustics, drifting cloud shadows, sun glints, wake ripples behind the koi and wandering ambient koi",
+      "Foreground lily pads with lotus flowers and drop shadows, turning translucent when the koi swims beneath",
+      "Season cycle: 12 min of stable season then an 8 min smooth transition, with seasonal water, pads and flowers",
+      "Weather system per season: clear, cloudy, drizzle, rain, storm with lightning and thunder, fog, snow, blizzard, cherry blossoms and falling leaves",
+      "Day/night cycle with dawn and dusk tints and fireflies on warm nights",
+      "Generative soundtrack composed live: felt piano, koto, shakuhachi, warm pads and a soft lo-fi beat that follows season, rain and night",
+      "Living ambience: water lapping, rain, wind, birds by day, crickets and frogs by night, droplets and thunder",
+      "Controls: floating virtual joystick (touch and mouse), keyboard (WASD/ZQSD/arrows, Shift to swim faster) and gamepads (Xbox, PlayStation, Switch)",
+      "Light, sober UI in Montserrat Italic: tilted 3D HUD (koi card with portrait, level and EXP, season/day dial), circular buttons, slanted toast banners",
+      "Settings: French/English, music/effects/ambience volumes, pixel size, vibration, save export/import/reset",
+      "Level and EXP system with an ever-growing but never-blocking curve; koi grows slightly each level and the camera zooms out to match",
+      "Local save with automatic persistence",
+      "Android app via Capacitor (immersive, portrait and landscape) with pixel-art koi launcher icon",
+      "GitHub Actions: build web + signed APK on every push to main, publish a GitHub Release and deploy GitHub Pages"
+    ]
+  }
+]

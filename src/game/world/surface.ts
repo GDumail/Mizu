@@ -1,0 +1,357 @@
+import { clamp, hash2, mulberry32, TAU, type RGB } from '../../core/math';
+import type { View } from '../koi/render';
+import type { Environment } from './environment';
+import { CHUNK } from './pond';
+
+/** Screen-size pixel buffer for cheap per-pixel surface effects. */
+class PixelLayer {
+  canvas = document.createElement('canvas');
+  ctx = this.canvas.getContext('2d')!;
+  img!: ImageData;
+  buf!: Uint32Array;
+  w = 0; h = 0;
+  resize(w: number, h: number) {
+    if (w === this.w && h === this.h) return;
+    this.w = this.canvas.width = w; this.h = this.canvas.height = h;
+    this.img = this.ctx.createImageData(w, h);
+    this.buf = new Uint32Array(this.img.data.buffer);
+  }
+  clear() { this.buf.fill(0); }
+  /** alpha-over a pixel (little-endian ABGR) */
+  put(x: number, y: number, r: number, g: number, b: number, a: number) {
+    x |= 0; y |= 0;
+    if (x < 0 || y < 0 || x >= this.w || y >= this.h || a <= 0) return;
+    const i = y * this.w + x;
+    const old = this.buf[i];
+    const oa = old >>> 24;
+    if (oa === 0) { this.buf[i] = ((a & 255) << 24 | (b & 255) << 16 | (g & 255) << 8 | (r & 255)) >>> 0; return; }
+    const t = a / 255;
+    const or = old & 255, og = (old >> 8) & 255, ob = (old >> 16) & 255;
+    const na = Math.min(255, oa + a * (1 - oa / 255));
+    this.buf[i] = ((na & 255) << 24 | ((ob + (b - ob) * t) & 255) << 16 | ((og + (g - og) * t) & 255) << 8 | ((or + (r - or) * t) & 255)) >>> 0;
+  }
+  flush(ctx: CanvasRenderingContext2D) {
+    this.ctx.putImageData(this.img, 0, 0);
+    ctx.drawImage(this.canvas, 0, 0);
+  }
+}
+
+interface Ripple { x: number; y: number; r: number; max: number; life: number; age: number; str: number }
+interface Floater { x: number; y: number; vx: number; vy: number; rot: number; vr: number; age: number; life: number; kind: 0 | 1; col: RGB; size: number }
+interface Flake { x: number; y: number; vy: number; ph: number; land: number; s: number }
+interface Streak { x: number; y: number; life: number }
+interface Fly { x: number; y: number; ph: number; sp: number }
+
+const PETAL: RGB[] = [[252, 200, 214], [247, 184, 204], [255, 226, 234]];
+const LEAF: RGB[] = [[226, 120, 52], [204, 78, 46], [236, 178, 60], [176, 96, 50]];
+
+export class Surface {
+  layer = new PixelLayer();
+  ripples: Ripple[] = [];
+  floaters: Floater[] = [];
+  flakes: Flake[] = [];
+  streaks: Streak[] = [];
+  flies: Fly[] = [];
+  private rainAcc = 0;
+  private floatAcc = 0;
+  private flakeAcc = 0;
+  wind = { x: 1, y: 0.3, a: 0 };
+  onDrop?: () => void;
+
+  ripple(x: number, y: number, max: number, str = 1, life = 1.6) {
+    if (this.ripples.length > 260) this.ripples.shift();
+    this.ripples.push({ x, y, r: 0, max, life, age: 0, str });
+  }
+
+  update(dt: number, v: View, env: Environment, time: number) {
+    const w = env.weather;
+    this.wind.a += dt * 0.02;
+    this.wind.x = Math.cos(this.wind.a) * (0.6 + w.storm * 1.2);
+    this.wind.y = Math.sin(this.wind.a * 0.7) * 0.4 + 0.25;
+    const viewW = v.w / v.ppu, viewH = v.h / v.ppu;
+    const x0 = v.camX - viewW / 2, y0 = v.camY - viewH / 2;
+
+    // rain drops → ripples
+    const rainRate = w.rain * (110 + 200 * w.storm) * (viewW * viewH) / 90000;
+    this.rainAcc += rainRate * dt;
+    while (this.rainAcc > 1) {
+      this.rainAcc--;
+      this.ripple(x0 + Math.random() * viewW, y0 + Math.random() * viewH, 2.5 + Math.random() * 4, 0.7 + Math.random() * 0.3, 0.7 + Math.random() * 0.5);
+      if (Math.random() < 0.08) this.onDrop?.();
+      if (Math.random() < 0.6) this.streaks.push({ x: Math.random() * v.w, y: Math.random() * v.h, life: 0.12 });
+    }
+
+    // floating petals / leaves
+    const fl = w.sakura + w.leaves;
+    this.floatAcc += fl * dt * 1.6 * (viewW * viewH) / 90000;
+    while (this.floatAcc > 1 && this.floaters.length < 160) {
+      this.floatAcc--;
+      const leaf = Math.random() * fl < w.leaves;
+      const x = x0 + Math.random() * viewW, y = y0 + Math.random() * viewH;
+      this.floaters.push({ x, y, vx: 0, vy: 0, rot: Math.random() * TAU, vr: (Math.random() - 0.5) * 0.4, age: 0, life: 40 + Math.random() * 40, kind: leaf ? 1 : 0, col: leaf ? LEAF[(Math.random() * 4) | 0] : PETAL[(Math.random() * 3) | 0], size: leaf ? 1 : 0 });
+      this.ripple(x, y, 3.5, 0.6, 1.2);
+    }
+    for (const f of this.floaters) {
+      f.age += dt;
+      f.vx += (this.wind.x * 3 - f.vx) * dt * 0.5;
+      f.vy += (this.wind.y * 3 - f.vy) * dt * 0.5;
+      f.x += f.vx * dt; f.y += f.vy * dt; f.rot += f.vr * dt;
+    }
+    this.floaters = this.floaters.filter(f => f.age < f.life && Math.abs(f.x - v.camX) < viewW && Math.abs(f.y - v.camY) < viewH);
+
+    // snow (screen space)
+    this.flakeAcc += w.snow * dt * 70 * (v.w * v.h) / 60000;
+    while (this.flakeAcc > 1) {
+      this.flakeAcc--;
+      this.flakes.push({ x: Math.random() * (v.w + 40) - 20, y: -4, vy: 12 + Math.random() * 16 + w.snow * 10, ph: Math.random() * TAU, land: Math.random() * v.h, s: Math.random() < 0.25 ? 2 : 1 });
+    }
+    for (const f of this.flakes) { f.y += f.vy * dt; f.x += (Math.sin(time * 1.3 + f.ph) * 6 + this.wind.x * 10) * dt; }
+    this.flakes = this.flakes.filter(f => f.y < f.land);
+
+    for (const s of this.streaks) s.life -= dt;
+    this.streaks = this.streaks.filter(s => s.life > 0);
+
+    for (const r of this.ripples) { r.age += dt; r.r = r.max * (1 - Math.pow(1 - clamp(r.age / r.life, 0, 1), 2)); }
+    this.ripples = this.ripples.filter(r => r.age < r.life);
+
+    // fireflies at night in warm seasons
+    const warm = env.season === 'summer' || env.season === 'spring' ? 1 - env.seasonBlend * (env.seasonNext === 'autumn' ? 1 : 0) : 0;
+    const want = Math.round((1 - env.daylight) * warm * 14 * (1 - w.rain));
+    while (this.flies.length < want) this.flies.push({ x: x0 + Math.random() * viewW, y: y0 + Math.random() * viewH, ph: Math.random() * TAU, sp: 0.5 + Math.random() });
+    if (this.flies.length > want) this.flies.length = want;
+    for (const f of this.flies) {
+      f.x += Math.cos(time * 0.4 * f.sp + f.ph) * 6 * dt; f.y += Math.sin(time * 0.33 * f.sp + f.ph * 2) * 6 * dt;
+      if (Math.abs(f.x - v.camX) > viewW * 0.6) f.x = v.camX + (Math.random() - 0.5) * viewW;
+      if (Math.abs(f.y - v.camY) > viewH * 0.6) f.y = v.camY + (Math.random() - 0.5) * viewH;
+    }
+  }
+
+  draw(ctx: CanvasRenderingContext2D, v: View, env: Environment, time: number) {
+    const L = this.layer;
+    L.resize(v.w, v.h);
+    L.clear();
+    const sx = (x: number) => (x - v.camX) * v.ppu + v.w / 2;
+    const sy = (y: number) => (y - v.camY) * v.ppu + v.h / 2;
+    const day = env.daylight;
+
+    // sun glints on calm water
+    const glint = day * (1 - env.weather.cloud) * (1 - env.weather.fog);
+    if (glint > 0.05) {
+      const n = Math.floor(v.w * v.h / 900 * glint);
+      for (let i = 0; i < n; i++) {
+        const cx = Math.floor(v.camX * v.ppu / 6) + i * 7;
+        const gx = hash2(i, Math.floor(time * 0.8 + i * 0.37), 1) * v.w;
+        const gy = hash2(i, Math.floor(time * 0.8 + i * 0.37), 2) * v.h;
+        const ph = (time * 0.8 + i * 0.37) % 1;
+        const a = Math.sin(ph * Math.PI) * 160 * glint;
+        L.put(gx - (cx % 1), gy, 255, 255, 250, a);
+        if (ph > 0.3 && ph < 0.7) { L.put(gx - 1, gy, 255, 255, 250, a * 0.45); L.put(gx + 1, gy, 255, 255, 250, a * 0.45); }
+      }
+    }
+
+    // ripples
+    for (const r of this.ripples) {
+      const R = r.r * v.ppu;
+      const fade = 1 - r.age / r.life;
+      const a = 150 * fade * r.str;
+      const cx = sx(r.x), cy = sy(r.y);
+      if (cx < -R - 2 || cy < -R - 2 || cx > v.w + R + 2 || cy > v.h + R + 2) continue;
+      if (R < 0.8) { L.put(cx, cy, 236, 250, 250, a); continue; }
+      const steps = Math.max(8, Math.ceil(R * 6.5));
+      for (let i = 0; i < steps; i++) {
+        const t = (i / steps) * TAU;
+        const px = cx + Math.cos(t) * R, py = cy + Math.sin(t) * R * 0.92;
+        // brighter on the side facing the light
+        const lit = Math.sin(t) < 0 ? 1 : 0.55;
+        L.put(px, py, 236, 250, 250, a * lit);
+      }
+    }
+
+    // floaters
+    for (const f of this.floaters) {
+      const x = sx(f.x), y = sy(f.y);
+      const fa = Math.min(1, f.age / 1.5, (f.life - f.age) / 4) * 255;
+      const c = f.col;
+      const o = Math.round(((f.rot % TAU) + TAU) % TAU / (Math.PI / 2)) % 4;
+      const dx = o % 2 === 0 ? 1 : 0, dy = 1 - dx;
+      L.put(x, y + 1, 30, 50, 50, fa * 0.25);
+      L.put(x, y, c[0], c[1], c[2], fa);
+      L.put(x + dx, y + dy, c[0] * 0.92, c[1] * 0.9, c[2] * 0.9, fa);
+      if (f.kind === 1) { L.put(x - dx, y - dy, c[0], c[1], c[2], fa); L.put(x + dy, y + dx, c[0] * 0.85, c[1] * 0.8, c[2] * 0.8, fa); }
+    }
+
+    L.flush(ctx);
+  }
+
+  /** Glowing things drawn after the day/night tint (fireflies). */
+  drawGlow(ctx: CanvasRenderingContext2D, v: View, time: number) {
+    if (!this.flies.length) return;
+    const L = this.layer;
+    L.clear();
+    const sx = (x: number) => (x - v.camX) * v.ppu + v.w / 2;
+    const sy = (y: number) => (y - v.camY) * v.ppu + v.h / 2;
+    for (const f of this.flies) {
+      const b = (Math.sin(time * 2.2 * f.sp + f.ph * 3) * 0.5 + 0.5) ** 2;
+      const x = sx(f.x), y = sy(f.y);
+      L.put(x, y, 230, 255, 140, 255 * b);
+      L.put(x + 1, y, 210, 255, 120, 90 * b); L.put(x - 1, y, 210, 255, 120, 90 * b);
+      L.put(x, y + 1, 210, 255, 120, 90 * b); L.put(x, y - 1, 210, 255, 120, 90 * b);
+    }
+    L.flush(ctx);
+  }
+
+  /** Effects that live above everything else (rain streaks, snow). */
+  drawAir(ctx: CanvasRenderingContext2D) {
+    const L = this.layer;
+    L.clear();
+    let any = false;
+    for (const s of this.streaks) {
+      any = true;
+      for (let i = 0; i < 4; i++) L.put(s.x - i * 0.5 * this.wind.x, s.y - i * 1.6, 230, 240, 245, 70 - i * 12);
+    }
+    for (const f of this.flakes) {
+      any = true;
+      const fade = clamp((f.land - f.y) / 20, 0, 1);
+      L.put(f.x, f.y, 255, 255, 255, 230 * fade);
+      if (f.s === 2) { L.put(f.x + 1, f.y, 255, 255, 255, 160 * fade); L.put(f.x, f.y + 1, 255, 255, 255, 160 * fade); }
+    }
+    if (any) L.flush(ctx);
+  }
+}
+
+// ---------------- lily pads ----------------
+
+interface Pad { id: number; x: number; y: number; r: number; notch: number; h: number; flower: number; tone: number; vis: number }
+
+export class LilyPads {
+  private cache = new Map<string, HTMLCanvasElement>();
+  private shadows = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
+  private chunkPads = new Map<string, Pad[]>();
+  private fade = new Map<number, number>();
+
+  private padsFor(cx: number, cy: number): Pad[] {
+    const key = cx + ',' + cy;
+    let p = this.chunkPads.get(key);
+    if (p) return p;
+    p = [];
+    const rnd = mulberry32((cx * 92837111) ^ (cy * 689287499) ^ 0x5bd1e995);
+    const clusters = Math.floor(rnd() * 3.2);
+    for (let c = 0; c < clusters; c++) {
+      const ccx = cx * CHUNK + rnd() * CHUNK, ccy = cy * CHUNK + rnd() * CHUNK;
+      const count = 2 + Math.floor(rnd() * 6);
+      for (let i = 0; i < count; i++) {
+        const a = rnd() * TAU, d = rnd() * 34;
+        p.push({ id: Math.floor(rnd() * 1e9), x: ccx + Math.cos(a) * d, y: ccy + Math.sin(a) * d, r: 7 + rnd() * 12, notch: rnd() * TAU, h: rnd(), flower: rnd(), tone: rnd(), vis: 1 });
+      }
+    }
+    this.chunkPads.set(key, p);
+    if (this.chunkPads.size > 200) this.chunkPads.clear();
+    return p;
+  }
+
+  private sprite(p: Pad, ppu: number, pad: RGB, dark: RGB, flowerCol: RGB | null): HTMLCanvasElement {
+    const R = Math.max(2, p.r * ppu);
+    const key = `${p.id}|${R.toFixed(1)}|${pad.map(c => c | 0).join()}|${flowerCol ? flowerCol.map(c => c | 0).join() : '-'}`;
+    let cv = this.cache.get(key);
+    if (cv) return cv;
+    const size = Math.ceil(R * 2 + 4);
+    cv = document.createElement('canvas');
+    cv.width = cv.height = size;
+    const ctx = cv.getContext('2d')!;
+    const img = ctx.createImageData(size, size);
+    const c = size / 2;
+    const tone = 0.92 + p.tone * 0.14;
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      const dx = x + 0.5 - c, dy = y + 0.5 - c;
+      const d = Math.hypot(dx, dy);
+      const ang = Math.atan2(dy, dx);
+      let da = ang - p.notch; da = Math.atan2(Math.sin(da), Math.cos(da));
+      const inNotch = Math.abs(da) < 0.24 && d > R * 0.08;
+      const k = (y * size + x) * 4;
+      if (d <= R && !inNotch) {
+        let col = pad;
+        let l = tone;
+        if (d > R - 1.2) { col = dark; l *= 0.85; }          // rim
+        else if (dx + dy < -R * 0.6) l *= 1.1;               // highlight
+        // radial veins
+        const vein = Math.abs(Math.sin((ang - p.notch) * 7)) < 0.12 && d > R * 0.18 && d < R - 2;
+        if (vein) l *= 0.9;
+        if (d < R * 0.12) l *= 0.88;
+        l = Math.round(l * 10) / 10;
+        img.data[k] = col[0] * l; img.data[k + 1] = col[1] * l; img.data[k + 2] = col[2] * l; img.data[k + 3] = 255;
+      } else if (d <= R + 1.3 && !inNotch) {
+        img.data[k] = dark[0] * 0.45; img.data[k + 1] = dark[1] * 0.5; img.data[k + 2] = dark[2] * 0.5; img.data[k + 3] = 200;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    // lotus flower
+    if (flowerCol && R >= 5) {
+      const fx = c + Math.cos(p.notch + Math.PI) * R * 0.3, fy = c + Math.sin(p.notch + Math.PI) * R * 0.3;
+      const fr = Math.max(2, R * 0.38);
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * TAU + p.id;
+        const px = fx + Math.cos(a) * fr * 0.6, py = fy + Math.sin(a) * fr * 0.6;
+        ctx.fillStyle = `rgb(${flowerCol[0] * 0.86 | 0},${flowerCol[1] * 0.82 | 0},${flowerCol[2] * 0.86 | 0})`;
+        ctx.fillRect(Math.round(px - 1), Math.round(py - 1), 2, 2);
+      }
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * TAU + p.id * 1.3;
+        ctx.fillStyle = `rgb(${flowerCol[0] | 0},${flowerCol[1] | 0},${flowerCol[2] | 0})`;
+        ctx.fillRect(Math.round(fx + Math.cos(a) * fr * 0.32 - 0.5), Math.round(fy + Math.sin(a) * fr * 0.32 - 0.5), 1 + (fr > 4 ? 1 : 0), 1 + (fr > 4 ? 1 : 0));
+      }
+      ctx.fillStyle = '#f6d65a';
+      ctx.fillRect(Math.round(fx - 0.5), Math.round(fy - 0.5), 1, 1);
+    }
+    this.cache.set(key, cv);
+    if (this.cache.size > 500) this.cache.clear();
+    return cv;
+  }
+
+  private shadowOf(s: HTMLCanvasElement): HTMLCanvasElement {
+    let sh = this.shadows.get(s);
+    if (sh) return sh;
+    sh = document.createElement('canvas');
+    sh.width = s.width; sh.height = s.height;
+    const c = sh.getContext('2d')!;
+    c.drawImage(s, 0, 0);
+    c.globalCompositeOperation = 'source-in';
+    c.fillStyle = 'rgba(8,34,40,0.32)';
+    c.fillRect(0, 0, sh.width, sh.height);
+    this.shadows.set(s, sh);
+    return sh;
+  }
+
+  /** Draw pads; pads over `hide` (player screen position) fade to translucent. */
+  draw(ctx: CanvasRenderingContext2D, v: View, env: Environment, time: number, dt: number, hide: { x: number; y: number; r: number }[]) {
+    const pal = env.palette;
+    const halfW = v.w / 2 / v.ppu, halfH = v.h / 2 / v.ppu;
+    const c0 = Math.floor((v.camX - halfW - 30) / CHUNK), c1 = Math.floor((v.camX + halfW + 30) / CHUNK);
+    const r0 = Math.floor((v.camY - halfH - 30) / CHUNK), r1 = Math.floor((v.camY + halfH + 30) / CHUNK);
+    const qPad = pal.pad.map(c => Math.round(c / 6) * 6) as RGB;
+    const qDark = pal.padDark.map(c => Math.round(c / 6) * 6) as RGB;
+    const qFlower = pal.flower.map(c => Math.round(c / 8) * 8) as RGB;
+    const draws: { s: HTMLCanvasElement; x: number; y: number; so: number; a: number; vis: number }[] = [];
+    for (let cy = r0; cy <= r1; cy++) for (let cx = c0; cx <= c1; cx++) {
+      for (const p of this.padsFor(cx, cy)) {
+        const vis = clamp((pal.padDensity - p.h) * 8, 0, 1);
+        if (vis <= 0) continue;
+        const bob = Math.sin(time * 0.35 + p.id) * 1.2;
+        const x = (p.x + bob - v.camX) * v.ppu + v.w / 2, y = (p.y + Math.cos(time * 0.3 + p.id) - v.camY) * v.ppu + v.h / 2;
+        const R = p.r * v.ppu;
+        if (x < -R - 4 || y < -R - 4 || x > v.w + R + 4 || y > v.h + R + 4) continue;
+        let target = 1;
+        for (const hd of hide) if (Math.hypot(hd.x - x, hd.y - y) < R + hd.r) { target = 0.35; break; }
+        const f0 = this.fade.get(p.id) ?? 1;
+        const f = f0 + (target - f0) * (1 - Math.exp(-6 * dt));
+        this.fade.set(p.id, f);
+        const flower = p.flower < pal.flowerChance ? qFlower : null;
+        const s = this.sprite(p, v.ppu, qPad, qDark, flower);
+        draws.push({ s, x: Math.round(x - s.width / 2), y: Math.round(y - s.height / 2), so: Math.max(1, Math.round(R * 0.22)), a: f * vis, vis });
+      }
+    }
+    for (const d of draws) { ctx.globalAlpha = d.vis; ctx.drawImage(this.shadowOf(d.s), d.x + d.so, d.y + Math.round(d.so * 1.3)); }
+    for (const d of draws) { ctx.globalAlpha = d.a; ctx.drawImage(d.s, d.x, d.y); }
+    ctx.globalAlpha = 1;
+    if (this.fade.size > 2000) this.fade.clear();
+  }
+}

@@ -1,0 +1,96 @@
+/** Core Web Audio graph: master → compressor, with music / sfx / ambience buses and a shared reverb. */
+export class AudioEngine {
+  ctx: AudioContext;
+  master: GainNode;
+  music: GainNode;
+  sfx: GainNode;
+  amb: GainNode;
+  reverb: ConvolverNode;
+  reverbSend: GainNode;
+  private noiseBuf?: AudioBuffer;
+
+  constructor() {
+    const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    this.ctx = new AC({ latencyHint: 'playback' });
+    const c = this.ctx;
+    const comp = c.createDynamicsCompressor();
+    comp.threshold.value = -14; comp.ratio.value = 3; comp.attack.value = 0.01; comp.release.value = 0.3;
+    this.master = c.createGain();
+    this.master.gain.value = 0.9;
+    this.master.connect(comp).connect(c.destination);
+    this.music = c.createGain(); this.sfx = c.createGain(); this.amb = c.createGain();
+    for (const b of [this.music, this.sfx, this.amb]) b.connect(this.master);
+    this.reverb = c.createConvolver();
+    this.reverb.buffer = this.impulse(3.6, 2.4);
+    this.reverbSend = c.createGain();
+    this.reverbSend.gain.value = 1;
+    this.reverbSend.connect(this.reverb).connect(this.master);
+  }
+
+  get now() { return this.ctx.currentTime; }
+
+  resume() { if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {}); }
+
+  setVolumes(music: number, sfx: number, amb: number) {
+    const t = this.now;
+    this.music.gain.setTargetAtTime(music * music, t, 0.1);
+    this.sfx.gain.setTargetAtTime(sfx * sfx, t, 0.05);
+    this.amb.gain.setTargetAtTime(amb * amb, t, 0.1);
+  }
+
+  /** Soft exponential-decay stereo impulse response. */
+  impulse(seconds: number, decay: number): AudioBuffer {
+    const c = this.ctx;
+    const len = Math.floor(c.sampleRate * seconds);
+    const buf = c.createBuffer(2, len, c.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = buf.getChannelData(ch);
+      let lp = 0;
+      for (let i = 0; i < len; i++) {
+        const t = i / len;
+        lp += (Math.random() * 2 - 1 - lp) * (0.35 - t * 0.25); // darker tail
+        d[i] = lp * Math.pow(1 - t, decay) * (i < 200 ? i / 200 : 1);
+      }
+    }
+    return buf;
+  }
+
+  noise(): AudioBuffer {
+    if (this.noiseBuf) return this.noiseBuf;
+    const c = this.ctx, len = c.sampleRate * 4;
+    const b = c.createBuffer(1, len, c.sampleRate);
+    const d = b.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    return (this.noiseBuf = b);
+  }
+
+  /** brown-ish noise for water / wind beds */
+  brown(): AudioBuffer {
+    const c = this.ctx, len = c.sampleRate * 6;
+    const b = c.createBuffer(2, len, c.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = b.getChannelData(ch);
+      let last = 0;
+      for (let i = 0; i < len; i++) { last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02; d[i] = last * 3.5; }
+      // crossfade loop seam
+      const f = 2000;
+      for (let i = 0; i < f; i++) { const t = i / f; d[i] = d[i] * t + d[len - f + i] * (1 - t); }
+    }
+    return b;
+  }
+
+  /** Output chain helper: gain → panner → bus (+ optional reverb send). */
+  out(bus: AudioNode, gain: number, pan = 0, send = 0): GainNode {
+    const g = this.ctx.createGain();
+    g.gain.value = gain;
+    const p = this.ctx.createStereoPanner();
+    p.pan.value = pan;
+    g.connect(p).connect(bus);
+    if (send > 0) {
+      const s = this.ctx.createGain();
+      s.gain.value = send;
+      p.connect(s).connect(this.reverbSend);
+    }
+    return g;
+  }
+}
