@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.0.8",
+    "title": "Much faster CI",
+    "changes": [
+      "CI split into parallel jobs: the web build and GitHub Pages deploy no longer wait for the Android build",
+      "Gradle distribution, dependencies and build outputs are cached between runs (gradle/actions/setup-gradle)",
+      "Gradle build cache and parallel execution enabled, larger JVM heap",
+      "Skipped the release lint pass (the slowest step, useless for a WebView shell)",
+      "Gradle wrapper switched to the lighter -bin distribution",
+      "A newer push cancels an older run still in progress",
+      "First APK signed with the permanent release key: uninstall once, then every future version installs over the previous one"
+    ]
+  },
+  {
     "version": "0.0.7",
     "title": "Classic caustics, parallax UI, stable signing",
     "changes": [

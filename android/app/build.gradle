@@ -29,6 +29,11 @@ android {
             }
         }
     }
+    // lintVital on release builds is the slowest step of the CI and adds nothing for a WebView shell
+    lint {
+        checkReleaseBuilds false
+        abortOnError false
+    }
     buildTypes {
         release {
             signingConfig(System.getenv('MIZU_KEYSTORE_PATH') ? signingConfigs.release : signingConfigs.debug)

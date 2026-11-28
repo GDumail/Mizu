@@ -5,9 +5,10 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# a newer push supersedes an older run still in progress
 concurrency:
   group: release-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 permissions:
   contents: write
@@ -15,10 +16,34 @@ permissions:
   id-token: write
 
 jobs:
-  build:
+  # ---------------------------------------------------------------- web (fast path)
+  web:
     runs-on: ubuntu-latest
-    outputs:
-      version: ${{ steps.ver.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --prefer-offline --no-audit --no-fund
+      - run: npm run build
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  pages:
+    needs: web
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
+
+  # ---------------------------------------------------------------- android (runs in parallel)
+  android:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
@@ -27,29 +52,25 @@ jobs:
           node-version: 22
           cache: npm
 
-      - name: Install
-        run: npm ci
-
-      - name: Read version
-        id: ver
-        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
-
-      - name: Build web
-        run: npm run build
-
-      - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: dist
-
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
-          cache: gradle
 
-      - name: Sync Capacitor
-        run: npx cap sync android
+      # caches the Gradle distribution, dependencies and the build cache between runs
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
+      - name: Install & build web
+        run: |
+          npm ci --prefer-offline --no-audit --no-fund
+          npx vite build
+          npx cap sync android
+
+      - name: Read version
+        id: ver
+        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
 
       - name: Decode release keystore
         env:
@@ -58,7 +79,6 @@ jobs:
           if [ -n "$KEYSTORE_B64" ]; then
             echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/mizu.jks"
             echo "MIZU_KEYSTORE_PATH=$RUNNER_TEMP/mizu.jks" >> "$GITHUB_ENV"
-            echo "Release keystore configured."
           else
             echo "::warning::MIZU_KEYSTORE_BASE64 secret not set, APK will be signed with a debug key."
           fi
@@ -71,7 +91,8 @@ jobs:
           MIZU_KEY_PASSWORD: ${{ secrets.MIZU_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon -PversionCode=${{ github.run_number }} -PversionName=${{ steps.ver.outputs.version }}
+          ./gradlew :app:assembleRelease --build-cache --parallel \
+            -PversionCode=${{ github.run_number }} -PversionName=${{ steps.ver.outputs.version }}
           mkdir -p ../out
           cp app/build/outputs/apk/release/app-release.apk "../out/mizu-v${{ steps.ver.outputs.version }}.apk"
 
@@ -87,13 +108,3 @@ jobs:
           files: out/mizu-v${{ steps.ver.outputs.version }}.apk
           make_latest: true
           overwrite_files: true
-
-  pages:
-    needs: build
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
-    steps:
-      - id: deploy
-        uses: actions/deploy-pages@v4
