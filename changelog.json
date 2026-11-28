@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.0.14",
+    "title": "Moonlit water, temple pillars",
+    "changes": [
+      "The water caustic tiles are now always visible: at night they keep a soft moonlit glow instead of disappearing (their strength used to follow daylight down to zero)",
+      "Caustics are never switched off by the automatic quality system anymore; only the extra individual cell lights are skipped on the lowest quality",
+      "Sunken temple: removed the striped roof-tile rectangles and replaced them with round stone pillar stumps (carved ring, rim, moss and contact shadow)"
+    ]
+  },
+  {
     "version": "0.0.13",
     "title": "Smoother settings",
     "changes": [

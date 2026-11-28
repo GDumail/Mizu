@@ -188,17 +188,20 @@ export const ruinsShader: Shader = (wx, wy, inv, c) => {
       c[0] = 146 * l; c[1] = 106 * l; c[2] = 68 * l; return;
     }
   }
-  // scattered roof tiles (kawara)
-  const T = 46;
+  // round stone pillar stumps of the old temple, seen from above
+  const T = 120;
   const tx = Math.floor(wx / T), ty = Math.floor(wy / T);
-  if (hash2(tx, ty, 48) < 0.2) {
-    const cx = (tx + 0.5) * T, cy = (ty + 0.5) * T;
-    const dx = wx - cx, dy = wy - cy;
-    if (Math.abs(dx) < 11 && Math.abs(dy) < 8) {
-      const arc = Math.abs(Math.sin((dx / 11) * Math.PI * 1.5));
-      const l = 0.7 + 0.4 * arc;
-      r = 86 * l; g = 96 * l; b = 110 * l;
-    }
+  if (hash2(tx, ty, 48) < 0.3) {
+    const cx = (tx + 0.3 + 0.4 * hash2(tx, ty, 49)) * T, cy = (ty + 0.3 + 0.4 * hash2(tx, ty, 50)) * T;
+    const R = 7 + hash2(tx, ty, 51) * 4;
+    const dx = wx - cx, dy = wy - cy, d = Math.hypot(dx, dy);
+    if (d < R) {
+      let l = 1.05 - (dx + dy) / R * 0.18;                  // lit from the top-left
+      if (d > R - 1.2 - inv) l *= 0.62;                       // outer rim
+      else if (Math.abs(d - R * 0.62) < 0.6 + inv * 0.5) l *= 0.8; // carved ring
+      if (vnoise(wx / 4, wy / 4, 52) > 0.66) { r = 108 * l; g = 128 * l; b = 84 * l; } // moss
+      else { r = 150 * l; g = 148 * l; b = 138 * l; }
+    } else if (d < R + 3) { r *= 0.75; g *= 0.75; b *= 0.78; } // contact shadow
   }
   c[0] = r; c[1] = g; c[2] = b;
 };

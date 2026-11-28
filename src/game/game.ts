@@ -588,7 +588,11 @@ export class Game implements ActiveHost {
     ctx.fillStyle = css(pal.water, pal.waterAlpha * 0.55 + w.cloud * 0.05);
     ctx.fillRect(0, 0, v.w, v.h);
 
-    if (this.quality > 0) this.caustics.draw(ctx, v, this.time, 0.042 * pal.caustic * (1 - this.biomeW.deep * 0.75) * env.daylight * (1 - w.cloud * 0.75) * (1 - w.fog * 0.6));
+    // caustics are part of the pond's identity: always drawn (moonlight keeps them alive at night,
+    // the night tint applied later dims them naturally); only the extra cell lights follow quality
+    const sunOrMoon = 0.6 + 0.4 * env.daylight;
+    this.caustics.cellLights = this.quality > 0;
+    this.caustics.draw(ctx, v, this.time, 0.042 * pal.caustic * (1 - this.biomeW.deep * 0.75) * sunOrMoon * (1 - w.cloud * 0.6) * (1 - w.fog * 0.6));
 
     const T = 128 * 4;
     const cx = ((this.time * 3 - v.camX * v.ppu) % T + T) % T, cy = ((this.time * 1.2 - v.camY * v.ppu) % T + T) % T;

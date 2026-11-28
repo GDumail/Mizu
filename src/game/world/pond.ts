@@ -207,6 +207,7 @@ export class Caustics {
   private spawnAcc = 0;
   private lastTime = 0;
   private glow = new PixelLayer();
+  cellLights = true;
   constructor() {
     const S = this.size, F = 32, N = 26;
     const rnd = mulberry32(42);
@@ -290,7 +291,7 @@ export class Caustics {
     ctx.globalCompositeOperation = 'lighter';
     ctx.drawImage(L, 0, 0);
     ctx.globalAlpha = 1;
-    this.drawCellLights(ctx, v, time, alpha, bx, by);
+    if (this.cellLights) this.drawCellLights(ctx, v, time, alpha, bx, by);
     ctx.globalCompositeOperation = 'source-over';
   }
 
