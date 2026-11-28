@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.0.3",
+    "title": "Koi powers & the Collection",
+    "changes": [
+      "Added 50 koi effects across 6 tiers (Uncommon to Mythic): speed, agility, calm, luck, EXP, reach, glide, meditation, seasonal and weather-bound bonuses, sixth sense, twin joy, transcendence...",
+      "Active abilities with cooldowns: Bubble Hop, Dash, Sprint, Dragon Rush, Blink (short teleport), Warp and Celestial Path (long-range teleport), Still Water and Eternity (slow or freeze the pond), Lure, Gravity Well, Serenity, Echo, Sonar, Summoning, Wish and Rainmaker",
+      "Every species has deterministic effects: none for Common, 1 for Uncommon to Epic, 2 for Legendary, 3 for Mythic, stronger with rarity and with duplicate stars",
+      "Circular ability buttons (bottom-right) with a cooldown sweep, pop/deny feedback; Space and E/F on keyboard, A/Cross and X/Square on gamepad",
+      "Sense markers: diamonds over rare koi and edge arrows pointing to off-screen ones while Sonar, Sixth Sense or Star Seeker are active",
+      "Collection screen (button, C/Tab or Y/Triangle): rarity chips with owned counts, 350 lazily rendered cards, silhouettes for undiscovered koi",
+      "Koi detail sheet: animated portrait, level, EXP, stars, effect list with descriptions, and 'Swim with this koi' to switch your active koi",
+      "Mobile: capture card moved to the top so it never covers the ability buttons"
+    ]
+  },
+  {
     "version": "0.0.2",
     "title": "Befriending koi: 350 species, 7 rarities, capture",
     "changes": [

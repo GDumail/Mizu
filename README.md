@@ -13,11 +13,11 @@ npm run build      # type-check + production build in dist/
 
 ## Controls
 
-| Platform | Move | Faster | Menu |
-|---|---|---|---|
-| Touch / mouse | press & drag anywhere (floating joystick) | – | ⚙ button |
-| Keyboard | WASD / ZQSD / arrows | Shift | Esc |
-| Gamepad | left stick / d-pad | triggers / bumpers | Start / Options / + |
+| Platform | Move | Faster | Abilities | Collection | Menu |
+|---|---|---|---|---|---|
+| Touch / mouse | press & drag anywhere (floating joystick) | – | round buttons | ▦ button | ⚙ button |
+| Keyboard | WASD / ZQSD / arrows | Shift | Space, E/F | C / Tab | Esc |
+| Gamepad | left stick / d-pad | triggers / bumpers | A/Cross, X/Square | Y/Triangle | Start / Options / + |
 
 ## Release pipeline
 

@@ -10,9 +10,10 @@ import {
 } from './koi/catalog';
 import type { KoiGenome } from './koi/genome';
 import { KoiSprite, rasterizeKoi, type View } from './koi/render';
+import { defaultMods, effectPower, effectsOf, type ActiveHost, type Effect, type EffectCtx, type Mods } from './effects';
 import { Particles } from './particles';
 import { BASE_LEN, expToNext, sizeFactor } from './progression';
-import { Environment, newEnv } from './world/environment';
+import { Environment, newEnv, WEATHERS, type WeatherKind } from './world/environment';
 import { Caustics, noiseTile, PondFloor } from './world/pond';
 import { LilyPads, Surface } from './world/surface';
 
@@ -24,19 +25,13 @@ interface Npc extends Fish {
 
 export interface CaptureEvent { species: Species; isNew: boolean; stars: number; exp: number; levelsGained: number; level: number }
 
-/** Tunable multipliers, driven by the active koi's effects. */
-export interface Mods {
-  speed: number; turn: number; capture: number; luck: number; exp: number;
-  calm: number;      // 0..1 reduces how skittish koi are
-  reach: number;     // capture distance multiplier
-}
-export const defaultMods = (): Mods => ({ speed: 1, turn: 1, capture: 1, luck: 1, exp: 1, calm: 0, reach: 1 });
+export interface ActiveSlot { effect: Effect; power: number; cd: number }
 
 /** Target size of the short screen side in game pixels. */
 const SHORT_SIDE_PX = 215;
 const rarityRGB = RARITY_COLOR.map(hex);
 
-export class Game {
+export class Game implements ActiveHost {
   cv: HTMLCanvasElement;
   ctx: CanvasRenderingContext2D;
   view: View = { camX: 0, camY: 0, ppu: 1, w: 320, h: 180 };
@@ -55,6 +50,10 @@ export class Game {
   owned!: OwnedKoi;
   npcs: Npc[] = [];
   mods: Mods = defaultMods();
+  actives: ActiveSlot[] = [];
+  passives: { effect: Effect; power: number }[] = [];
+  /** timed ability states */
+  fx = { dashT: 0, dashMul: 1, slowT: 0, slowK: 1, lureT: 0, lureK: 0, calmT: 0, revealT: 0, surgeT: 0 };
   time = 0;
   cam = { x: 0, y: 0 };
   zoom = 1;
@@ -99,8 +98,124 @@ export class Game {
     const body = new KoiBody(prev?.x ?? this.save.pos.x, prev?.y ?? this.save.pos.y, prev?.heading ?? -Math.PI / 2, this.playerLength(o.level, genome));
     this.player = { body, genome, species, sprite: new KoiSprite(), depth: 0.32 };
     this.zoom = 1 / sizeFactor(o.level);
+    const effects = effectsOf(species);
+    this.actives = effects.filter(e => e.active).map(e => ({ effect: e, power: effectPower(species, e, o.stars), cd: 0 }));
+    this.passives = effects.filter(e => e.passive).map(e => ({ effect: e, power: effectPower(species, e, o.stars) }));
+    this.onActiveChange?.();
     this.refreshHud();
     this.drawPortrait();
+  }
+
+  onActiveChange?: () => void;
+
+  private computeMods() {
+    const m = defaultMods();
+    const ctx: EffectCtx = {
+      night: 1 - this.env.daylight, rain: this.env.weather.rain,
+      season: ['spring', 'summer', 'autumn', 'winter'].indexOf(this.env.seasonBlend > 0.5 ? this.env.seasonNext : this.env.season),
+      still: this.player.body.speed < 4, surge: this.fx.surgeT > 0,
+    };
+    for (const { effect, power } of this.passives) effect.passive!(m, power, ctx);
+    if (this.fx.calmT > 0) m.calm = 1;
+    if (this.fx.revealT > 0) m.sense = m.sense ? Math.min(m.sense, 2) : 2;
+    m.calm = Math.min(1, m.calm);
+    this.mods = m;
+  }
+
+  /** Trigger the i-th active ability (button / Space / gamepad). */
+  useActive(i: number) {
+    const a = this.actives[i];
+    if (!a || a.cd > 0 || !this.playing || this.paused) return false;
+    a.effect.active!.use(this, a.power);
+    a.cd = a.effect.active!.cd;
+    if (this.save.settings.haptics) navigator.vibrate?.(12);
+    return true;
+  }
+
+  // ---------------------------------------------------------------- ActiveHost
+
+  dash(mul: number, seconds: number) {
+    this.fx.dashT = seconds; this.fx.dashMul = mul;
+    const p = this.player.body;
+    p.speed = Math.max(p.speed, 64 * sizeFactor(this.owned.level) * mul * 0.8);
+    this.surface.ripple(p.x, p.y, p.length * 0.5, 1, 1);
+    sound.startle();
+  }
+
+  blink(lengths: number) {
+    const p = this.player.body;
+    const d = p.length * lengths;
+    const nx = p.x + Math.cos(p.heading) * d, ny = p.y + Math.sin(p.heading) * d;
+    for (let i = 0; i < 24; i++) {
+      const t = i / 24;
+      this.particles.add(p.x + (nx - p.x) * t, p.y + (ny - p.y) * t, (Math.random() - 0.5) * 20, (Math.random() - 0.5) * 20, 0.5 + Math.random() * 0.5, [200, 240, 255], 1);
+    }
+    this.surface.ripple(p.x, p.y, p.length * 0.6, 1, 1.2);
+    p.place(nx, ny);
+    this.surface.ripple(nx, ny, p.length * 0.6, 1, 1.2);
+    sound.chime(true);
+  }
+
+  warp(distance: number) {
+    const p = this.player.body;
+    const a = p.heading + (Math.random() - 0.5) * 1.2;
+    const k = sizeFactor(this.owned.level);
+    this.particles.burst(p.x, p.y, 40, p.length * 2, [210, 190, 255], 1);
+    p.place(p.x + Math.cos(a) * distance * k, p.y + Math.sin(a) * distance * k);
+    this.cam.x = p.x; this.cam.y = p.y;
+    for (const n of this.npcs) { n.dying = true; n.fade = 0; }
+    this.particles.burst(p.x, p.y, 40, p.length * 2, [255, 230, 255], 1);
+    for (let i = 0; i < 3; i++) setTimeout(() => this.surface.ripple(p.x, p.y, p.length * (0.6 + i * 0.5), 1, 1.6), i * 150);
+    sound.chime(true);
+  }
+
+  slowWorld(factor: number, seconds: number) { this.fx.slowT = seconds; this.fx.slowK = factor; sound.chime(false); }
+
+  lure(seconds: number, strength: number) {
+    this.fx.lureT = seconds; this.fx.lureK = strength;
+    const p = this.player.body;
+    for (let i = 0; i < 3; i++) setTimeout(() => this.surface.ripple(p.x, p.y, p.length * (0.8 + i * 0.8), 1, 2), i * 220);
+    sound.tap(0);
+  }
+
+  calmAll(seconds: number) { this.fx.calmT = seconds; for (const n of this.npcs) n.flee = 0; sound.chime(true); }
+
+  reveal(seconds: number) {
+    this.fx.revealT = seconds;
+    const p = this.player.body;
+    this.surface.ripple(p.x, p.y, p.length * 3, 1, 2.2);
+    sound.chime(true);
+  }
+
+  pulseCapture(amount: number) {
+    const p = this.player.body;
+    this.surface.ripple(p.x, p.y, p.length * 1.6, 1, 1.4);
+    for (const n of this.npcs) {
+      if (n.dying) continue;
+      const d = Math.hypot(n.body.x - p.x, n.body.y - p.y);
+      if (d < (p.length + n.body.length) * 1.3 * this.mods.reach) { n.progress += amount; n.calmT = 4; }
+    }
+    sound.tap(4);
+  }
+
+  summon(minRarity: number, luck: number) {
+    const p = this.player.body;
+    let r = rollRarity(this.rng, this.mods.luck * luck);
+    if (r < minRarity) r = minRarity as typeof r;
+    const a = p.heading + (Math.PI / 2) * (Math.random() < 0.5 ? 1 : -1);
+    const n = this.spawnNpc(p, 0, sizeFactor(this.owned.level), r);
+    n.body.place(p.x + Math.cos(a) * p.length * 1.4, p.y + Math.sin(a) * p.length * 1.4);
+    n.body.heading = n.wander = p.heading;
+    n.fade = 0.2;
+    n.calmT = 6;
+    this.particles.burst(n.body.x, n.body.y, 24, p.length, [255, 245, 220], 1);
+    sound.chime(true);
+  }
+
+  setWeather() {
+    const kinds = (Object.keys(WEATHERS) as WeatherKind[]).filter(k => k !== this.env.weatherKind);
+    this.env.forceWeather(kinds[Math.floor(Math.random() * kinds.length)]);
+    sound.chime(true);
   }
 
   private playerLength(level: number, g: KoiGenome) { return BASE_LEN * sizeFactor(level) * (g.scale ?? 1); }
@@ -166,9 +281,16 @@ export class Game {
       dx = Math.cos(a) * 0.5; dy = Math.sin(a * 2) * 0.5;
     }
     if (this.paused) { dx = 0; dy = 0; }
-    const maxSpeed = 64 * sf * this.mods.speed * (this.input.boost ? 1.45 : 1);
+    this.computeMods();
+    const fx = this.fx;
+    for (const k of ['dashT', 'slowT', 'lureT', 'calmT', 'revealT', 'surgeT'] as const) fx[k] = Math.max(0, fx[k] - dt);
+    for (const a of this.actives) a.cd = Math.max(0, a.cd - dt);
+    const dashing = fx.dashT > 0;
+    if (dashing && Math.hypot(dx, dy) < 0.3) { dx = Math.cos(p.heading); dy = Math.sin(p.heading); }
+    const maxSpeed = 64 * sf * this.mods.speed * (this.input.boost ? 1.45 : 1) * (dashing ? fx.dashMul : 1);
     const prevTurn = p.turnVel;
-    p.update(dt, dx, dy, maxSpeed, this.time);
+    p.update(dt, dx, dy, maxSpeed, this.time, this.mods.turn, this.mods.glide);
+    if (dashing && Math.random() < dt * 30) this.particles.add(p.rx[16], p.ry[16], 0, 0, 0.5, [220, 250, 255], 0);
 
     this.wakeT -= dt;
     const spd = p.speed / maxSpeed;
@@ -179,7 +301,7 @@ export class Game {
     if (this.playing && Math.abs(p.turnVel - prevTurn) > 0.12 && Math.abs(p.turnVel) > 2.2 && spd > 0.3) sound.swish(spd);
     if (this.playing && Math.random() < dt * 0.08) sound.bubble();
 
-    this.updateNpcs(dt, sf, p.speed / (64 * sf * this.mods.speed));
+    this.updateNpcs(dt * (this.fx.slowT > 0 ? this.fx.slowK : 1), dt, sf, p.speed / (64 * sf * this.mods.speed));
     this.emitRarityFx(this.player, dt);
     this.particles.update(dt);
 
@@ -228,11 +350,11 @@ export class Game {
     }
   }
 
-  private updateNpcs(dt: number, sf: number, playerPace: number) {
+  private updateNpcs(dt: number, realDt: number, sf: number, playerPace: number) {
     const p = this.player.body;
     const v = this.view;
     const viewR = Math.hypot(v.w, v.h) / 2 / this.zoom;
-    const want = 7 + Math.round((v.w * v.h) / 30000);
+    const want = 7 + Math.round((v.w * v.h) / 30000) + this.mods.density;
     while (this.npcs.filter(n => !n.dying).length < want) this.spawnNpc(p, viewR, sf);
 
     const mid = Math.floor(BODY_MID);
@@ -288,6 +410,11 @@ export class Game {
         if (dist < pr && !engaged) { tx += (b.x - p.x) / dist * 0.9; ty += (b.y - p.y) / dist * 0.9; }
         pace = n.pace * (0.75 + 0.5 * vnoise(this.time * 0.1, n.seed + 50));
       }
+      const pull = (this.fx.lureT > 0 ? this.fx.lureK : 0) + (dist < viewR ? this.mods.magnet : 0);
+      if (pull > 0 && n.flee <= 0 && dist > (p.length + b.length) * 0.5) {
+        tx += (p.x - b.x) / dist * pull * 2; ty += (p.y - b.y) / dist * pull * 2;
+        pace = Math.max(pace, Math.min(0.9, 0.3 + pull * 0.3));
+      }
       for (const m of this.npcs) {
         if (m === n) continue;
         const ddx = b.x - m.body.x, ddy = b.y - m.body.y, dd = Math.hypot(ddx, ddy);
@@ -300,9 +427,10 @@ export class Game {
       // befriending progress
       if (engaged && !n.dying) {
         const align = Math.cos(angleDiff(p.heading, b.heading));
-        const together = align > 0.45 && playerPace > 0.08 && playerPace < 0.95;
+        const still = this.mods.stillCapture && playerPace < 0.1;
+        const together = (align > 0.45 && playerPace > 0.08 && playerPace < 0.95) || still;
         const rate = (this.mods.capture / CAPTURE_TIME[r]) * (together ? 1 : align > 0 ? 0.25 : 0);
-        n.progress += rate * dt;
+        n.progress += rate * realDt;
         if (!this.save.hints?.includes('capture')) {
           (this.save.hints ??= []).push('capture');
           this.onHint?.('capture.hint');
@@ -322,21 +450,23 @@ export class Game {
     if (shimmer > 0 && this.shimmerT <= 0) { this.shimmerT = 0.22; sound.shimmer(shimmer); }
   }
 
-  private spawnNpc(p: KoiBody, viewR: number, sf: number) {
+  private spawnNpc(p: KoiBody, viewR: number, sf: number, forced?: ReturnType<typeof rollRarity>): Npc {
     const a = this.rng() * TAU, d = viewR * (1.05 + this.rng() * 0.5);
     const x = p.x + Math.cos(a) * d, y = p.y + Math.sin(a) * d;
     // the pond grows a little more generous the further you wander from home
     const far = Math.hypot(x, y);
     const luck = this.mods.luck * (1 + Math.min(1.5, far / 25000));
-    const species = randomSpecies(this.rng, rollRarity(this.rng, luck));
+    const species = randomSpecies(this.rng, forced ?? rollRarity(this.rng, luck));
     const genome = genomeOf(species);
     const len = BASE_LEN * sf * (0.62 + this.rng() * 0.42) * (genome.scale ?? 1);
     const body = new KoiBody(x, y, this.rng() * TAU, len);
-    this.npcs.push({
+    const npc: Npc = {
       body, genome, species, sprite: new KoiSprite(), depth: 0.2 + this.rng() * 0.6,
       wander: this.rng() * TAU, pace: 0.22 + this.rng() * 0.3, seed: this.rng() * 1000, fade: 0, dying: false,
       progress: 0, ticks: 0, flee: 0, calmT: 0, captured: false,
-    });
+    };
+    this.npcs.push(npc);
+    return npc;
   }
 
   private capture(n: Npc) {
@@ -358,7 +488,9 @@ export class Game {
     const isNew = !owned;
     if (!owned) { owned = { uid: s.id, level: 1, exp: 0, stars: 0, caught: Date.now() }; this.save.koi.push(owned); }
     else owned.stars = Math.min(5, owned.stars + 1);
-    const exp = Math.round(CAPTURE_EXP[r] * (isNew ? 1 : 1.5) * (1 + this.owned.level * 0.08) * this.mods.exp);
+    const lucky = Math.random() < this.mods.doubleChance;
+    const exp = Math.round(CAPTURE_EXP[r] * (isNew ? 1 : 1.5) * (1 + this.owned.level * 0.08) * this.mods.exp * (lucky ? 2 : 1));
+    this.fx.surgeT = 3;
     const before = this.owned.level;
     const levelsGained = this.gainExp(exp);
     this.persist();
@@ -419,6 +551,7 @@ export class Game {
     this.surface.update(dt, v, env, this.time);
     this.surface.draw(ctx, v, env, this.time);
     this.drawCaptureRings(ctx, v);
+    this.drawSenseMarkers(ctx, v);
 
     const pb = this.player.body;
     const psx = (pb.x - v.camX) * v.ppu + v.w / 2, psy = (pb.y - v.camY) * v.ppu + v.h / 2;
@@ -484,6 +617,30 @@ export class Game {
     ctx.globalCompositeOperation = 'source-over';
   }
 
+  /** Edge arrows pointing to rare koi when a sensing effect is active. */
+  private drawSenseMarkers(ctx: CanvasRenderingContext2D, v: View) {
+    const min = this.mods.sense;
+    if (!min) return;
+    const pad = 6;
+    for (const n of this.npcs) {
+      if (n.dying || n.species.rarity < min) continue;
+      const b = n.body;
+      let x = (b.x - v.camX) * v.ppu + v.w / 2, y = (b.y - v.camY) * v.ppu + v.h / 2;
+      const on = x > 0 && y > 0 && x < v.w && y < v.h;
+      const col = n.species.rarity === 6 ? hsl(this.time * 0.3) : rarityRGB[n.species.rarity];
+      const bob = Math.sin(this.time * 4 + n.seed) * 1.5;
+      if (on) {
+        const R = b.length * v.ppu * 0.5 + 5;
+        diamond(ctx, Math.round(x), Math.round(y - R + bob), 2, col);
+      } else {
+        const ang = Math.atan2(y - v.h / 2, x - v.w / 2);
+        x = Math.max(pad, Math.min(v.w - pad, x)); y = Math.max(pad, Math.min(v.h - pad, y));
+        const ex = Math.round(x - Math.cos(ang) * bob), ey = Math.round(y - Math.sin(ang) * bob);
+        diamond(ctx, ex, ey, 3, col);
+      }
+    }
+  }
+
   /** Pixel ring around the koi being befriended, filling in its rarity color. */
   private drawCaptureRings(ctx: CanvasRenderingContext2D, v: View) {
     const mid = Math.floor(BODY_MID);
@@ -512,6 +669,13 @@ export class Game {
 }
 
 const BODY_MID = 6;
+
+function diamond(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, c: RGB) {
+  ctx.fillStyle = 'rgba(20,30,40,0.55)';
+  for (let i = -r - 1; i <= r + 1; i++) { const w = r + 1 - Math.abs(i); ctx.fillRect(x - w, y + i, w * 2 + 1, 1); }
+  ctx.fillStyle = css(c);
+  for (let i = -r; i <= r; i++) { const w = r - Math.abs(i); ctx.fillRect(x - w, y + i, w * 2 + 1, 1); }
+}
 
 function hsl(h: number): RGB {
   h = ((h % 1) + 1) % 1;

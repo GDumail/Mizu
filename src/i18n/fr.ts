@@ -82,4 +82,9 @@ export const fr: Record<Key, string> = {
   'capture.hint': 'Nage doucement à ses côtés, dans la même direction…',
   'capture.levelUp': 'Niveau supérieur !',
   'capture.star': 'Étoile',
+  'coll.noEffect': 'Aucun effet particulier — une koi calme et fidèle.',
+  'coll.active': 'Actif',
+  'coll.passive': 'Passif',
+  'coll.swim': 'Nager avec cette koi',
+  'coll.swimming': 'En train de nager',
 };

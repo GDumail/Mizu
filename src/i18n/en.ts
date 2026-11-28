@@ -80,5 +80,10 @@ export const en = {
   'capture.hint': 'Swim gently alongside it, in the same direction…',
   'capture.levelUp': 'Level up!',
   'capture.star': 'Star',
+  'coll.noEffect': 'No special effect — a calm, honest koi.',
+  'coll.active': 'Active',
+  'coll.passive': 'Passive',
+  'coll.swim': 'Swim with this koi',
+  'coll.swimming': 'Currently swimming',
 };
 export type Key = keyof typeof en;

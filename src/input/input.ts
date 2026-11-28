@@ -1,6 +1,6 @@
 import { clamp } from '../core/math';
 
-export type Action = 'menu' | 'action' | 'boost';
+export type Action = 'menu' | 'action' | 'action2' | 'collection';
 
 /**
  * Unified input: keyboard (WASD/ZQSD by physical key + arrows), all standard gamepads
@@ -33,7 +33,9 @@ export class Input {
       this.keys.add(e.code);
       this.source = 'keyboard';
       if (e.code === 'Escape') this.emit('menu');
-      if (e.code === 'Space' || e.code === 'KeyE') this.emit('action');
+      if (e.code === 'Space') this.emit('action');
+      if (e.code === 'KeyE' || e.code === 'KeyF') this.emit('action2');
+      if (e.code === 'KeyC' || e.code === 'Tab') { e.preventDefault(); this.emit('collection'); }
     });
     addEventListener('keyup', e => this.keys.delete(e.code));
     addEventListener('blur', () => { this.keys.clear(); this.endJoy(); });
@@ -97,9 +99,12 @@ export class Input {
       if (gx || gy) { x = gx; y = gy; this.source = 'gamepad'; }
       if (b(7) || b(5) || b(6) || b(4)) this.boost = true;
       // edge-triggered buttons: A/Cross/B(Switch) = action, Start/Options/+ = menu
-      const press = [b(0), b(9)];
+      // A/Cross = action, X/Square = action 2, Y/Triangle = collection, Start/Options/+ = menu
+      const press = [b(0), b(9), b(2), b(3)];
       if (press[0] && !this.padPrev[0]) { this.emit('action'); this.source = 'gamepad'; }
       if (press[1] && !this.padPrev[1]) this.emit('menu');
+      if (press[2] && !this.padPrev[2]) this.emit('action2');
+      if (press[3] && !this.padPrev[3]) this.emit('collection');
       this.padPrev = press;
       break;
     }

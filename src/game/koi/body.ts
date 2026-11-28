@@ -53,7 +53,7 @@ export class KoiBody {
    * dirX/dirY: desired direction, magnitude 0..1 is the desired effort.
    * maxSpeed in world units / s.
    */
-  update(dt: number, dirX: number, dirY: number, maxSpeed: number, time: number) {
+  update(dt: number, dirX: number, dirY: number, maxSpeed: number, time: number, turnMul = 1, glide = 0) {
     const mag = clamp(Math.hypot(dirX, dirY), 0, 1);
     const L = this.length;
 
@@ -61,18 +61,18 @@ export class KoiBody {
       const want = Math.atan2(dirY, dirX);
       const diff = angleDiff(this.heading, want);
       // tighter turns at low speed, wide arcs at high speed
-      const maxTurn = 4.2 - 2.0 * clamp(this.speed / maxSpeed, 0, 1);
-      const targetTurn = clamp(diff * 5, -maxTurn, maxTurn);
+      const maxTurn = (4.2 - 2.0 * clamp(this.speed / maxSpeed, 0, 1)) * turnMul;
+      const targetTurn = clamp(diff * 5 * turnMul, -maxTurn, maxTurn);
       this.turnVel = damp(this.turnVel, targetTurn, 7, dt);
       // fish slow down when turning hard
       const turnPenalty = 1 - 0.55 * clamp(Math.abs(diff) / Math.PI, 0, 1);
       const target = mag * maxSpeed * turnPenalty;
-      this.speed = damp(this.speed, target, target > this.speed ? 2.2 : 1.1, dt);
+      this.speed = damp(this.speed, target, target > this.speed ? 2.2 : 1.1 / (1 + glide), dt);
       this.thrust = damp(this.thrust, mag * (0.55 + 0.45 * Math.abs(diff) / Math.PI), 4, dt);
     } else {
       // glide and come to rest
       this.turnVel = damp(this.turnVel, 0, 3, dt);
-      this.speed = damp(this.speed, 0, 0.9, dt);
+      this.speed = damp(this.speed, 0, 0.9 / (1 + glide), dt);
       this.thrust = damp(this.thrust, 0, 2.5, dt);
     }
     this.heading += this.turnVel * dt;
