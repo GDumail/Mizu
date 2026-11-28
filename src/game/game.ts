@@ -6,7 +6,7 @@ import { persist, type OwnedKoi, type SaveData } from '../save/save';
 import type { Hud } from '../ui/hud';
 import { KoiBody } from './koi/body';
 import {
-  CAPTURE_EXP, CAPTURE_TIME, genomeOf, randomSpecies, RARITY_COLOR, rollRarity, SKITTISH, SPECIES, SPECIES_BY_ID, type Species,
+  CAPTURE_EXP, CAPTURE_TIME, genomeOf, randomSpecies, RARITY_COLOR, rollRarity, SKITTISH, speciesById, type Species,
 } from './koi/catalog';
 import type { KoiGenome } from './koi/genome';
 import { KoiSprite, rasterizeKoi, type View } from './koi/render';
@@ -101,7 +101,7 @@ export class Game implements ActiveHost {
     const o = this.save.koi.find(k => k.uid === uid) ?? this.save.koi[0];
     this.owned = o;
     this.save.active = o.uid;
-    const species = SPECIES_BY_ID.get(o.uid) ?? SPECIES[0];
+    const species = speciesById(o.uid);
     const genome = genomeOf(species);
     const prev = this.player?.body;
     const body = new KoiBody(prev?.x ?? this.save.pos.x, prev?.y ?? this.save.pos.y, prev?.heading ?? -Math.PI / 2, this.playerLength(o.level, genome));

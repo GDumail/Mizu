@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.1.0",
+    "title": "Unlimited koi, favourites & a new collection",
+    "changes": [
+      "Koi are now unlimited: every koi in the pond is generated from its own random seed (patterns, colours, fins, name and effects), so each one you befriend is unique",
+      "Rarity still decides the style (real varieties for Common to Very rare, unreal colours, auras, animated hues and prisms for Epic, Legendary and Mythic) and the number of effects",
+      "Older saves keep all their koi: the original 350-koi catalogue ids are still recognised",
+      "Collection rebuilt for an unlimited number of koi: lazily rendered cards added in batches while scrolling",
+      "Favourites: tap the star on any card or in the koi sheet; a star chip filters your favourites",
+      "Filters by rarity with counts, and sorting by Recent, Rarity, Level or Name; the koi you swim with always comes first",
+      "Release a koi back into the pond from its sheet (with confirmation); favourites and your active koi are protected",
+      "Genome and effect caches are bounded so long sessions stay light"
+    ]
+  },
+  {
     "version": "0.0.14",
     "title": "Moonlit water, temple pillars",
     "changes": [

@@ -5,7 +5,7 @@ import { EPITHETS, NOUNS, RARITY_NOUNS } from './names';
 
 export const RARITIES = ['common', 'uncommon', 'rare', 'veryRare', 'epic', 'legendary', 'mythic'] as const;
 export type Rarity = 0 | 1 | 2 | 3 | 4 | 5 | 6;
-export const PER_RARITY = 50;
+const PER_RARITY = 50; // size of the legacy catalogue per rarity
 
 /** Distinct, readable rarity colors (mythic is drawn as a prism). */
 export const RARITY_COLOR: string[] = ['#98a3a8', '#4fb36a', '#3b8fe2', '#9a5ce6', '#f2872a', '#f2bf2e', '#ff5fa2'];
@@ -17,9 +17,13 @@ export const CAPTURE_EXP = [10, 18, 30, 50, 85, 150, 300];
 /** 0..1: how easily the koi gets startled by a fast approach. */
 export const SKITTISH = [0, 0.1, 0.25, 0.4, 0.55, 0.7, 0.8];
 
+/**
+ * A koi "species" is now one unique individual: every koi in the pond is generated from a random
+ * 32-bit seed, so the number of possible koi is unlimited. Legacy ids from v0.0.x ("s000".."s349")
+ * still resolve to the original 350-koi catalogue so older saves keep their koi.
+ */
 export interface Species {
   id: string;
-  index: number;
   rarity: Rarity;
   base: string;     // variety key (common..very rare) or noun key (epic+)
   epithet: number;  // index in EPITHETS, -1 for none
@@ -49,15 +53,41 @@ function build(): Species[] {
       } while (used.has(base + ep));
       used.add(base + ep);
       const index = list.length;
-      list.push({ id: 's' + String(index).padStart(3, '0'), index, rarity: r, base, epithet: ep, seed: Math.floor(rng() * 1e9) });
+      list.push({ id: 's' + String(index).padStart(3, '0'), rarity: r, base, epithet: ep, seed: Math.floor(rng() * 1e9) });
     }
   }
   return list;
 }
 
-export const SPECIES: Species[] = build();
-export const SPECIES_BY_ID = new Map(SPECIES.map(s => [s.id, s]));
-export const STARTER_ID = SPECIES[0].id; // plain Kohaku
+const LEGACY: Species[] = build();
+const LEGACY_BY_ID = new Map(LEGACY.map(s => [s.id, s]));
+export const STARTER_ID = LEGACY[0].id; // plain Kohaku
+
+const POOLS: Record<number, string[]> = { 0: COMMON_V, 1: UNCOMMON_V, 2: RARE_V, 3: METALLIC_V, ...RARITY_NOUNS };
+
+/** Builds a unique koi from a rarity and a seed (deterministic). */
+export function makeSpecies(rarity: Rarity, seed: number): Species {
+  const r = mulberry32(seed ^ 0x9e3779b9);
+  const pool = POOLS[rarity];
+  const base = pool[Math.floor(r() * pool.length)];
+  // a quarter of the plainest koi keep a simple name ("Kohaku"); the rest get an epithet
+  const epithet = rarity <= 1 && r() < 0.25 ? -1 : Math.floor(r() * EPITHETS.length);
+  return { id: `k${rarity}${(seed >>> 0).toString(36)}`, rarity, base, epithet, seed: seed >>> 0 };
+}
+
+const byId = new Map<string, Species>();
+/** Resolves any koi id (procedural "k…" or legacy "s…"). */
+export function speciesById(id: string): Species {
+  const legacy = LEGACY_BY_ID.get(id);
+  if (legacy) return legacy;
+  let s = byId.get(id);
+  if (s) return s;
+  const m = /^k([0-6])([0-9a-z]+)$/.exec(id);
+  s = m ? makeSpecies(Number(m[1]) as Rarity, parseInt(m[2], 36)) : LEGACY[0];
+  if (byId.size > 2000) byId.clear();
+  byId.set(id, s);
+  return s;
+}
 
 export function speciesName(s: Species): string {
   const fr = getLang() === 'fr';
@@ -79,6 +109,7 @@ export function genomeOf(s: Species): KoiGenome {
   if (g) return g;
   const r = mulberry32(s.seed);
   g = makeGenomeFor(s, r);
+  if (genomes.size > 600) genomes.clear(); // genomes are deterministic: safe to rebuild on demand
   genomes.set(s.id, g);
   return g;
 }
@@ -142,6 +173,7 @@ export function rollRarity(rng: Rng, luck = 1): Rarity {
   return 0;
 }
 
+/** A brand-new, never-seen-before koi of the given rarity. */
 export function randomSpecies(rng: Rng, rarity: Rarity): Species {
-  return SPECIES[rarity * PER_RARITY + Math.floor(rng() * PER_RARITY)];
+  return makeSpecies(rarity, Math.floor(rng() * 4294967296));
 }

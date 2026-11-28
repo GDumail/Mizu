@@ -2,7 +2,7 @@ import type { EnvState } from '../game/world/environment';
 import type { Lang } from '../i18n';
 
 /** One entry per befriended species. `uid` is the species id (see catalog). */
-export interface OwnedKoi { uid: string; level: number; exp: number; stars: number; caught: number }
+export interface OwnedKoi { uid: string; level: number; exp: number; stars: number; caught: number; fav?: boolean }
 
 export interface Settings {
   lang: Lang | null;

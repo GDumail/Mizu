@@ -140,6 +140,7 @@ export function effectsOf(s: Species): Effect[] {
     if (e.active) actives++;
     out.push(e);
   }
+  if (cache.size > 1000) cache.clear();
   cache.set(s.id, out);
   return out;
 }
