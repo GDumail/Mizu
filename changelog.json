@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.1.1",
+    "title": "A Japanese soundtrack",
+    "changes": [
+      "The generative soundtrack now uses only Japanese-style instruments; piano, synth pads, lo-fi drums and vinyl crackle are gone",
+      "Shakuhachi lead: breathy bamboo flute with a slide into each note (meri), late vibrato, attack breath (muraiki) and slow phrases with real silences (ma)",
+      "Bowed low strings in the role of cellos: deep root/fifth drones and slow counter-lines",
+      "Shō mouth-organ clusters held over four bars, koto answers and upward sweeps, rin singing bowls opening each section",
+      "Soft Japanese percussion: deep taiko, the hollow 'pon' of the tsuzumi and dry hyōshigi wood clappers, sparse and never a drum kit",
+      "Yo scale by day; the softer miyako-bushi scale more often at night, in autumn and in winter; 58 BPM",
+      "Near a mythic koi: glittering high koto and a shimmering rin"
+    ]
+  },
+  {
     "version": "0.1.0",
     "title": "Unlimited koi, favourites & a new collection",
     "changes": [

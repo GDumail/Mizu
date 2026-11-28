@@ -82,7 +82,7 @@ game.input.on('action', () => actions.fire(0));
 game.input.on('action2', () => actions.fire(1));
 game.input.on('menu', openSettings);
 
-if (import.meta.env.DEV) (window as unknown as { game: Game }).game = game;
+if (import.meta.env.DEV) Object.assign(window, { game, sound });
 
 // main loop
 let last = performance.now();
