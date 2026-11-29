@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.2.7",
+    "title": "Logo refresh",
+    "changes": [
+      "Logo koi: exactly half black and half white, a perfectly round red patch on the left of its back and long veil fins like a mythic",
+      "The logo now shows a real V wake trailing behind the koi (simulated with the in-game wake system) and a lily pad with a pink lotus beside it",
+      "Updated adaptive Android icon, legacy/round icons, web icons and splash screen"
+    ]
+  },
+  {
     "version": "0.2.6",
     "title": "Unique mythics, fairer luck, real gravity",
     "changes": [
