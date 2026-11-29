@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.1.5",
+    "title": "Caustics through the mist",
+    "changes": [
+      "Water caustic tiles stay clearly visible in fog (fog used to dim them by 60% and then cover them with an opaque white veil)",
+      "Fog is now a lighter drifting mist, and clouds dim the caustics less"
+    ]
+  },
+  {
     "version": "0.1.4",
     "title": "Glass notifications, tidy lily pads",
     "changes": [

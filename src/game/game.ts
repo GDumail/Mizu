@@ -592,7 +592,7 @@ export class Game implements ActiveHost {
     // the night tint applied later dims them naturally); only the extra cell lights follow quality
     const sunOrMoon = 0.6 + 0.4 * env.daylight;
     this.caustics.cellLights = this.quality > 0;
-    this.caustics.draw(ctx, v, this.time, 0.042 * pal.caustic * (1 - this.biomeW.deep * 0.75) * sunOrMoon * (1 - w.cloud * 0.6) * (1 - w.fog * 0.6));
+    this.caustics.draw(ctx, v, this.time, 0.042 * pal.caustic * (1 - this.biomeW.deep * 0.75) * sunOrMoon * (1 - w.cloud * 0.35) * (1 + w.fog * 0.6));
 
     const T = 128 * 4;
     const cx = ((this.time * 3 - v.camX * v.ppu) % T + T) % T, cy = ((this.time * 1.2 - v.camY * v.ppu) % T + T) % T;
@@ -639,9 +639,10 @@ export class Game implements ActiveHost {
     if (w.fog > 0.02) {
       const ft = 128 * 3;
       const fx = ((this.time * 4 - v.camX * v.ppu * 1.1) % ft + ft) % ft, fy = ((this.time * 1.5 - v.camY * v.ppu * 1.1) % ft + ft) % ft;
-      ctx.globalAlpha = w.fog * 0.75;
+      // a light, drifting mist: the water and its caustic tiles stay readable through it
+      ctx.globalAlpha = w.fog * 0.5;
       for (let y = -ft + fy; y < v.h; y += ft) for (let x = -ft + fx; x < v.w; x += ft) ctx.drawImage(this.fogTex, Math.round(x), Math.round(y), ft, ft);
-      ctx.globalAlpha = w.fog * 0.28;
+      ctx.globalAlpha = w.fog * 0.12;
       ctx.fillStyle = '#e8eeee';
       ctx.fillRect(0, 0, v.w, v.h);
       ctx.globalAlpha = 1;
