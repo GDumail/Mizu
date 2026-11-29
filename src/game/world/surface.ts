@@ -43,7 +43,11 @@ interface Flake { x: number; y: number; vy: number; ph: number; land: number; s:
 interface Streak { x: number; y: number; life: number }
 interface Fly { x: number; y: number; ph: number; sp: number }
 /** one point of a Kelvin-style V wake: born at the koi's head, drifting sideways and back */
-interface WakeDot { x: number; y: number; vx: number; vy: number; age: number; life: number; a: number }
+interface WakeDot { x: number; y: number; vx: number; vy: number; age: number; life: number; a: number; sp: number }
+/** short-lived foam speck churned up behind the tail */
+interface Foam { x: number; y: number; vx: number; vy: number; age: number; life: number; a: number }
+/** a curved transverse wave crest trailing behind the koi (Kelvin wake) */
+interface Arc { x: number; y: number; bx: number; by: number; r: number; vr: number; age: number; life: number; a: number }
 
 /** vivid pink lotus used on many lily pads in spring and summer */
 const PINK_LOTUS: RGB = [246, 118, 172];
@@ -59,6 +63,8 @@ export class Surface {
   streaks: Streak[] = [];
   flies: Fly[] = [];
   wakes: WakeDot[] = [];
+  foam: Foam[] = [];
+  arcs: Arc[] = [];
   private rainAcc = 0;
   private floatAcc = 0;
   private flakeAcc = 0;
@@ -82,9 +88,23 @@ export class Surface {
       this.wakes.push({
         x: x + ox, y: y + oy,
         vx: px * side * spread - dx * back, vy: py * side * spread - dy * back,
-        age: 0, life: 1 + 1.3 * speed, a: strength,
+        age: 0, life: 1 + 1.3 * speed, a: strength, sp: speed,
       });
     }
+  }
+
+  /** foam churned behind the tail */
+  churn(x: number, y: number, heading: number, speed: number, len: number, strength: number) {
+    if (this.foam.length > 500) this.foam.shift();
+    const a = heading + Math.PI + (Math.random() - 0.5) * 1.2;
+    const v = len * (0.2 + Math.random() * 0.5) * speed;
+    this.foam.push({ x: x + (Math.random() - 0.5) * len * 0.08, y: y + (Math.random() - 0.5) * len * 0.08, vx: Math.cos(a) * v, vy: Math.sin(a) * v, age: 0, life: 0.5 + Math.random() * 0.8, a: strength });
+  }
+
+  /** transverse crest: a curved line behind the koi that widens and fades */
+  crest(x: number, y: number, heading: number, speed: number, len: number, strength: number) {
+    if (this.arcs.length > 60) this.arcs.shift();
+    this.arcs.push({ x, y, bx: -Math.cos(heading), by: -Math.sin(heading), r: len * 0.12, vr: len * (0.25 + 0.35 * speed), age: 0, life: 1 + 0.6 * speed, a: strength });
   }
 
   ripple(x: number, y: number, max: number, str = 1, life = 1.6) {
@@ -148,6 +168,10 @@ export class Surface {
       w.x += w.vx * dt; w.y += w.vy * dt;
     }
     this.wakes = this.wakes.filter(w => w.age < w.life);
+    for (const f of this.foam) { f.age += dt; f.vx *= 1 - dt * 2.5; f.vy *= 1 - dt * 2.5; f.x += f.vx * dt; f.y += f.vy * dt; }
+    this.foam = this.foam.filter(f => f.age < f.life);
+    for (const c of this.arcs) { c.age += dt; c.r += c.vr * dt; c.vr *= 1 - dt * 0.8; }
+    this.arcs = this.arcs.filter(c => c.age < c.life);
 
     for (const r of this.ripples) { r.age += dt; r.r = r.max * (1 - Math.pow(1 - clamp(r.age / r.life, 0, 1), 2)); }
     this.ripples = this.ripples.filter(r => r.age < r.life);
@@ -187,17 +211,49 @@ export class Surface {
       }
     }
 
-    // V wakes behind swimming koi
+    // transverse crests: soft curved lines behind the koi, between the two arms
+    for (const c of this.arcs) {
+      const f = 1 - c.age / c.life;
+      const a = 70 * c.a * f * f;
+      if (a < 3) continue;
+      const R = c.r * v.ppu;
+      const cx = sx(c.x), cy = sy(c.y);
+      const base = Math.atan2(c.by, c.bx);
+      const span = 0.75; // ±43° around straight behind
+      const n = Math.max(6, Math.ceil(R * span * 2));
+      for (let i = 0; i <= n; i++) {
+        const t = i / n, ang = base - span + t * span * 2;
+        const edge = Math.sin(t * Math.PI); // fades toward the arm ends
+        L.put(cx + Math.cos(ang) * R, cy + Math.sin(ang) * R, 228, 246, 246, a * edge);
+      }
+    }
+
+    // churned foam right behind the tail
+    for (const fo of this.foam) {
+      const f = 1 - fo.age / fo.life;
+      const a = 150 * fo.a * f;
+      if (a < 3) continue;
+      const x = sx(fo.x), y = sy(fo.y);
+      L.put(x, y, 245, 252, 252, a);
+      if (f > 0.6) L.put(x + 1, y, 245, 252, 252, a * 0.4);
+    }
+
+    // V wake arms: thick bright crest near the koi that thins out, with a darker trough behind it
     for (const w of this.wakes) {
       const f = 1 - w.age / w.life;
-      const a = 200 * w.a * Math.pow(f, 1.6);
+      const a = 210 * w.a * Math.pow(f, 1.5);
       if (a < 3) continue;
       const x = sx(w.x), y = sy(w.y);
-      L.put(x, y, 236, 250, 250, a);
-      // a faint second pixel along the drift makes the arms read as soft lines
       const sp = Math.hypot(w.vx, w.vy) || 1;
-      L.put(x - (w.vx / sp), y - (w.vy / sp), 236, 250, 250, a * 0.6);
-      L.put(x - (w.vx / sp) * 2, y - (w.vy / sp) * 2, 236, 250, 250, a * 0.25);
+      const ux = w.vx / sp, uy = w.vy / sp; // outward drift direction
+      // trough: a faint shadow on the inner side of the crest
+      L.put(x - ux * 2, y - uy * 2, 18, 70, 78, a * 0.28);
+      // crest body: 1-3 px thick depending on speed and age
+      const thick = 1 + Math.round(2 * f * Math.min(1, w.sp) * w.a);
+      for (let k = 0; k < thick; k++) L.put(x + ux * k, y + uy * k, 236, 250, 250, a * (1 - k * 0.3));
+      // trailing tail along the arm and a rare sparkle on the crest
+      L.put(x - ux * 0.8, y - uy * 0.8, 236, 250, 250, a * 0.45);
+      if (f > 0.5 && hash2(Math.round(w.x), Math.round(w.y), Math.floor(time * 6)) > 0.97) L.put(x + ux * thick, y + uy * thick, 255, 255, 255, 230);
     }
 
     // ripples

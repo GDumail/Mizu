@@ -44,7 +44,7 @@ export class Sound {
     if (!this.eng || !this.bell) return;
     const t = this.eng.now + 0.01;
     const seq = up ? [79, 84, 88] : [88, 84, 79];
-    seq.forEach((m, i) => this.bell!.play(m, t + i * 0.07, 0.12, this.eng!.out(this.eng!.sfx, 1, 0, 0.5), 1.4));
+    seq.forEach((m, i) => this.bell!.play(m, t + i * 0.07, 0.12, this.bellOut(0, 0.5), 1.4));
   }
 
   /** opening / closing a panel: a short, muted wooden tap (much softer than the chime) */
@@ -93,10 +93,19 @@ export class Sound {
     o.start(t); o.stop(t + 0.1);
   }
 
+  /** shared output chains for bells (one per pan/reverb bucket) instead of three new nodes per note */
+  private bellOuts = new Map<string, GainNode>();
+  private bellOut(pan: number, send: number) {
+    const key = `${Math.round(pan * 4)}|${Math.round(send * 4)}`;
+    let o = this.bellOuts.get(key);
+    if (!o) { o = this.eng!.out(this.eng!.sfx, 1, Math.round(pan * 4) / 4, Math.round(send * 4) / 4); this.bellOuts.set(key, o); }
+    return o;
+  }
+
   private bellAt(step: number, when: number, vel: number, pan = 0, send = 0.5, oct = 0) {
     if (!this.eng || !this.bell || !this.music) return;
     const m = this.music.note(step) + 12 + oct * 12;
-    this.bell.play(Math.max(72, Math.min(100, m)), when, vel, this.eng.out(this.eng.sfx, 1, pan, send), 1.6);
+    this.bell.play(Math.max(72, Math.min(100, m)), when, vel, this.bellOut(pan, send), 1.6);
   }
 
   /** soft ascending tones while befriending a koi (step 0..4) */
@@ -113,7 +122,7 @@ export class Sound {
     for (let i = 0; i < n; i++) this.bellAt(i + rarity, t + i * (0.07 - rarity * 0.004), 0.16, (i % 2 ? 0.3 : -0.3), 0.6);
     this.music?.uiPluck(0, 0.3);
     this.music?.uiPluck(4, 0.25);
-    if (rarity >= 4) for (let i = 0; i < 10 + rarity * 4; i++) this.bellAt(Math.floor(Math.random() * 6) + 5, t + 0.4 + Math.random() * 1.6, 0.05, Math.random() * 1.6 - 0.8, 0.8, 1);
+    if (rarity >= 4) for (let i = 0; i < 6 + rarity * 2; i++) this.bellAt(Math.floor(Math.random() * 6) + 5, t + 0.4 + Math.random() * 1.6, 0.05, Math.random() * 1.6 - 0.8, 0.8, 1);
   }
 
   /** the unmistakable twinkle of a mythic koi nearby (0..1 proximity) */

@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.3.6",
+    "title": "Richer wakes, smoother collection",
+    "changes": [
+      "V wake rebuilt: crests are 1-3 px thick near the koi and thin out, with a faint darker trough behind each crest and the odd glint of light",
+      "Added curved transverse crests trailing between the two arms, and foam churned up right behind the tail, all scaling with speed",
+      "Reduced the hitch when befriending a koi: the capture card portrait is redrawn about 10 times per second instead of every frame, and capture bells reuse shared audio outputs instead of creating hundreds of nodes",
+      "Scale glints on koi rise and fade smoothly instead of small dots snapping on and off every half second (visible in the collection)",
+      "HUD koi card: the rarity gradient bar now runs top to bottom",
+      "Collection filters: selected chips lose their inner ring and grow slightly; the mythic chip uses a circular rainbow; the favourite chip too",
+      "Removed the 'Name' sort (koi have no visible names any more)",
+      "Filtering and sorting are animated: cards that stay glide to their new place, leaving cards shrink and fade, new cards pop in with a short stagger, and chips animate their selection"
+    ]
+  },
+  {
     "version": "0.3.5",
     "title": "Radiant mythics, fuller koi",
     "changes": [

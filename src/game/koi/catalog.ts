@@ -17,8 +17,12 @@ export const RARITY_PAINT: string[] = [
 ];
 /** Sets both --rc (solid accent) and --rg (bar paint) on an element. */
 export function setRarityVars(el: HTMLElement, r: number) {
+  const paint = RARITY_PAINT[r];
   el.style.setProperty('--rc', RARITY_COLOR[r]);
-  el.style.setProperty('--rg', RARITY_PAINT[r]);
+  el.style.setProperty('--rg', paint);
+  // vertical variant for side bars, circular variant for round chips
+  el.style.setProperty('--rgv', paint.replace('90deg', '180deg'));
+  el.style.setProperty('--rgc', paint.startsWith('linear') ? paint.replace('linear-gradient(90deg,', 'conic-gradient(from 0deg,').replace(/\)$/, '') + ', ' + paint.match(/#[0-9a-f]{6}/i)![0] + ')' : paint);
 }
 /** Per-spawn base weights in percent. Legendary & mythic are deliberately tiny. */
 export const RARITY_WEIGHT = [58.34, 26, 10, 4, 1.5, 0.15, 0.01];

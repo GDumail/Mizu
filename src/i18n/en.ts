@@ -98,7 +98,6 @@ export const en = {
   'coll.sort.recent': 'Recent',
   'coll.sort.rarity': 'Rarity',
   'coll.sort.level': 'Level',
-  'coll.sort.name': 'Name',
   'coll.fav': 'Favourite',
   'coll.unfav': 'Unfavourite',
   'coll.empty': 'No koi here yet — swim alongside one to befriend it.',

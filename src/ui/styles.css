@@ -408,3 +408,14 @@ button { font: inherit; color: inherit; }
 
 /* season dial: same breathing room as the ability buttons on the other side */
 .env-card { left: calc(var(--pad) + var(--safe-l) + 8px); bottom: calc(var(--pad) + var(--safe-b) + 8px); }
+
+/* ---------- rarity paint variants ---------- */
+.koi-card::before, .cap::before { background: var(--rgv, var(--rg)); }
+.coll-tabs .chip { background: linear-gradient(var(--paper), var(--paper)) padding-box, var(--rgc, var(--rg)) border-box; }
+.coll-tabs .chip.sel { background: var(--rgc, var(--rg)) border-box; }
+/* selected chips: no inner ring, smooth state changes */
+.coll-tabs .cbtn { transition: background .3s ease, color .25s ease, transform .35s cubic-bezier(.34,1.56,.64,1), box-shadow .3s ease; }
+.coll-tabs .cbtn::after { transition: opacity .25s ease; }
+.coll-tabs .cbtn.sel::after { opacity: 0; }
+.coll-tabs .cbtn.sel { transform: scale(1.08); }
+.coll-tabs .favchip.sel { color: #fff; }

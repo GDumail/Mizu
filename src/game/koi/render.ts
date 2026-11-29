@@ -192,7 +192,12 @@ export function rasterizeKoi(sp: KoiSprite, b: KoiBody, g: KoiGenome, view: View
         if (g.metallic > 0 && Math.abs(v - sheenPos) < 0.2) l += 0.28 * g.metallic;
         // gin-rin: individual scales catch the light and twinkle
         const sh = g.shine ?? 0;
-        if (g.ginrin && bu > 0.14 && bu < 0.86 && hash2((bu * 44) | 0, ((v + 1) * 4) | 0, ((look.time * (2.2 + sh * 2)) | 0) + g.seed % 97) > 0.86 - sh * 0.14) l += 0.3 + sh * 0.15;
+        // gin-rin: each scale has its own slow glint that rises and fades smoothly (no snapping)
+        if (g.ginrin && bu > 0.14 && bu < 0.86) {
+          const hsc = hash2((bu * 44) | 0, ((v + 1) * 4) | 0, g.seed % 97);
+          const glint = Math.sin(look.time * (0.9 + hsc * 0.8 + sh * 0.6) + hsc * 40);
+          if (glint > 0.82 - sh * 0.12) l += (glint - (0.82 - sh * 0.12)) * (1.6 + sh);
+        }
         if (sh) l *= 1 + 0.12 * sh;
         l = Math.round(l * 7) / 7; // pixel-art light bands
         if (fx) { const c = colorFx(g, r, gg, bb, bu, bd / Lpx, look.time); r = c[0]; gg = c[1]; bb = c[2]; }

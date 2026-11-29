@@ -18,7 +18,7 @@ import { biomeAt, dominant, LUCK_MUL, streamFlow, weighted, type BiomeId, type B
 import { Caustics, noiseTile, PondFloor } from './world/pond';
 import { LilyPads, Surface } from './world/surface';
 
-interface Fish { body: KoiBody; genome: KoiGenome; species: Species; sprite: KoiSprite; depth: number; baseDepth: number; kissT: number; wakeAcc?: number }
+interface Fish { body: KoiBody; genome: KoiGenome; species: Species; sprite: KoiSprite; depth: number; baseDepth: number; kissT: number; wakeAcc?: number; crestAcc?: number }
 interface Npc extends Fish {
   wander: number; pace: number; seed: number; fade: number; dying: boolean;
   progress: number; ticks: number; flee: number; calmT: number; captured: boolean;
@@ -449,6 +449,11 @@ export class Game implements ActiveHost {
       const hx = b.rx[2], hy = b.ry[2];
       this.surface.wake(hx, hy, b.heading, s, b.length, strength);
     }
+    // transverse crests every half body length, and foam churned by the tail
+    f.crestAcc = (f.crestAcc ?? 0) + b.speed * dt;
+    if (f.crestAcc > b.length * 0.5) { f.crestAcc = 0; this.surface.crest(b.rx[13], b.ry[13], b.heading, s, b.length, strength); }
+    const tail = b.rx.length - 1;
+    if (Math.random() < dt * 35 * s * s) this.surface.churn(b.rx[tail], b.ry[tail], b.heading, s, b.length, strength * 0.8);
   }
 
   /** Streams gently carry koi along. */

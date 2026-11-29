@@ -100,7 +100,6 @@ export const fr: Record<Key, string> = {
   'coll.sort.recent': 'Récentes',
   'coll.sort.rarity': 'Rareté',
   'coll.sort.level': 'Niveau',
-  'coll.sort.name': 'Nom',
   'coll.fav': 'Favori',
   'coll.unfav': 'Retirer des favoris',
   'coll.empty': 'Aucune koi ici — nage à côté d’une koi pour te lier d’amitié.',

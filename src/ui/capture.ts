@@ -44,8 +44,11 @@ export class CaptureCard {
 
     const g = genomeOf(s);
     const t0 = performance.now();
+    // the portrait sways gently: ~10 redraws per second is plenty and keeps captures smooth
+    let last = -1;
     const anim = () => {
-      renderPortrait(this.portrait, g, (performance.now() - t0) / 1000);
+      const now = performance.now();
+      if (now - last > 100) { last = now; renderPortrait(this.portrait, g, (now - t0) / 1000); }
       this.raf = requestAnimationFrame(anim);
     };
     cancelAnimationFrame(this.raf);

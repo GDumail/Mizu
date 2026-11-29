@@ -7,8 +7,8 @@ import type { OwnedKoi } from '../save/save';
 import { onLang, t, type Key } from '../i18n';
 import { cbtn, el, ICONS, tx } from './dom';
 
-type Sort = 'recent' | 'rarity' | 'level' | 'name';
-const SORTS: Sort[] = ['recent', 'rarity', 'level', 'name'];
+type Sort = 'recent' | 'rarity' | 'level';
+const SORTS: Sort[] = ['recent', 'rarity', 'level'];
 const BATCH = 48;
 const STAR = '<svg viewBox="0 0 24 24" class="ico"><path d="M12 3.5l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/></svg>';
 
@@ -56,7 +56,7 @@ export class Collection {
     }, { root: body, rootMargin: '160px' });
     // cards are appended in batches as you scroll (the collection has no size limit)
     this.more = new IntersectionObserver(e => { if (e.some(x => x.isIntersecting)) this.appendBatch(); }, { root: body, rootMargin: '300px' });
-    onLang(() => { if (this.isOpen) this.build(); });
+    onLang(() => { if (this.chips.size) this.updateTabs(); if (this.isOpen) this.build(); });
   }
 
   get isOpen() { return this.modal.classList.contains('on'); }
@@ -67,35 +67,63 @@ export class Collection {
     this.modal.classList.remove('on'); this.detail.classList.remove('on'); sound.menu(false); this.onClose?.();
   }
 
-  private chip(label: string, sel: boolean, onClick: () => void, cls = '') {
-    const b = cbtn('', 'sm ' + cls + (sel ? ' sel' : ''));
-    b.innerHTML = label;
-    b.onclick = onClick;
-    return b;
-  }
+  private chips = new Map<string, HTMLButtonElement>();
+  private sortBtn = el('button', 'pill sort');
 
-  private build() {
-    const all = this.game.save.koi;
-    this.count.textContent = `${all.length} koi`;
-    this.tabs.innerHTML = '';
-    this.tabs.append(
-      this.chip('∞', this.filter === -1, () => { this.filter = -1; sound.tap(1); this.build(); }),
-      this.chip(`${STAR}<span>${all.filter(k => k.fav).length}</span>`, this.filter === 'fav', () => { this.filter = 'fav'; sound.tap(2); this.build(); }, 'favchip'),
-    );
+  /** Tabs are built once and then only updated, so selection changes animate instead of snapping. */
+  private buildTabs() {
+    if (this.chips.size) return;
+    const add = (key: string, label: string, cls: string, onClick: () => void) => {
+      const b = cbtn('', 'sm ' + cls);
+      b.innerHTML = label;
+      b.onclick = onClick;
+      this.chips.set(key, b);
+      this.tabs.appendChild(b);
+      return b;
+    };
+    add('all', '∞', '', () => this.setFilter(-1, 1));
+    add('fav', `${STAR}<span></span>`, 'favchip', () => this.setFilter('fav', 2));
     RARITIES.forEach((_, r) => {
-      const n = all.filter(k => speciesById(k.uid).rarity === r).length;
-      const b = this.chip(`<span>${n}</span>`, this.filter === r, () => { this.filter = r; sound.tap(r); this.build(); }, 'chip');
+      const b = add('r' + r, '<span></span>', 'chip', () => this.setFilter(r, r));
       setRarityVars(b, r);
       b.dataset.rarity = String(r);
       b.title = rarityName(r as Species['rarity']);
-      this.tabs.appendChild(b);
     });
-    const sortBtn = el('button', 'pill sort');
-    sortBtn.textContent = t(('coll.sort.' + this.sort) as Key);
-    sortBtn.onclick = () => { this.sort = SORTS[(SORTS.indexOf(this.sort) + 1) % SORTS.length]; sound.tap(3); this.build(); };
-    this.tabs.appendChild(sortBtn);
+    this.sortBtn.onclick = () => {
+      this.sort = SORTS[(SORTS.indexOf(this.sort) + 1) % SORTS.length];
+      sound.tap(3);
+      this.sortBtn.animate([{ transform: 'translateY(0)', opacity: 1 }, { transform: 'translateY(-4px)', opacity: 0.3 }, { transform: 'translateY(0)', opacity: 1 }], { duration: 260, easing: 'ease-out' });
+      this.build(true);
+    };
+    this.tabs.appendChild(this.sortBtn);
+  }
 
-    // filter + sort
+  private setFilter(f: number | 'fav', tap: number) {
+    if (this.filter === f) return;
+    this.filter = f;
+    sound.tap(tap);
+    this.build(true);
+  }
+
+  private updateTabs() {
+    const all = this.game.save.koi;
+    const sel = this.filter === -1 ? 'all' : this.filter === 'fav' ? 'fav' : 'r' + this.filter;
+    for (const [k, b] of this.chips) b.classList.toggle('sel', k === sel);
+    this.chips.get('fav')!.querySelector('span')!.textContent = String(all.filter(k => k.fav).length);
+    RARITIES.forEach((_, r) => { this.chips.get('r' + r)!.querySelector('span')!.textContent = String(all.filter(k => speciesById(k.uid).rarity === r).length); });
+    this.sortBtn.textContent = t(('coll.sort.' + this.sort) as Key);
+  }
+
+  /**
+   * Rebuilds the grid. With `animate`, cards that stay glide to their new place (FLIP), leaving
+   * cards shrink and fade out, and new cards pop in with a short stagger.
+   */
+  private build(animate = false) {
+    const all = this.game.save.koi;
+    this.count.textContent = `${all.length} koi`;
+    this.buildTabs();
+    this.updateTabs();
+
     let list = all.slice();
     if (this.filter === 'fav') list = list.filter(k => k.fav);
     else if (this.filter !== -1) list = list.filter(k => speciesById(k.uid).rarity === this.filter);
@@ -103,20 +131,60 @@ export class Collection {
     if (this.sort === 'recent') list.sort((a, b) => b.caught - a.caught);
     if (this.sort === 'rarity') list.sort((a, b) => rar(b) - rar(a) || b.level - a.level);
     if (this.sort === 'level') list.sort((a, b) => b.level - a.level || rar(b) - rar(a));
-    if (this.sort === 'name') list.sort((a, b) => speciesName(speciesById(a.uid)).localeCompare(speciesName(speciesById(b.uid))));
-    // the koi you swim with always comes first
     const ai = list.findIndex(k => k.uid === this.game.save.active);
     if (ai > 0) list.unshift(...list.splice(ai, 1));
     this.list = list;
 
+    // FIRST: remember where every visible card was
+    const before = new Map<string, DOMRect>();
+    const leaving: HTMLElement[] = [];
+    const keep = new Set(list.map(k => k.uid));
+    if (animate) {
+      for (const c of Array.from(this.grid.querySelectorAll<HTMLElement>('.kcard'))) {
+        const r = c.getBoundingClientRect();
+        before.set(c.dataset.uid!, r);
+        if (!keep.has(c.dataset.uid!)) {
+          // ghost of a leaving card, animated out above the grid
+          const ghost = c.cloneNode(true) as HTMLElement;
+          const host = this.modal.querySelector('.sheet')!.getBoundingClientRect();
+          Object.assign(ghost.style, { position: 'absolute', left: r.left - host.left + 'px', top: r.top - host.top + 'px', width: r.width + 'px', height: r.height + 'px', margin: '0', zIndex: '3', pointerEvents: 'none' });
+          const src = c.querySelector('canvas'), dst = ghost.querySelector('canvas');
+          if (src && dst) dst.getContext('2d')!.drawImage(src, 0, 0);
+          leaving.push(ghost);
+        }
+      }
+    }
+
     this.grid.innerHTML = '';
     this.more.disconnect();
     this.shown = 0;
+    const sheet = this.modal.querySelector('.sheet')!;
+    for (const gh of leaving) {
+      sheet.appendChild(gh);
+      gh.animate([{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(.8)' }], { duration: 220, easing: 'ease-in', fill: 'forwards' }).onfinish = () => gh.remove();
+    }
     if (!list.length) {
-      this.grid.appendChild(el('div', 'coll-empty', t(this.filter === 'fav' ? 'coll.emptyFav' : 'coll.empty')));
+      const empty = el('div', 'coll-empty', t(this.filter === 'fav' ? 'coll.emptyFav' : 'coll.empty'));
+      this.grid.appendChild(empty);
+      if (animate) empty.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'ease-out' });
       return;
     }
     this.appendBatch();
+
+    if (!animate) return;
+    // LAST + INVERT + PLAY
+    let entering = 0;
+    for (const c of Array.from(this.grid.querySelectorAll<HTMLElement>('.kcard'))) {
+      const old = before.get(c.dataset.uid!);
+      const now = c.getBoundingClientRect();
+      if (old) {
+        const dx = old.left - now.left, dy = old.top - now.top;
+        if (Math.abs(dx) + Math.abs(dy) > 0.5) c.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.22,1,.36,1)' });
+      } else if (now.top < innerHeight) {
+        c.animate([{ opacity: 0, transform: 'scale(.82)' }, { opacity: 1, transform: 'scale(1)' }],
+          { duration: 360, delay: Math.min(220, entering++ * 18), easing: 'cubic-bezier(.34,1.56,.64,1)', fill: 'backwards' });
+      }
+    }
   }
 
   private appendBatch() {
@@ -133,6 +201,7 @@ export class Collection {
     const c = el('div', 'kcard' + (this.game.save.active === s.id ? ' active' : ''));
     setRarityVars(c, s.rarity);
     c.dataset.rarity = String(s.rarity);
+    c.dataset.uid = s.id;
     c.title = speciesName(s);
     const cv = el('canvas');
     cv.width = cv.height = 40;
@@ -147,9 +216,7 @@ export class Collection {
       fav.classList.remove('pop'); void fav.offsetWidth; fav.classList.add('pop');
       sound.tap(o.fav ? 4 : 1);
       this.game.persist();
-      if (this.filter === 'fav' && !o.fav) c.remove();
-      const favCount = this.tabs.querySelector('.favchip span');
-      if (favCount) favCount.textContent = String(this.game.save.koi.filter(k => k.fav).length);
+      if (this.filter === 'fav' && !o.fav) this.build(true); else this.updateTabs();
     };
     c.append(cv, fav, el('span', 'klvl', String(o.level)));
     c.onclick = () => { sound.tap(2); this.showDetail(s); };
@@ -170,7 +237,13 @@ export class Collection {
     pic.appendChild(cv);
     const g = genomeOf(s);
     const t0 = performance.now();
-    const anim = () => { if (!d.classList.contains('on')) return; renderPortrait(cv, g, (performance.now() - t0) / 1000); requestAnimationFrame(anim); };
+    let last = -1;
+    const anim = () => {
+      if (!d.classList.contains('on')) return;
+      const now = performance.now();
+      if (now - last > 80) { last = now; renderPortrait(cv, g, (now - t0) / 1000); }
+      requestAnimationFrame(anim);
+    };
     const info = el('div', 'dinfo');
     info.append(
       el('div', 'drarity', rarityName(s.rarity)),
