@@ -1,14 +1,14 @@
 import { fbm, hash2, smoothstep, vnoise } from '../../core/math';
 
-export const BIOMES = ['garden', 'stream', 'temple', 'ruins', 'bamboo', 'deep', 'reef'] as const;
+export const BIOMES = ['garden', 'stream', 'temple', 'ruins', 'bamboo', 'deep', 'reef', 'beach'] as const;
 export type BiomeId = (typeof BIOMES)[number];
 export type BiomeW = Record<BiomeId, number>;
 
-/** Lily pad density, rarity luck and plant height per biome. */
-export const PAD_MUL: BiomeW = { garden: 1, stream: 0, temple: 1.3, ruins: 0.55, bamboo: 0.5, deep: 0.12, reef: 0.25 };
-export const LUCK_MUL: BiomeW = { garden: 1, stream: 1.1, temple: 1.25, ruins: 1.6, bamboo: 1.1, deep: 1.35, reef: 1.4 };
+/** Lily pad density (none over the beach and the deep biomes), rarity luck and plant height per biome. */
+export const PAD_MUL: BiomeW = { garden: 1, stream: 0, temple: 1.3, ruins: 0.55, bamboo: 0.5, deep: 0, reef: 0, beach: 0 };
+export const LUCK_MUL: BiomeW = { garden: 1, stream: 1.1, temple: 1.25, ruins: 1.6, bamboo: 1.1, deep: 1.35, reef: 1.4, beach: 1.05 };
 
-const out: BiomeW = { garden: 1, stream: 0, temple: 0, ruins: 0, bamboo: 0, deep: 0, reef: 0 };
+const out: BiomeW = { garden: 1, stream: 0, temple: 0, ruins: 0, bamboo: 0, deep: 0, reef: 0, beach: 0 };
 
 /**
  * Smooth biome weights at a world position (they sum to 1).
@@ -27,15 +27,18 @@ export function biomeAt(x: number, y: number, o: BiomeW = out): BiomeW {
   // coral reefs: their own large patches of the pond, taking over whatever was there
   const reefN = fbm(x / 1500 - 70, y / 1500 + 30, 404, 2);
   let reef = smoothstep(0.6, 0.67, reefN) * (1 - deep) * home;
+  // beaches: shallow sandy flats, only where the lake is far from deep
+  const beachN = fbm(x / 1600 + 90, y / 1600 - 40, 505, 2);
+  let beach = smoothstep(0.6, 0.67, beachN) * smoothstep(0.45, 0.55, depth) * (1 - reef) * home;
   const stream = smoothstep(0.03, 0.017, riv) * (1 - deep) * home;
   const k = 1 - stream;
-  deep *= k; reef *= k;
-  const kr = k * (1 - reef);
+  deep *= k; reef *= k; beach *= k;
+  const kr = k * (1 - reef) * (1 - beach);
   temple *= kr; ruins *= kr; bamboo *= kr;
-  const garden = Math.max(0, 1 - deep - temple - ruins - bamboo - stream - reef);
-  const sum = garden + deep + temple + ruins + bamboo + stream + reef || 1;
+  const garden = Math.max(0, 1 - deep - temple - ruins - bamboo - stream - reef - beach);
+  const sum = garden + deep + temple + ruins + bamboo + stream + reef + beach || 1;
   o.garden = garden / sum; o.stream = stream / sum; o.temple = temple / sum;
-  o.ruins = ruins / sum; o.bamboo = bamboo / sum; o.deep = deep / sum; o.reef = reef / sum;
+  o.ruins = ruins / sum; o.bamboo = bamboo / sum; o.deep = deep / sum; o.reef = reef / sum; o.beach = beach / sum;
   return o;
 }
 
@@ -368,6 +371,48 @@ export const reefShader: Shader = (wx, wy, inv, c) => {
   c[0] = r * sh; c[1] = g * sh; c[2] = b * sh * 1.02;
 };
 
+/**
+ * Beach: warm golden sand just below the surface, combed by the waves into wavy diagonal ripples
+ * (darker troughs, light crests), with a fine grain and the odd shell or starfish.
+ */
+export const beachShader: Shader = (wx, wy, _inv, c) => {
+  const n = fbm(wx / 70, wy / 70, 61, 3);
+  const warp = 9 * fbm(wx / 45, wy / 45, 62, 2) + 3 * Math.sin(wy * 0.05 + wx * 0.02);
+  const u = (wx * 0.45 + wy * 0.9 + warp * 6) / 11;
+  const f = u - Math.floor(u);
+  const streak = vnoise(wx / 18, wy / 18, 63) > 0.35;        // ripples break up into short dashes
+  let l = 1 + 0.06 * (n - 0.5);
+  if (streak && f < 0.16) l *= 0.8;                           // trough
+  else if (streak && f < 0.28) l *= 1.07;                      // lit crest just after it
+  const grain = hash2(Math.floor(wx), Math.floor(wy), 64);
+  if (grain > 0.965) l *= 0.9; else if (grain < 0.02) l *= 1.07;
+  l = Math.round(l * 16) / 16;
+  c[0] = Math.min(255, 262 * l); c[1] = 182 * l; c[2] = 108 * l; // warm and saturated: it survives the water veil
+  // shells and little starfish, sparse
+  const sx = Math.floor(wx / 46), sy = Math.floor(wy / 46);
+  if (hash2(sx, sy, 65) < 0.35) {
+    const cx = (sx + 0.2 + 0.6 * hash2(sx, sy, 66)) * 46, cy = (sy + 0.2 + 0.6 * hash2(sx, sy, 67)) * 46;
+    const dx = wx - cx, dy = wy - cy, d = Math.hypot(dx, dy);
+    if (d > 6) return;
+    const star = hash2(sx, sy, 68) < 0.4;
+    if (star) {
+      const a = Math.atan2(dy, dx) + hash2(sx, sy, 69) * 6.283;
+      const arm = 1.2 + 3.4 * Math.pow(Math.abs(Math.cos(a * 2.5)), 3);
+      if (d < arm) {
+        const k = d < 1.2 ? 1.12 : dx + dy < 0 ? 1.04 : 0.86;
+        c[0] = 236 * k; c[1] = 108 * k; c[2] = 72 * k;
+      } else if (d < arm + 0.8) { c[0] *= 0.88; c[1] *= 0.88; c[2] *= 0.9; }
+    } else {
+      const r = 2.2 + hash2(sx, sy, 70) * 1.4;
+      if (d < r) {
+        const ridge = Math.sin(Math.atan2(dy, dx) * 5) > 0.3 ? 0.9 : 1.04;
+        const k = (dx + dy < 0 ? 1.06 : 0.94) * ridge;
+        c[0] = 250 * k; c[1] = 232 * k; c[2] = 220 * k;
+      } else if (d < r + 0.8) { c[0] *= 0.88; c[1] *= 0.88; c[2] *= 0.9; }
+    }
+  }
+};
+
 export const SHADERS: Partial<Record<BiomeId, Shader>> = {
-  deep: deepShader, stream: streamShader, temple: templeShader, ruins: ruinsShader, bamboo: bambooShader, reef: reefShader,
+  deep: deepShader, stream: streamShader, temple: templeShader, ruins: ruinsShader, bamboo: bambooShader, reef: reefShader, beach: beachShader,
 };

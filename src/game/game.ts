@@ -919,17 +919,17 @@ export class Game implements ActiveHost {
     this.floor.draw(ctx, v, this.time);
 
     ctx.globalCompositeOperation = 'multiply';
-    ctx.fillStyle = css(mix(pal.water, [255, 255, 255], 0.42));
+    ctx.fillStyle = css(mix(pal.water, [255, 255, 255], 0.42 + 0.52 * this.biomeW.beach + 0.2 * this.biomeW.reef)); // shallows keep their own colours
     ctx.fillRect(0, 0, v.w, v.h);
     ctx.globalCompositeOperation = 'source-over';
-    ctx.fillStyle = css(pal.water, (pal.waterAlpha * 0.55 + w.cloud * 0.05) * (1 - this.biomeW.reef * 0.45)); // reefs: clearer water
+    ctx.fillStyle = css(mix(pal.water, [64, 196, 214], this.biomeW.beach * 0.5), (pal.waterAlpha * 0.55 + w.cloud * 0.05) * (1 - this.biomeW.reef * 0.45 - this.biomeW.beach * 0.82)); // reefs and beaches: clearer water
     ctx.fillRect(0, 0, v.w, v.h);
 
     // caustics are part of the pond's identity: always drawn (moonlight keeps them alive at night,
     // the night tint applied later dims them naturally); only the extra cell lights follow quality
     const sunOrMoon = 0.6 + 0.4 * env.daylight;
     this.caustics.cellLights = this.quality > 0;
-    this.caustics.draw(ctx, v, this.time, 0.042 * pal.caustic * (1 - this.biomeW.deep * 0.75) * sunOrMoon * (1 - w.cloud * 0.35) * (1 + w.fog * 0.6));
+    this.caustics.draw(ctx, v, this.time, 0.042 * pal.caustic * (1 - this.biomeW.deep * 0.75) * (1 + this.biomeW.beach * 0.9) * sunOrMoon * (1 - w.cloud * 0.35) * (1 + w.fog * 0.6));
 
     const T = 128 * 4;
     const cx = ((this.time * 3 - v.camX * v.ppu) % T + T) % T, cy = ((this.time * 1.2 - v.camY * v.ppu) % T + T) % T;

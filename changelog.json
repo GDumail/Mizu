@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.7.0",
+    "title": "Beaches",
+    "changes": [
+      "New biome: Beach, warm golden sand just below the surface, about 8% of the pond beyond the home garden",
+      "Beach sand is combed into wavy diagonal ripples (dark troughs, light crests) with a fine grain, plus scattered shells and little starfish",
+      "Clear, thin water over beaches with stronger caustics, so the sand keeps its colour",
+      "No plants on beaches",
+      "No lily pads at all on beaches, coral reefs and the deep lake",
+      "Water over coral reefs is a little lighter too, so the corals look more vivid"
+    ]
+  },
+  {
     "version": "0.6.2",
     "title": "Tube corals",
     "changes": [

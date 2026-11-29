@@ -90,6 +90,7 @@ export const en = {
   'biome.ruins': 'Sunken temple',
   'biome.bamboo': 'Bamboo grove',
   'biome.reef': 'Coral reef',
+  'biome.beach': 'Beach',
   'biome.deep': 'Deep lake',
   'tip.moveTouch': 'Touch and slide anywhere to swim',
   'tip.moveKeys': 'Swim with WASD / ZQSD / arrows — or click and drag',

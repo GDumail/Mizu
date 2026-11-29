@@ -92,6 +92,7 @@ export const fr: Record<Key, string> = {
   'biome.ruins': 'Temple englouti',
   'biome.bamboo': 'Bambouseraie',
   'biome.reef': 'Récif de corail',
+  'biome.beach': 'Plage',
   'biome.deep': 'Lac profond',
   'tip.moveTouch': 'Touche et glisse n’importe où pour nager',
   'tip.moveKeys': 'Nage avec ZQSD / WASD / flèches — ou clique et glisse',
