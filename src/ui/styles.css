@@ -182,7 +182,8 @@ button { font: inherit; color: inherit; }
   position: fixed; left: 0; top: 34%; pointer-events: none; perspective: 800px;
 }
 .toast .band {
-  background: var(--paper); box-shadow: var(--shadow); padding: 10px 34px 10px calc(22px + var(--safe-l));
+  background: var(--glass); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  box-shadow: var(--shadow); padding: 10px 34px 10px calc(22px + var(--safe-l));
   clip-path: polygon(0 0, 100% 0, calc(100% - 18px) 100%, 0 100%);
   transform: translateX(-130%) rotateY(14deg); transform-origin: left center; opacity: 0;
   transition: transform .7s cubic-bezier(.22,1,.36,1), opacity .5s ease;
@@ -347,7 +348,8 @@ button { font: inherit; color: inherit; }
 .cap {
   position: fixed; z-index: 20; pointer-events: none; right: calc(var(--pad) + var(--safe-r)); top: 50%;
   width: min(320px, calc(100vw - 2 * var(--pad))); display: flex; align-items: center; gap: 10px;
-  background: var(--paper); border-radius: 16px; padding: 7px 14px 7px 7px; box-shadow: var(--shadow);
+  background: var(--glass); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  border-radius: 16px; padding: 7px 14px 7px 7px; box-shadow: var(--shadow);
   border-left: 4px solid var(--rc);
   opacity: 0; transform: translate(30px, -50%) perspective(900px) rotateY(calc(-12deg + var(--px) * 6deg));
   transition: transform .5s cubic-bezier(.22,1,.36,1), opacity .35s ease;

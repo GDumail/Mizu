@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.1.4",
+    "title": "Glass notifications, tidy lily pads",
+    "changes": [
+      "Capture and area notifications now use the same frosted-glass colour and transparency as the current koi card",
+      "Lily pads grow in clusters that touch each other but never overlap, and pads from neighbouring areas can no longer stack on top of each other"
+    ]
+  },
+  {
     "version": "0.1.3",
     "title": "Quiet streams",
     "changes": [

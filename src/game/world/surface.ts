@@ -237,13 +237,37 @@ export class LilyPads {
     p = [];
     const rnd = mulberry32((cx * 92837111) ^ (cy * 689287499) ^ 0x5bd1e995);
     const clusters = Math.floor(rnd() * 3.2 + (weighted(biomeAt((cx + 0.5) * CHUNK, (cy + 0.5) * CHUNK, {} as BiomeW), PAD_MUL) > 1.1 ? 1.5 : 0));
+    // pads grow as clusters that touch each other but never overlap; every pad stays fully
+    // inside its own chunk, so pads from neighbouring chunks can't overlap either
+    const x0 = cx * CHUNK, y0 = cy * CHUNK;
+    const fits = (x: number, y: number, r: number) => {
+      if (x - r < x0 + 1 || y - r < y0 + 1 || x + r > x0 + CHUNK - 1 || y + r > y0 + CHUNK - 1) return false;
+      for (const q of p!) if (Math.hypot(q.x - x, q.y - y) < (q.r + r) * 0.97) return false;
+      return true;
+    };
+    const add = (x: number, y: number, r: number) => {
+      p!.push({ id: Math.floor(rnd() * 1e9), x, y, r, notch: rnd() * TAU, h: rnd(), flower: rnd(), tone: rnd(), vis: 1, mul: weighted(biomeAt(x, y, {} as BiomeW), PAD_MUL) });
+    };
     for (let c = 0; c < clusters; c++) {
-      const ccx = cx * CHUNK + rnd() * CHUNK, ccy = cy * CHUNK + rnd() * CHUNK;
       const count = 2 + Math.floor(rnd() * 6);
-      for (let i = 0; i < count; i++) {
-        const a = rnd() * TAU, d = rnd() * 34;
-        const x = ccx + Math.cos(a) * d, y = ccy + Math.sin(a) * d;
-        p.push({ id: Math.floor(rnd() * 1e9), x, y, r: 7 + rnd() * 12, notch: rnd() * TAU, h: rnd(), flower: rnd(), tone: rnd(), vis: 1, mul: weighted(biomeAt(x, y, {} as BiomeW), PAD_MUL) });
+      // seed pad of the cluster
+      let seeded = false;
+      for (let tries = 0; tries < 6 && !seeded; tries++) {
+        const r = 7 + rnd() * 12;
+        const x = x0 + r + rnd() * (CHUNK - 2 * r), y = y0 + r + rnd() * (CHUNK - 2 * r);
+        if (fits(x, y, r)) { add(x, y, r); seeded = true; }
+      }
+      if (!seeded) continue;
+      const first = p.length - 1;
+      // grow: each new pad nestles against a pad of this cluster
+      for (let i = 1; i < count; i++) {
+        for (let tries = 0; tries < 10; tries++) {
+          const parent = p[first + Math.floor(rnd() * (p.length - first))];
+          const r = 6 + rnd() * 11;
+          const a = rnd() * TAU, d = (parent.r + r) * (1 + rnd() * 0.12);
+          const x = parent.x + Math.cos(a) * d, y = parent.y + Math.sin(a) * d;
+          if (fits(x, y, r)) { add(x, y, r); break; }
+        }
       }
     }
     this.chunkPads.set(key, p);
