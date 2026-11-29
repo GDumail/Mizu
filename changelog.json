@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.2.3",
+    "title": "New logo & pink lotus",
+    "changes": [
+      "New app icon: a white koi with black sumi spots and a big red patch on the left of its back, swimming in saturated turquoise spring water next to lily pads with pink lotus flowers (adaptive Android icon, legacy/round icons, web icons and splash screen)",
+      "Many lily pads now bloom with vivid pink lotus flowers in spring and summer",
+      "Koi genomes can carry a hand-placed colour patch (used for the logo koi)"
+    ]
+  },
+  {
     "version": "0.2.2",
     "title": "Wake from the head's sides",
     "changes": [

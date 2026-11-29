@@ -45,6 +45,9 @@ interface Fly { x: number; y: number; ph: number; sp: number }
 /** one point of a Kelvin-style V wake: born at the koi's head, drifting sideways and back */
 interface WakeDot { x: number; y: number; vx: number; vy: number; age: number; life: number; a: number }
 
+/** vivid pink lotus used on many lily pads in spring and summer */
+const PINK_LOTUS: RGB = [246, 118, 172];
+
 const PETAL: RGB[] = [[252, 200, 214], [247, 184, 204], [255, 226, 234]];
 const LEAF: RGB[] = [[226, 120, 52], [204, 78, 46], [236, 178, 60], [176, 96, 50]];
 
@@ -416,7 +419,8 @@ export class LilyPads {
         const f0 = this.fade.get(p.id) ?? 1;
         const f = f0 + (target - f0) * (1 - Math.exp(-6 * dt));
         this.fade.set(p.id, f);
-        const flower = p.flower < pal.flowerChance ? qFlower : null;
+        // most lotus flowers are a vivid pink, the others take the season's colour
+        const flower = p.flower < pal.flowerChance ? (p.id % 3 !== 0 ? PINK_LOTUS : qFlower) : null;
         const s = this.sprite(p, v.ppu, qPad, qDark, flower);
         draws.push({ s, x: Math.round(x - s.width / 2), y: Math.round(y - s.height / 2), so: Math.max(1, Math.round(R * 0.22)), a: f * vis, vis });
       }

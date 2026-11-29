@@ -33,6 +33,7 @@ export interface KoiGenome {
   glow?: RGB;            // soft aura
   sparkle?: RGB;         // particle color
   scale?: number;        // body size multiplier
+  patch?: { u: number; y: number; ru: number; ry: number; color: RGB }; // one hand-placed blotch (logo koi)
 }
 
 export const C = {
@@ -103,6 +104,12 @@ export function patternColor(g: KoiGenome, u: number, v: number, y: number): RGB
     if (u < 0.18) n += L.head;
     if (u > 0.75) n += L.tail;
     if (n > L.thresh) col = L.color;
+  }
+  if (g.patch) {
+    const p = g.patch;
+    const du = (u - p.u) / p.ru, dy = (y - p.y) / p.ry;
+    // organic, slightly ragged edge
+    if (du * du + dy * dy < 1 + (fbm(u * 14, y * 14, 917, 2) - 0.5) * 0.7) col = p.color;
   }
   if (g.tancho) {
     const du = (u - 0.1) / 0.055, dv = y / 0.042;
