@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.6.0",
+    "title": "Coral reefs",
+    "changes": [
+      "New biome: Coral reef (Récif de corail), large patches covering about 12% of the pond beyond the home garden",
+      "Bright rippled sand densely packed with corals of every colour: pink, orange, yellow, purple, red, cyan, lime, blue, magenta",
+      "Four coral shapes seen from above: brain corals with meandering grooves, branching corals with bright tips, scalloped table corals with growth rings, packed finger clusters",
+      "Corals overlap naturally with rims, top-left lighting and soft contact shadows on the sand",
+      "No stones or pebbles in reefs, and no swaying plants",
+      "Clearer water over reefs so the colours stay vivid",
+      "Reefs bring slightly better luck (×1.4) and only a few lily pads"
+    ]
+  },
+  {
     "version": "0.5.2",
     "title": "No more koi names",
     "changes": [

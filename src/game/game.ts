@@ -922,7 +922,7 @@ export class Game implements ActiveHost {
     ctx.fillStyle = css(mix(pal.water, [255, 255, 255], 0.42));
     ctx.fillRect(0, 0, v.w, v.h);
     ctx.globalCompositeOperation = 'source-over';
-    ctx.fillStyle = css(pal.water, pal.waterAlpha * 0.55 + w.cloud * 0.05);
+    ctx.fillStyle = css(pal.water, (pal.waterAlpha * 0.55 + w.cloud * 0.05) * (1 - this.biomeW.reef * 0.45)); // reefs: clearer water
     ctx.fillRect(0, 0, v.w, v.h);
 
     // caustics are part of the pond's identity: always drawn (moonlight keeps them alive at night,

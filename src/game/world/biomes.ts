@@ -1,14 +1,14 @@
 import { fbm, hash2, smoothstep, vnoise } from '../../core/math';
 
-export const BIOMES = ['garden', 'stream', 'temple', 'ruins', 'bamboo', 'deep'] as const;
+export const BIOMES = ['garden', 'stream', 'temple', 'ruins', 'bamboo', 'deep', 'reef'] as const;
 export type BiomeId = (typeof BIOMES)[number];
 export type BiomeW = Record<BiomeId, number>;
 
 /** Lily pad density, rarity luck and plant height per biome. */
-export const PAD_MUL: BiomeW = { garden: 1, stream: 0, temple: 1.3, ruins: 0.55, bamboo: 0.5, deep: 0.12 };
-export const LUCK_MUL: BiomeW = { garden: 1, stream: 1.1, temple: 1.25, ruins: 1.6, bamboo: 1.1, deep: 1.35 };
+export const PAD_MUL: BiomeW = { garden: 1, stream: 0, temple: 1.3, ruins: 0.55, bamboo: 0.5, deep: 0.12, reef: 0.25 };
+export const LUCK_MUL: BiomeW = { garden: 1, stream: 1.1, temple: 1.25, ruins: 1.6, bamboo: 1.1, deep: 1.35, reef: 1.4 };
 
-const out: BiomeW = { garden: 1, stream: 0, temple: 0, ruins: 0, bamboo: 0, deep: 0 };
+const out: BiomeW = { garden: 1, stream: 0, temple: 0, ruins: 0, bamboo: 0, deep: 0, reef: 0 };
 
 /**
  * Smooth biome weights at a world position (they sum to 1).
@@ -24,13 +24,18 @@ export function biomeAt(x: number, y: number, o: BiomeW = out): BiomeW {
   let temple = smoothstep(0.6, 0.67, style) * (1 - deep) * home;
   let ruins = smoothstep(0.4, 0.33, style) * smoothstep(0.58, 0.48, depth) * (1 - deep) * home;
   let bamboo = smoothstep(0.57, 0.65, depth) * smoothstep(0.42, 0.47, style) * smoothstep(0.6, 0.55, style) * (1 - temple) * home;
+  // coral reefs: their own large patches of the pond, taking over whatever was there
+  const reefN = fbm(x / 1500 - 70, y / 1500 + 30, 404, 2);
+  let reef = smoothstep(0.6, 0.67, reefN) * (1 - deep) * home;
   const stream = smoothstep(0.03, 0.017, riv) * (1 - deep) * home;
   const k = 1 - stream;
-  deep *= k; temple *= k; ruins *= k; bamboo *= k;
-  const garden = Math.max(0, 1 - deep - temple - ruins - bamboo - stream);
-  const sum = garden + deep + temple + ruins + bamboo + stream || 1;
+  deep *= k; reef *= k;
+  const kr = k * (1 - reef);
+  temple *= kr; ruins *= kr; bamboo *= kr;
+  const garden = Math.max(0, 1 - deep - temple - ruins - bamboo - stream - reef);
+  const sum = garden + deep + temple + ruins + bamboo + stream + reef || 1;
   o.garden = garden / sum; o.stream = stream / sum; o.temple = temple / sum;
-  o.ruins = ruins / sum; o.bamboo = bamboo / sum; o.deep = deep / sum;
+  o.ruins = ruins / sum; o.bamboo = bamboo / sum; o.deep = deep / sum; o.reef = reef / sum;
   return o;
 }
 
@@ -236,6 +241,78 @@ export const bambooShader: Shader = (wx, wy, _inv, c) => {
   c[0] = r; c[1] = g; c[2] = b;
 };
 
+/**
+ * Coral reef: bright rippled sand packed with corals of every colour, no stones.
+ * Corals sit on a jittered grid (almost every cell filled, neighbours may overlap: the higher one wins)
+ * and come in four shapes seen from above: brain, branching, table and finger clusters.
+ */
+const CORAL: number[][] = [
+  [255, 112, 150], [255, 150, 72], [250, 212, 84], [190, 112, 232], [238, 76, 92],
+  [86, 204, 222], [150, 222, 110], [255, 172, 204], [120, 142, 255], [255, 122, 44], [232, 96, 196],
+];
+const RC = 20;
+export const reefShader: Shader = (wx, wy, inv, c) => {
+  const n = fbm(wx / 40, wy / 40, 91, 2);
+  const rip = 0.96 + 0.04 * Math.sin(wx * 0.32 + wy * 0.12 + 4 * n);
+  let r = (216 + 16 * n) * rip, g = (208 + 14 * n) * rip, b = (176 + 10 * n) * rip;
+  const gx = Math.floor(wx / RC), gy = Math.floor(wy / RC);
+  let bestZ = -1, cr = 0, cg = 0, cb = 0, shadow = 0;
+  for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
+    const hx = gx + ox, hy = gy + oy;
+    if (hash2(hx, hy, 92) > 0.84) continue;
+    const ccx = (hx + 0.15 + 0.7 * hash2(hx, hy, 93)) * RC, ccy = (hy + 0.15 + 0.7 * hash2(hx, hy, 94)) * RC;
+    const R = 6 + hash2(hx, hy, 95) * 9;
+    const dx = wx - ccx, dy = wy - ccy, d = Math.hypot(dx, dy);
+    if (d > R + 3) continue;
+    const z = hash2(hx, hy, 96);
+    const type = Math.floor(hash2(hx, hy, 97) * 4);
+    const ang = Math.atan2(dy, dx);
+    let edge = R, inside = false, l = 1;
+    if (type === 0) {            // brain coral: lumpy dome with meandering grooves
+      edge = R * (0.88 + 0.12 * vnoise(Math.cos(ang) * 2 + hx, Math.sin(ang) * 2 + hy, 98));
+      inside = d < edge;
+      if (inside && Math.sin((dx * 0.8 + dy * 0.5) * 1.5 + 5 * vnoise(wx / 6, wy / 6, 99)) > 0.45) l *= 0.74;
+    } else if (type === 1) {     // branching coral: arms radiating from the base, brighter tips
+      const k = 5 + Math.floor(hash2(hx, hy, 100) * 4);
+      const arm = Math.abs(Math.sin(ang * k / 2 + hash2(hx, hy, 101) * 6 + d * 0.09));
+      inside = d < R && (arm > 0.5 + 0.35 * (d / R) || d < R * 0.22);
+      edge = R;
+      if (inside && d > R * 0.78) l *= 1.18;
+    } else if (type === 2) {     // table coral: scalloped plate with growth rings
+      edge = R * (0.9 + 0.1 * Math.sin(ang * 8 + hx));
+      inside = d < edge;
+      if (inside) l *= 0.9 + 0.12 * Math.sin(d * 1.5);
+    } else {                     // finger clusters: packed little round tips
+      if (d < R) {
+        const F = 3.2, fx = Math.floor(wx / F), fy = Math.floor(wy / F);
+        const fcx = (fx + 0.25 + 0.5 * hash2(fx, fy, 104)) * F, fcy = (fy + 0.25 + 0.5 * hash2(fx, fy, 105)) * F;
+        const fr = 1.1 + hash2(fx, fy, 102) * 0.6;
+        const q = Math.hypot(wx - fcx, wy - fcy);
+        inside = q < fr;
+        if (inside) l *= q < fr * 0.5 ? 1.15 : 0.92;
+        else if (q < fr + 0.8) shadow = Math.max(shadow, 0.35);
+      }
+      edge = R;
+    }
+    if (inside) {
+      if (z > bestZ) {
+        bestZ = z;
+        l *= 1.06 - (dx + dy) / R * 0.16;               // lit from the top-left
+        if (type !== 3 && d > edge - 1.1 - inv) l *= 0.66; // rim
+        l = Math.round(l * 7) / 7;
+        const col = CORAL[Math.floor(hash2(hx, hy, 103) * CORAL.length)];
+        // vivid: push away from grey so the colours survive the water tint
+        const m = (col[0] + col[1] + col[2]) / 3, sat = 1.35;
+        l *= 1.12;
+        cr = (m + (col[0] - m) * sat) * l; cg = (m + (col[1] - m) * sat) * l; cb = (m + (col[2] - m) * sat) * l;
+      }
+    } else if (d < edge + 2.5) shadow = Math.max(shadow, 0.28);
+  }
+  if (bestZ >= 0) { c[0] = cr; c[1] = cg; c[2] = cb; return; }
+  const sh = 1 - shadow;
+  c[0] = r * sh; c[1] = g * sh; c[2] = b * sh * 1.02;
+};
+
 export const SHADERS: Partial<Record<BiomeId, Shader>> = {
-  deep: deepShader, stream: streamShader, temple: templeShader, ruins: ruinsShader, bamboo: bambooShader,
+  deep: deepShader, stream: streamShader, temple: templeShader, ruins: ruinsShader, bamboo: bambooShader, reef: reefShader,
 };
