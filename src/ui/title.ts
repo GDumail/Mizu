@@ -6,7 +6,7 @@ declare const __APP_VERSION__: string;
 export function showTitle(parent: HTMLElement): Promise<void> {
   const root = el('div', 'title');
   const block = el('div', 'block');
-  block.append(el('div', 'kanji', '水 · み ず'), el('h1', '', 'Miz<span>u</span>'), tx('title.tagline', 'div', 'tagline'));
+  block.append(el('h1', '', 'Miz<span>u</span>'), tx('title.tagline', 'div', 'tagline'));
   const cta = el('div', 'cta');
   const touch = matchMedia('(pointer: coarse)').matches;
   cta.append(el('span', 'dot'), tx(touch ? 'title.start' : 'title.startKey'));

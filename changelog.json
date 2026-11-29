@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.3.3",
+    "title": "Dragon-like koi & crisp portraits",
+    "changes": [
+      "Levelled koi are long and full instead of thin: at level 10 a koi is 2.5x longer and 1.4x wider than at level 1 (about 6x longer than wide, like a dragon koi)",
+      "Wild koi follow the same proportions according to their size",
+      "Koi portraits (collection cards, koi sheet, capture card, HUD) are rendered at about two device pixels per art pixel, so they are much finer and no longer look more pixelated than the pond",
+      "Removed the Japanese characters from the title screen"
+    ]
+  },
+  {
     "version": "0.3.2",
     "title": "Long koi, new cards, audible thunder",
     "changes": [

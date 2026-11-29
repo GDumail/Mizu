@@ -12,7 +12,7 @@ import type { KoiGenome } from './koi/genome';
 import { KoiSprite, rasterizeKoi, type View } from './koi/render';
 import { defaultMods, EFFECT_BY_ID, EFFECTS, effectPower, effectsOf, type ActiveHost, type Effect, type EffectCtx, type Mods } from './effects';
 import { Particles } from './particles';
-import { BASE_LEN, expToNext, MAX_LEVEL, sizeFactor, speedFactor, WILD_SIZE } from './progression';
+import { aspectFor, BASE_LEN, expToNext, MAX_LEVEL, sizeFactor, speedFactor, WILD_SIZE } from './progression';
 import { Environment, newEnv, WEATHERS, type WeatherKind } from './world/environment';
 import { biomeAt, dominant, LUCK_MUL, streamFlow, weighted, type BiomeId, type BiomeW } from './world/biomes';
 import { Caustics, noiseTile, PondFloor } from './world/pond';
@@ -105,7 +105,7 @@ export class Game implements ActiveHost {
     const genome = genomeOf(species);
     const prev = this.player?.body;
     const body = new KoiBody(prev?.x ?? this.save.pos.x, prev?.y ?? this.save.pos.y, prev?.heading ?? -Math.PI / 2, this.playerLength(o.level, genome));
-    body.aspect = 1 / sizeFactor(o.level);
+    body.aspect = aspectFor(sizeFactor(o.level));
     this.player = { body, genome, species, sprite: new KoiSprite(), depth: 0.32, baseDepth: 0.3, kissT: 3 };
     this.zoom = 1 / sizeFactor(o.level);
     const bonus = o.bonus ? EFFECT_BY_ID.get(o.bonus) : undefined;
@@ -255,7 +255,7 @@ export class Game implements ActiveHost {
     if (o.level >= MAX_LEVEL) { o.exp = 0; if (!o.bonus) this.grantMaxBonus(o); }
     if (up) {
       this.player.body.setLength(this.playerLength(o.level, this.player.genome));
-      this.player.body.aspect = 1 / sizeFactor(o.level);
+      this.player.body.aspect = aspectFor(sizeFactor(o.level));
       const p = this.player.body;
       this.particles.burst(p.px[6], p.py[6], 26, p.length * 2.2, [255, 236, 170], 1);
       for (let i = 0; i < 3; i++) setTimeout(() => this.surface.ripple(p.x, p.y, p.length * (0.6 + i * 0.35), 1, 1.8), i * 180);
@@ -627,7 +627,7 @@ export class Game implements ActiveHost {
     const genome = genomeOf(species);
     const len = BASE_LEN * (WILD_SIZE[0] + this.rng() * (WILD_SIZE[1] - WILD_SIZE[0])) * (genome.scale ?? 1);
     const body = new KoiBody(x, y, this.rng() * TAU, len);
-    body.aspect = (BASE_LEN * (genome.scale ?? 1)) / len; // same body width as every koi, longer = slimmer
+    body.aspect = aspectFor(len / (BASE_LEN * (genome.scale ?? 1))); // bigger wild koi are longer, a bit wider
     const npc: Npc = {
       body, genome, species, sprite: new KoiSprite(), depth: 0.5, baseDepth: 0.22 + this.rng() * 0.55, kissT: 2 + this.rng() * 8,
       wander: this.rng() * TAU, pace: 0.22 + this.rng() * 0.3, seed: this.rng() * 1000, fade: 0, dying: false,

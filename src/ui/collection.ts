@@ -48,8 +48,8 @@ export class Collection {
         if (!en.isIntersecting) continue;
         const cv = en.target as HTMLCanvasElement;
         this.io.unobserve(cv);
-        // same pixel size as the game at level 1: never more pixelated than the pond
-        const n = Math.max(32, Math.round(cv.clientWidth / this.game.artPx));
+        // fine portrait: about two device pixels per art pixel, whatever the screen density
+        const n = Math.max(48, Math.round((cv.clientWidth * (window.devicePixelRatio || 1)) / 2));
         cv.width = cv.height = n;
         renderPortrait(cv, genomeOf(speciesById(cv.dataset.id!)));
       }
@@ -166,7 +166,7 @@ export class Collection {
     back.classList.add('dclose');
     back.onclick = () => { d.classList.remove('on'); sound.tap(1); };
     const pic = el('div', 'dpic');
-    const cv = el('canvas'); cv.width = cv.height = Math.max(48, Math.round(96 / this.game.artPx));
+    const cv = el('canvas'); cv.width = cv.height = Math.max(64, Math.round((96 * (window.devicePixelRatio || 1)) / 2));
     pic.appendChild(cv);
     const g = genomeOf(s);
     const t0 = performance.now();

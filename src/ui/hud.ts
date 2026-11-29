@@ -26,7 +26,7 @@ export class Hud {
     // koi card (tilted toward the scene)
     const card = this.card = el('div', 'koi-card tilt-l');
     const portrait = el('div', 'portrait');
-    this.portrait.width = this.portrait.height = 48;
+    this.portrait.width = this.portrait.height = Math.max(48, Math.round((58 * (window.devicePixelRatio || 1)) / 2));
     portrait.appendChild(this.portrait);
     const meta = el('div', 'meta');
     const tag = el('div', 'tag');

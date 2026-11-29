@@ -13,7 +13,7 @@ export class CaptureCard {
   private raf = 0;
 
   constructor(parent: HTMLElement) {
-    this.portrait.width = this.portrait.height = 48;
+    this.portrait.width = this.portrait.height = Math.max(48, Math.round((46 * (window.devicePixelRatio || 1)) / 2));
     parent.appendChild(this.root);
   }
 
