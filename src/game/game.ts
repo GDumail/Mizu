@@ -26,6 +26,8 @@ interface Fish { body: KoiBody; genome: KoiGenome; species: Species; sprite: Koi
 interface Npc extends Fish {
   wander: number; pace: number; seed: number; fade: number; dying: boolean;
   progress: number; ticks: number; flee: number; calmT: number; captured: boolean;
+  /** what it flees from (defaults to the player), and whether it is a moonlight spirit */
+  fromX?: number; fromY?: number; spirit?: boolean;
 }
 
 export interface CaptureEvent { species: Species; isNew: boolean; stars: number; exp: number; levelsGained: number; level: number }
@@ -795,6 +797,7 @@ export class Game implements ActiveHost {
       const r = n.species.rarity;
       const dist = Math.hypot(b.x - p.x, b.y - p.y);
       if (dist > viewR * 2.2) n.dying = true;
+      if (n.spirit && this.env.daylight > 0.45) n.dying = true;      // spirits fade at dawn
       n.fade = clamp(n.fade + (n.dying ? -dt * (n.captured ? 2.2 : 1) : dt) * 0.8, 0, 1);
       if (r === 6 && !n.dying) shimmer = Math.max(shimmer, clamp(1 - dist / (viewR * 1.2), 0, 1));
 
@@ -814,8 +817,10 @@ export class Game implements ActiveHost {
 
       let tx: number, ty: number, pace: number;
       const engaged = n === target && this.playing;
+      if (n.flee <= 0) { n.fromX = undefined; n.fromY = undefined; }
       if (n.flee > 0) {
-        tx = (b.x - p.x) / (dist || 1); ty = (b.y - p.y) / (dist || 1);
+        const ox = n.fromX ?? p.x, oy = n.fromY ?? p.y, od = Math.hypot(b.x - ox, b.y - oy) || 1;
+        tx = (b.x - ox) / od; ty = (b.y - oy) / od;
         pace = 1;
         n.wander = Math.atan2(ty, tx);
       } else if (engaged) {
@@ -894,7 +899,12 @@ export class Game implements ActiveHost {
     // the pond grows a little more generous the further you wander from home
     const far = Math.hypot(x, y);
     const luck = this.mods.luck * (1 + Math.min(1.5, far / 25000)) * weighted(biomeAt(x, y, {} as BiomeW), LUCK_MUL);
-    const species = randomSpecies(this.rng, forced ?? rollRarity(this.rng, luck));
+    // under a bright moon, very rarely, a spirit koi: translucent, glowing, of a rare kind
+    const w = this.env.weather;
+    const moonlit = 1 - this.env.daylight > 0.6 && this.sky.moonFullness(this.env) > 0.45 && w.cloud < 0.5 && w.rain < 0.1;
+    const spirit = !forced && moonlit && this.rng() < 0.03;
+    const rarity = forced ?? (spirit ? Math.max(4, rollRarity(this.rng, luck * 3)) as ReturnType<typeof rollRarity> : rollRarity(this.rng, luck));
+    const species = randomSpecies(this.rng, rarity);
     const genome = genomeOf(species);
     const len = BASE_LEN * (WILD_SIZE[0] + this.rng() * (WILD_SIZE[1] - WILD_SIZE[0])) * (genome.scale ?? 1);
     const body = new KoiBody(x, y, this.rng() * TAU, len);
@@ -902,7 +912,7 @@ export class Game implements ActiveHost {
     const npc: Npc = {
       body, genome, species, sprite: new KoiSprite(), depth: 0.5, baseDepth: 0.22 + this.rng() * 0.55, kissT: 2 + this.rng() * 8,
       wander: this.rng() * TAU, pace: 0.22 + this.rng() * 0.3, seed: this.rng() * 1000, fade: 0, dying: false,
-      progress: 0, ticks: 0, flee: 0, calmT: 0, captured: false,
+      progress: 0, ticks: 0, flee: 0, calmT: 0, captured: false, spirit,
     };
     this.npcs.push(npc);
     return npc;
@@ -958,6 +968,14 @@ export class Game implements ActiveHost {
       koi: [this.player.body, ...this.npcs.filter(n => !n.dying).map(n => n.body)],
       pads: this.lilies.lastDraws.map(d => ({ x: d.x + d.s.width / 2, y: d.y + d.s.height / 2, r: d.r, id: d.id, kind: d.kind })),
       plop: () => { if (this.playing) sound.amb?.drop(0.05); },
+      startle: (x, y, r) => {
+        for (const n of this.npcs) {
+          if (n.dying || n.flee > 0.3 || Math.hypot(n.body.x - x, n.body.y - y) > r + n.body.length * 0.5) continue;
+          n.flee = 1.2 + Math.random() * 0.8; n.fromX = x; n.fromY = y; n.progress *= 0.8;
+          this.surface.ripple(n.body.x, n.body.y, n.body.length * 0.4, 0.8, 1);
+        }
+      },
+      swish: () => { if (this.playing) sound.swish(0.35); },
     };
     this.fauna.drawFloor(ctx, fc);
 
@@ -988,10 +1006,10 @@ export class Game implements ActiveHost {
       look.depthTint = (0.05 + f.depth * 0.45) * (f.genome.glow ? 0.5 : 1);
       rasterizeKoi(f.sprite, f.body, f.genome, v, look);
     }
-    const fadeOf = (f: Fish) => ('fade' in f ? (f as Npc).fade : 1);
+    const fadeOf = (f: Fish) => ('fade' in f ? (f as Npc).fade * ((f as Npc).spirit ? 0.42 + 0.1 * Math.sin(this.time * 1.4 + f.body.x * 0.01) : 1) : 1);
     for (const f of fishes) {
       const s = f.sprite;
-      if (!s.w || (this.tp && f === this.player)) continue;
+      if (!s.w || (this.tp && f === this.player) || (f as Npc).spirit) continue;
       const off = Math.max(1, Math.round(f.body.length * v.ppu * (0.05 + f.depth * 0.22)));
       ctx.globalAlpha = fadeOf(f);
       ctx.drawImage(s.shadow, 0, 0, s.w, s.h, s.ox + off, s.oy + Math.round(off * 1.3), s.w, s.h);
@@ -1020,6 +1038,7 @@ export class Game implements ActiveHost {
     const pr = pb.length * v.ppu * 0.3;
     this.lilies.draw(ctx, v, env, this.time, dt, [{ x: psx, y: psy, r: pr }, { x: msx, y: msy, r: pr }]);
     this.fauna.drawPads(ctx, fc);
+    this.fauna.drawSky(ctx, fc);
     this.decor.drawAir(ctx, v, env, this.time, dt, this.surface);
     this.sky.drawCloudShadows(ctx, v, env, this.time);
 
@@ -1051,6 +1070,23 @@ export class Game implements ActiveHost {
     this.surface.drawGlow(ctx, v, this.time);
     this.decor.drawGlow(ctx, v, env, this.time, dt);
     this.nightlife.draw(ctx, v, env, this.time, dt, this.player.body, this.npcs.map(n => n.body), this.floorW, this.particles);
+    this.fauna.drawGlow(ctx, fc);
+    // moonlight spirits: a pale halo, and motes of light drifting off them
+    ctx.globalCompositeOperation = 'lighter';
+    for (const n of this.npcs) {
+      if (!n.spirit || n.fade <= 0.02) continue;
+      const b = n.body, x = (b.x - v.camX) * v.ppu + v.w / 2, y = (b.y - v.camY) * v.ppu + v.h / 2, R = b.length * 0.9;
+      const g = ctx.createRadialGradient(x, y, 0, x, y, R);
+      g.addColorStop(0, `rgba(190,225,255,${(0.28 * n.fade).toFixed(3)})`);
+      g.addColorStop(1, 'rgba(190,225,255,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(x - R, y - R, R * 2, R * 2);
+      if (Math.random() < dt * 10 * n.fade) {
+        const i = Math.floor(Math.random() * b.rx.length);
+        this.particles.add(b.rx[i] + (Math.random() - 0.5) * 4, b.ry[i] + (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 6, -4 - Math.random() * 5, 1 + Math.random(), [210, 236, 255], 1);
+      }
+    }
+    ctx.globalCompositeOperation = 'source-over';
     this.particles.draw(ctx, v);
     // far warps: a water veil hides the skipped middle of the journey
     if (this.tp?.ph === 1 && this.tp.far) {

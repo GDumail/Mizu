@@ -13,6 +13,10 @@ interface Fish { x: number; y: number; vx: number; vy: number; ph: number }
 interface Shoal { x: number; y: number; vx: number; vy: number; fish: Fish[]; col: RGB; t: number; fade: number }
 interface Crab { x: number; y: number; dir: number; walk: number; pause: number; hide: number; seed: number; col: RGB }
 interface Frog { state: 0 | 1 | 2; t: number; x: number; y: number; tx: number; ty: number; face: number; back: number }
+interface Dragonfly { x: number; y: number; tx: number; ty: number; hover: number; h: number; col: RGB; ph: number }
+interface Kingfisher { x: number; y: number; vx: number; vy: number; state: number; t: number; dive: number; s: number }
+interface Heron { x: number; y: number; a: number; t: number }
+interface Jelly { x: number; y: number; r: number; ph: number; h: number; fade: number; col: RGB }
 
 /** pond creatures that live around the koi (ambient, they never get in the way) */
 export interface FaunaCtx {
@@ -20,6 +24,9 @@ export interface FaunaCtx {
   player: KoiBody; koi: KoiBody[]; surface: Surface;
   pads: { x: number; y: number; r: number; id: number; kind: number }[];
   plop: () => void;
+  /** koi around (x, y) within r scatter for a moment */
+  startle: (x: number, y: number, r: number) => void;
+  swish: () => void;
 }
 
 /**
@@ -231,6 +238,8 @@ export class Fauna {
       }
     }
     this.shoals = this.shoals.filter(s => Math.abs(s.x - v.camX) < v.w * 1.3 && Math.abs(s.y - v.camY) < v.h * 1.3);
+    this.jellyfish(L, c, 1 - c.env.daylight);
+    if (this.jellies.length) any = true;
     if (any) L.flush(ctx);
   }
 
@@ -345,5 +354,238 @@ export class Fauna {
         L.put(x + i, y + j, r * l, g * l, b * l, 255);
       } else if (legs) L.put(x + i, y + j, 60, 96, 36, 255);
     }
+  }
+
+  // ================================================================ in the air (after the pads)
+  private flies: Dragonfly[] = [];
+  private bird: Kingfisher | null = null;
+  private birdT = 25;
+  private heron: Heron | null = null;
+  private heronT = 90;
+  private heronCv = new Map<number, HTMLCanvasElement>();
+
+  /** dragonflies, a kingfisher now and then, and the rare heron's shadow gliding over */
+  drawSky(ctx: CanvasRenderingContext2D, c: FaunaCtx) {
+    const { v, env, time, dt } = c;
+    const day = env.daylight, warm = seasonal(env, [0.8, 1, 0.35, 0]);
+    const here = biomeAt(v.camX, v.camY, tmpW);
+    const lush = here.lotus + here.victoria + here.garden + here.mangrove + here.sakura + here.temple + here.zen * 0.5 + here.bamboo;
+    const L = this.L;
+    L.resize(v.w, v.h);
+    L.clear();
+    let any = false;
+    // ---- dragonflies: dart, hover, dart again; sometimes come to look at the koi
+    const want = Math.round(Math.max(0, day - 0.35) * warm * Math.min(1, lush) * 5 * (1 - env.weather.rain));
+    while (this.flies.length < want) {
+      const p = { x: Math.random() * v.w, y: Math.random() * v.h };
+      const cols: RGB[] = [[70, 150, 230], [214, 74, 54], [90, 190, 120], [120, 110, 220]];
+      this.flies.push({ ...p, tx: p.x, ty: p.y, hover: 0, h: Math.random() * TAU, col: cols[Math.floor(Math.random() * cols.length)], ph: Math.random() * TAU });
+    }
+    if (this.flies.length > want) this.flies.length = want;
+    const kx = this.sx(v, c.player.x + Math.cos(c.player.heading) * c.player.length * 0.4), ky = this.sy(v, c.player.y + Math.sin(c.player.heading) * c.player.length * 0.4);
+    for (const f of this.flies) {
+      any = true;
+      const dx = f.tx - f.x, dy = f.ty - f.y, d = Math.hypot(dx, dy);
+      if (d > 1.5) {
+        const sp = Math.min(d * 6, 140);
+        f.x += dx / d * sp * dt; f.y += dy / d * sp * dt;
+        f.h = Math.atan2(dy, dx);
+      } else {
+        f.hover -= dt;
+        f.x += Math.sin(time * 9 + f.ph) * 4 * dt; f.y += Math.cos(time * 7 + f.ph) * 4 * dt;
+        if (f.hover <= 0) {
+          const curious = Math.random() < 0.3;
+          f.tx = curious ? kx + (Math.random() - 0.5) * 20 : Math.random() * v.w;
+          f.ty = curious ? ky + (Math.random() - 0.5) * 20 : Math.random() * v.h;
+          f.hover = 0.8 + Math.random() * 2.2;
+        }
+      }
+      this.dragonfly(L, f, time);
+    }
+    // ---- the kingfisher: flashes across, sometimes stops, hovers and dives
+    this.birdT -= dt;
+    if (!this.bird && this.birdT <= 0) {
+      this.birdT = 35 + Math.random() * 60;
+      if (day > 0.4 && env.weather.rain < 0.3 && lush > 0.4) {
+        const left = Math.random() < 0.5, y0 = v.h * (0.15 + Math.random() * 0.7);
+        this.bird = { x: left ? -12 : v.w + 12, y: y0, vx: left ? 1 : -1, vy: (Math.random() - 0.5) * 0.3, state: 0, t: 0, dive: Math.random() < 0.55 ? v.w * (0.3 + Math.random() * 0.4) : -1, s: 1 };
+      }
+    }
+    const b = this.bird;
+    if (b) {
+      any = true;
+      b.t += dt;
+      if (b.state === 0) {                                   // flying across
+        b.x += b.vx * 230 * dt; b.y += b.vy * 230 * dt;
+        if (b.dive > 0 && Math.abs(b.x - b.dive) < 6) { b.state = 1; b.t = 0; }
+        if (b.x < -20 || b.x > v.w + 20) this.bird = null;
+      } else if (b.state === 1) {                            // hovering, aiming
+        b.x += Math.sin(time * 20) * 0.3;
+        if (b.t > 0.7) { b.state = 2; b.t = 0; }
+      } else if (b.state === 2) {                            // diving: it shrinks down to the water
+        b.s = Math.max(0.35, 1 - b.t * 2.2);
+        if (b.t > 0.3) {
+          b.state = 3; b.t = 0;
+          const wx = (b.x - v.w / 2) / v.ppu + v.camX, wy = (b.y - v.h / 2) / v.ppu + v.camY;
+          c.surface.ripple(wx, wy, 10, 1.2, 1.6); c.surface.ripple(wx, wy, 5, 1, 1.1);
+          c.surface.bubble(wx, wy, 6, 4);
+          c.plop();
+        }
+      } else if (b.state === 3) {                            // under for a blink, then off again
+        b.s = 0;
+        if (b.t > 0.45) { b.state = 4; b.t = 0; b.vy = -0.4; }
+      } else {
+        b.s = Math.min(1, b.t * 2.5);
+        b.x += b.vx * 200 * dt; b.y += b.vy * 200 * dt;
+        if (b.x < -20 || b.x > v.w + 20 || b.y < -20) this.bird = null;
+      }
+      if (this.bird && b.s > 0) this.kingfisher(L, b, time);
+    }
+    if (any) L.flush(ctx);
+    // ---- the heron: a long slow shadow gliding over; the koi below scatter
+    this.heronT -= dt;
+    if (!this.heron && this.heronT <= 0) {
+      this.heronT = 120 + Math.random() * 140;
+      if (day > 0.4 && env.weather.rain < 0.4) {
+        const a = Math.random() * TAU;
+        this.heron = { x: v.w / 2 - Math.cos(a) * v.h, y: v.h / 2 - Math.sin(a) * v.h, a, t: 0 };
+        c.swish();
+      }
+    }
+    const h = this.heron;
+    if (h) {
+      h.t += dt;
+      h.x += Math.cos(h.a) * 52 * dt; h.y += Math.sin(h.a) * 52 * dt;
+      const frame = Math.floor(((Math.sin(h.t * 1.8) + 1) / 2) * 7.99);
+      const cv = this.heronShadow(frame);
+      ctx.save();
+      ctx.translate(Math.round(h.x), Math.round(h.y));
+      ctx.rotate(h.a);
+      ctx.globalAlpha = 0.34 * day;
+      ctx.drawImage(cv, -cv.width / 2, -cv.height / 2);
+      ctx.restore();
+      ctx.globalAlpha = 1;
+      const wx = (h.x - v.w / 2) / v.ppu + v.camX, wy = (h.y - v.h / 2) / v.ppu + v.camY;
+      c.startle(wx, wy, 46);
+      if (Math.hypot(h.x - v.w / 2, h.y - v.h / 2) > v.h * 1.3 && h.t > 3) this.heron = null;
+    }
+  }
+
+  private dragonfly(L: PixelLayer, f: Dragonfly, time: number) {
+    const ca = Math.cos(f.h), sa = Math.sin(f.h);
+    const c = f.col;
+    // shadow on the water
+    for (let i = -3; i <= 3; i++) L.put(f.x + ca * i + 5, f.y + sa * i + 7, 14, 34, 38, 55);
+    // wings: two pairs, beating (a light flicker), crossing the body
+    const beat = Math.sin(time * 60 + f.ph) > 0 ? 1 : 0.6;
+    for (const [off, len] of [[1.2, 4], [-0.4, 3.6]] as const) for (const side of [-1, 1]) {
+      for (let t = 1; t <= len; t++) {
+        const bx = f.x + ca * off - sa * side * t, by = f.y + sa * off + ca * side * t;
+        L.put(bx, by, 220, 236, 250, 120 * beat);
+      }
+    }
+    // a long slender body, a darker head
+    for (let i = -4; i <= 3; i++) {
+      const l = i > 2 ? 0.55 : i < -2 ? 0.8 : 1;
+      L.put(f.x + ca * i, f.y + sa * i, c[0] * l, c[1] * l, c[2] * l, 255);
+    }
+  }
+
+  private kingfisher(L: PixelLayer, b: Kingfisher, time: number) {
+    const h = Math.atan2(b.vy, b.vx), ca = Math.cos(h), sa = Math.sin(h), s = b.s;
+    const flap = b.state === 1 ? Math.sin(time * 50) : Math.sin(time * 26);
+    const put = (u: number, w: number, r: number, g: number, bl: number, a = 255) => L.put(b.x + (ca * u - sa * w) * s, b.y + (sa * u + ca * w) * s, r, g, bl, a);
+    if (b.state !== 2) for (let u = -3; u <= 3; u++) put(u + 6, 8, 14, 34, 38, 50);           // shadow
+    // wings: dark blue, beating
+    for (let t = 1; t <= 5; t++) for (const side of [-1, 1]) put(-0.5 + flap * 0.8, side * t, 30, 70, 150, 255);
+    // body: brilliant cobalt back with a turquoise stripe, an orange cheek, a long dark beak
+    for (let u = -3; u <= 2; u++) for (let w = -1; w <= 1; w++) {
+      const stripe = w === 0 && u > -3;
+      put(u, w, stripe ? 80 : 30, stripe ? 210 : 130, stripe ? 230 : 220);
+    }
+    put(3, 0, 40, 120, 210); put(3, 1, 230, 130, 60); put(3, -1, 230, 130, 60);
+    put(4, 0, 30, 30, 34); put(5, 0, 30, 30, 34);
+  }
+
+  /** the heron's shadow seen from below: broad wings (beating slowly), neck folded, legs trailing */
+  private heronShadow(frame: number): HTMLCanvasElement {
+    let cv = this.heronCv.get(frame);
+    if (cv) return cv;
+    const W = 90, H = 90;
+    cv = document.createElement('canvas');
+    cv.width = W; cv.height = H;
+    const c = cv.getContext('2d')!;
+    const img = c.createImageData(W, H);
+    const lift = frame / 7;                     // 0 wings down, 1 up: the span narrows a little
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const u = x - W / 2, w = y - H / 2;        // u forward
+      const body = (u / 16) ** 2 + (w / 5) ** 2 < 1;
+      const neck = u > 10 && u < 24 && Math.abs(w - Math.sin((u - 10) / 4) * 1.5) < 2.2;
+      const head = (u - 25) ** 2 + (w - 1) ** 2 < 6 || (u > 26 && u < 34 && Math.abs(w - 1) < 0.8);
+      const legs = u < -14 && u > -32 && Math.abs(Math.abs(w) - 1.6) < 0.9;
+      const span = 40 - lift * 6, chord = 13 - Math.abs(w) / span * 8;
+      const wing = Math.abs(w) < span && u > -chord * 0.6 + Math.abs(w) * 0.12 && u < chord * 0.5 - Math.abs(w) * 0.05
+        && !(Math.abs(w) > span - 8 && ((Math.floor(u + 40) % 4) === 0));    // ragged primaries
+      if (body || neck || head || legs || wing) {
+        const i = (y * W + x) * 4;
+        img.data[i] = 10; img.data[i + 1] = 22; img.data[i + 2] = 28; img.data[i + 3] = 255;
+      }
+    }
+    c.putImageData(img, 0, 0);
+    this.heronCv.set(frame, cv);
+    return cv;
+  }
+
+  // ================================================================ jellyfish (deep lake, by night)
+  private jellies: Jelly[] = [];
+
+  private jellyfish(L: PixelLayer, c: FaunaCtx, night: number) {
+    const { v, time, dt } = c;
+    if (night > 0.45 && this.jellies.length < 4 && Math.random() < dt * 0.6) {
+      const p = this.edgeSpot(v, w => w.deep, true);
+      if (p) this.jellies.push({ x: p.x, y: p.y, r: 4 + Math.random() * 4, ph: Math.random() * TAU, h: Math.random() * TAU, fade: 0, col: Math.random() < 0.5 ? [255, 190, 230] : [190, 220, 255] });
+    }
+    for (const j of this.jellies) {
+      j.fade = Math.max(0, Math.min(1, j.fade + dt * (night > 0.35 ? 0.4 : -0.4)));
+      const pulse = Math.max(0, Math.sin(time * 1.6 + j.ph));
+      j.h += Math.sin(time * 0.2 + j.ph) * 0.2 * dt;
+      j.x += Math.cos(j.h) * (2 + pulse * 9) * dt; j.y += Math.sin(j.h) * (2 + pulse * 9) * dt;
+      const x = this.sx(v, j.x), y = this.sy(v, j.y), R = j.r * (1 - pulse * 0.18), A = 150 * j.fade;
+      const bx = -Math.cos(j.h), by = -Math.sin(j.h);
+      // trailing tentacles, waving
+      for (let k = 0; k < 6; k++) {
+        const off = (k - 2.5) * R * 0.3;
+        for (let t = 1; t < 14 + j.r; t++) {
+          const wv = Math.sin(time * 2.2 + t * 0.5 + k) * 1.2;
+          L.put(x + bx * (R * 0.5 + t) - by * (off + wv), y + by * (R * 0.5 + t) + bx * (off + wv), j.col[0], j.col[1], j.col[2], A * 0.45 * (1 - t / (14 + j.r)));
+        }
+      }
+      // the bell: a translucent dome, rim brighter, four pale loops inside
+      for (let yy = -Math.ceil(R); yy <= Math.ceil(R); yy++) for (let xx = -Math.ceil(R); xx <= Math.ceil(R); xx++) {
+        const d = Math.hypot(xx, yy);
+        if (d > R) continue;
+        const a = Math.atan2(yy, xx);
+        const loop = d > R * 0.25 && d < R * 0.6 && Math.abs(Math.sin(a * 2 + j.ph)) > 0.75;
+        const l = d > R - 1 ? 1.15 : loop ? 1.1 : 0.85;
+        L.put(x + xx, y + yy, j.col[0] * l, j.col[1] * l, j.col[2] * l, A * (d > R - 1 ? 1 : loop ? 0.9 : 0.5));
+      }
+    }
+    this.jellies = this.jellies.filter(j => (j.fade > 0 || night > 0.35) && Math.abs(j.x - v.camX) < v.w * 1.5 && Math.abs(j.y - v.camY) < v.h * 1.5);
+  }
+
+  /** soft glows of the night creatures (after the night tint) */
+  drawGlow(ctx: CanvasRenderingContext2D, c: FaunaCtx) {
+    const { v, time } = c;
+    if (!this.jellies.length) return;
+    ctx.globalCompositeOperation = 'lighter';
+    for (const j of this.jellies) {
+      const a = 0.18 * j.fade * (0.7 + 0.3 * Math.sin(time * 1.6 + j.ph));
+      const g = ctx.createRadialGradient(this.sx(v, j.x), this.sy(v, j.y), 0, this.sx(v, j.x), this.sy(v, j.y), j.r * 3);
+      g.addColorStop(0, `rgba(${j.col[0]},${j.col[1]},${j.col[2]},${a.toFixed(3)})`);
+      g.addColorStop(1, `rgba(${j.col[0]},${j.col[1]},${j.col[2]},0)`);
+      ctx.fillStyle = g;
+      ctx.fillRect(this.sx(v, j.x) - j.r * 3, this.sy(v, j.y) - j.r * 3, j.r * 6, j.r * 6);
+    }
+    ctx.globalCompositeOperation = 'source-over';
   }
 }

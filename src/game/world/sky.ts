@@ -75,6 +75,9 @@ export class Sky {
   }
 
   // ------------------------------------------------------------------ moon and stars
+  /** how full the moon is tonight (0 new, 1 full) */
+  moonFullness(env: Environment) { return 1 - Math.abs(this.moonPhase(env) - 0.5) * 2; }
+
   private moonPhase(env: Environment) {
     return ((env.s.clock / DAY_LEN / LUNAR_DAYS) % 1 + 1) % 1;
   }

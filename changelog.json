@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.15.0",
+    "title": "Wings, shadows and spirits",
+    "changes": [
+      "Dragonflies (blue, red, green, violet) dart and hover over the water on spring and summer days, wings flickering, their shadows on the water; sometimes one comes to look at the koi",
+      "Now and then a kingfisher flashes across the pond (cobalt back, turquoise stripe, orange cheeks); sometimes it stops, hovers and dives into the water with a splash, then flies off",
+      "Rarely, the long shadow of a heron glides slowly over the pond, wings beating; the koi beneath it scatter for a moment",
+      "Jellyfish drift in the deep lake at night: translucent pulsing bells with pale loops, trailing waving tentacles, glowing softly",
+      "Under a bright moon, very rarely, a spirit koi appears: translucent, haloed in pale light, shedding motes of light, always of a rare kind; it fades away at dawn",
+      "Koi now flee from what frightened them (a heron's shadow) rather than always from the player"
+    ]
+  },
+  {
     "version": "0.14.0",
     "title": "Pond life: turtles, frogs, medaka, crabs, seahorses",
     "changes": [
