@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.13.0",
+    "title": "Living water",
+    "changes": [
+      "Ripples are now waves summed on a height field: each ring has a bright crest, a trough inside it and a fainter second ring, and crossing rings really interfere (brighter where crests meet, cancelling where a crest meets a trough), lit from the top-left",
+      "Bubbles: a koi rising to the surface lets a few bubbles escape, more when it kisses the surface, and a dash leaves a burst of them; they wobble at the surface, then pop in tiny rings",
+      "Floating leaves and petals are carried by the streams' currents, spinning as they go, and slow down at the calm edges",
+      "Floating leaves pile up against the lily pads instead of drifting through them",
+      "Floating leaves are real little leaves now: pointed, with a darker midrib and a stem"
+    ]
+  },
+  {
     "version": "0.12.0",
     "title": "Fireworks, fireflies and living light",
     "changes": [

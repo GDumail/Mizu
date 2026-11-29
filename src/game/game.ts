@@ -255,6 +255,7 @@ export class Game implements ActiveHost {
     const p = this.player.body;
     p.speed = Math.max(p.speed, 64 * sizeFactor(this.owned.level) * speedFactor(this.owned.level) * mul * 0.8);
     this.surface.ripple(p.x, p.y, p.length * 0.5, 1, 1);
+    this.surface.bubble(p.x, p.y, 8 + Math.floor(Math.random() * 6), p.length * 0.3);
     sound.startle();
   }
 
@@ -677,8 +678,13 @@ export class Game implements ActiveHost {
     const wander = (vnoise(this.time * 0.06, seed + 9) - 0.5) * 0.3;
     const target = rising ? 0.03 : Math.max(0.08, Math.min(0.85, f.baseDepth + wander));
     f.depth = damp(f.depth, target, rising ? 2.2 : 0.5, dt);
+    // rising towards the surface: a few bubbles escape from its mouth
+    if (rising && f.depth < 0.3 && Math.random() < dt * (f === this.player ? 5 : 2)) {
+      this.surface.bubble(b.x + Math.cos(b.heading) * b.length * 0.08, b.y + Math.sin(b.heading) * b.length * 0.08, 1 + Math.floor(Math.random() * 2), b.length * 0.06);
+    }
     if (f.kissT <= 0) {
       if (f.depth < 0.12) {
+        this.surface.bubble(b.x + Math.cos(b.heading) * b.length * 0.08, b.y + Math.sin(b.heading) * b.length * 0.08, 3 + Math.floor(Math.random() * 4), b.length * 0.1);
         this.surface.ripple(b.x + Math.cos(b.heading) * b.length * 0.06, b.y + Math.sin(b.heading) * b.length * 0.06, b.length * 0.35, 0.9, 1.6);
         if (this.playing && (f === this.player || Math.random() < 0.5)) sound.amb?.drop(0.04);
       }
@@ -991,6 +997,7 @@ export class Game implements ActiveHost {
     ctx.globalAlpha = 1;
     this.decor.drawHigh(ctx, v, env, this.time);
 
+    this.surface.pads = this.lilies.lastDraws.map(d => ({ x: d.x + d.s.width / 2, y: d.y + d.s.height / 2, r: d.r }));
     this.surface.update(dt, v, env, this.time);
     this.surface.draw(ctx, v, env, this.time);
     this.drawCaptureRings(ctx, v);

@@ -2,7 +2,7 @@ import { clamp, hash2, mix, mulberry32, TAU, type RGB } from '../../core/math';
 import type { View } from '../koi/render';
 import type { Environment } from './environment';
 import { CHUNK } from './pond';
-import { biomeAt, PAD_MUL, weighted, type BiomeW } from './biomes';
+import { biomeAt, PAD_MUL, streamFlow, weighted, type BiomeW } from './biomes';
 
 /** Screen-size pixel buffer for cheap per-pixel surface effects. */
 export class PixelLayer {
@@ -38,7 +38,15 @@ export class PixelLayer {
 }
 
 interface Ripple { x: number; y: number; r: number; max: number; life: number; age: number; str: number }
-interface Floater { x: number; y: number; vx: number; vy: number; rot: number; vr: number; age: number; life: number; kind: 0 | 1; col: RGB; size: number }
+interface Floater { x: number; y: number; vx: number; vy: number; rot: number; vr: number; age: number; life: number; kind: 0 | 1; col: RGB; size: number; fx?: number; fy?: number; fs?: number; ft?: number; stuck?: number }
+interface Bubble { x: number; y: number; age: number; life: number; size: number; ph: number }
+
+/** radial profile of a ripple around its crest (u = distance - radius, from -6 to 3, step 0.1):
+ *  a bright crest, a trough just inside it and a fainter second ring */
+const RIPPLE_LUT = Float32Array.from({ length: 91 }, (_, i) => {
+  const u = i / 10 - 6;
+  return Math.exp(-((u / (u < 0 ? 3.2 : 1.6)) ** 2)) * Math.cos(u * 1.9);
+});
 interface Flake { x: number; y: number; y0: number; vy: number; ph: number; land: number; s: number }
 /** a raindrop falling toward its landing spot (world coordinates), seen as a slanted streak */
 interface Drop { wx: number; wy: number; t: number; dur: number; fall: number }
@@ -66,6 +74,11 @@ export class Surface {
   layer = new PixelLayer();
   ripples: Ripple[] = [];
   floaters: Floater[] = [];
+  bubbles: Bubble[] = [];
+  /** lily pads on screen (x, y, radius), set by the game: floating leaves pile up against them */
+  pads: { x: number; y: number; r: number }[] = [];
+  private hf = new Float32Array(0);
+  private touched = new Int32Array(0);
   flakes: Flake[] = [];
   streaks: Streak[] = [];
   flies: Fly[] = [];
@@ -117,6 +130,14 @@ export class Surface {
   crest(x: number, y: number, heading: number, speed: number, len: number, strength: number) {
     if (this.arcs.length > 60) this.arcs.shift();
     this.arcs.push({ x, y, bx: -Math.cos(heading), by: -Math.sin(heading), r: len * 0.12, vr: len * (0.25 + 0.35 * speed), age: 0, life: 1 + 0.6 * speed, a: strength });
+  }
+
+  /** a few air bubbles reaching the surface around (x, y) */
+  bubble(x: number, y: number, n: number, spread: number) {
+    for (let i = 0; i < n && this.bubbles.length < 220; i++) {
+      const a = Math.random() * TAU, d = Math.random() * spread;
+      this.bubbles.push({ x: x + Math.cos(a) * d, y: y + Math.sin(a) * d, age: -Math.random() * 0.35, life: 0.5 + Math.random() * 0.9, size: Math.random() < 0.3 ? 2 : 1, ph: Math.random() * TAU });
+    }
   }
 
   /** something lands on the water and floats (a petal, a leaf) */
@@ -171,13 +192,42 @@ export class Surface {
       this.floaters.push({ x, y, vx: 0, vy: 0, rot: Math.random() * TAU, vr: (Math.random() - 0.5) * 0.4, age: 0, life: 40 + Math.random() * 40, kind: leaf ? 1 : 0, col: leaf ? LEAF[(Math.random() * 4) | 0] : PETAL[(Math.random() * 3) | 0], size: leaf ? 1 : 0 });
       this.ripple(x, y, 3.5, 0.6, 1.2);
     }
+    const psx = (x: number) => (x - v.camX) * v.ppu + v.w / 2, psy = (y: number) => (y - v.camY) * v.ppu + v.h / 2;
     for (const f of this.floaters) {
       f.age += dt;
-      f.vx += (this.wind.x * 3 - f.vx) * dt * 0.5;
-      f.vy += (this.wind.y * 3 - f.vy) * dt * 0.5;
+      // the current carries them (looked up now and then), the wind nudges them elsewhere
+      f.ft = (f.ft ?? 0) - dt;
+      if (f.ft <= 0) {
+        f.ft = 0.4 + Math.random() * 0.3;
+        f.fs = biomeAt(f.x, f.y, {} as BiomeW).stream;
+        if (f.fs > 0.05) { const [fx, fy] = streamFlow(f.x, f.y); f.fx = fx; f.fy = fy; } else { f.fx = 0; f.fy = 0; }
+      }
+      const s = f.fs ?? 0;
+      const tx = this.wind.x * 3 * (1 - s) + (f.fx ?? 0) * 34 * s, ty = this.wind.y * 3 * (1 - s) + (f.fy ?? 0) * 34 * s;
+      f.vx += (tx - f.vx) * dt * 0.6;
+      f.vy += (ty - f.vy) * dt * 0.6;
+      f.vr += ((s > 0.1 ? (f.fx ?? 0) * 0.8 : 0) - f.vr * 0.2) * dt;           // spin in the current
+      // a pad in the way: the leaf rests against its rim (and others pile up behind it)
+      const x = psx(f.x), y = psy(f.y);
+      for (const p of this.pads) {
+        const dx = x - p.x, dy = y - p.y, d = Math.hypot(dx, dy);
+        if (d < p.r + 1.5 && d > 0.01) {
+          const push = (p.r + 1.5 - d) / v.ppu;
+          f.x += dx / d * push; f.y += dy / d * push;
+          const into = f.vx * dx / d + f.vy * dy / d;
+          if (into < 0) { f.vx -= into * dx / d; f.vy -= into * dy / d; }
+          f.vx *= 1 - dt * 3; f.vy *= 1 - dt * 3; f.vr *= 1 - dt * 3;
+          f.stuck = 1;
+        }
+      }
       f.x += f.vx * dt; f.y += f.vy * dt; f.rot += f.vr * dt;
     }
     this.floaters = this.floaters.filter(f => f.age < f.life && Math.abs(f.x - v.camX) < viewW && Math.abs(f.y - v.camY) < viewH);
+    for (const b of this.bubbles) {
+      b.age += dt;
+      if (b.age >= b.life && Math.random() < 0.5) this.ripple(b.x, b.y, 1.5 + b.size, 0.45, 0.6);
+    }
+    this.bubbles = this.bubbles.filter(b => b.age < b.life);
 
     // snow (screen space)
     const z = v.zoom ?? 1; // screen-space snow keeps its on-screen density and speed at any zoom
@@ -279,22 +329,54 @@ export class Surface {
       if (f > 0.5 && hash2(Math.round(w.x), Math.round(w.y), Math.floor(time * 6)) > 0.97) L.put(x + ux * thick, y + uy * thick, 255, 255, 255, 230);
     }
 
-    // ripples
+    // ripples: summed as waves on a height field, so crossing rings really interfere (brighter
+    // where two crests meet, cancelling where a crest meets a trough), lit from the top-left
+    const W = v.w, H = v.h;
+    if (this.hf.length !== W * H) { this.hf = new Float32Array(W * H); this.touched = new Int32Array(W * H); }
+    const hf = this.hf, tch = this.touched;
+    let nt = 0;
     for (const r of this.ripples) {
       const R = r.r * v.ppu;
-      const fade = 1 - r.age / r.life;
-      const a = 150 * fade * r.str;
+      const amp = (1 - r.age / r.life) * r.str;
       const cx = sx(r.x), cy = sy(r.y);
-      if (cx < -R - 2 || cy < -R - 2 || cx > v.w + R + 2 || cy > v.h + R + 2) continue;
-      if (R < 0.8) { L.put(cx, cy, 236, 250, 250, a); continue; }
-      const steps = Math.max(8, Math.ceil(R * 6.5));
-      for (let i = 0; i < steps; i++) {
-        const t = (i / steps) * TAU;
-        const px = cx + Math.cos(t) * R, py = cy + Math.sin(t) * R * 0.92;
-        // brighter on the side facing the light
-        const lit = Math.sin(t) < 0 ? 1 : 0.55;
-        L.put(px, py, 236, 250, 250, a * lit);
+      if (cx < -R - 4 || cy < -R - 4 || cx > W + R + 4 || cy > H + R + 4) continue;
+      if (R < 0.8) { L.put(cx, cy, 236, 250, 250, 150 * amp); continue; }
+      const rin = Math.max(0, R - 6), rout = R + 3;
+      const y0 = Math.max(0, Math.floor(cy - rout)), y1 = Math.min(H - 1, Math.ceil(cy + rout));
+      for (let y = y0; y <= y1; y++) {
+        const dy = (y + 0.5 - cy) / 0.92;
+        const o2 = rout * rout - dy * dy;
+        if (o2 <= 0) continue;
+        const ox = Math.sqrt(o2), i2 = rin * rin - dy * dy, ix = i2 > 0 ? Math.sqrt(i2) : -1;
+        for (let side = 0; side < (ix < 0 ? 1 : 2); side++) {
+          const xa = ix < 0 ? cx - ox : side === 0 ? cx - ox : cx + ix;
+          const xb = ix < 0 ? cx + ox : side === 0 ? cx - ix : cx + ox;
+          for (let x = Math.max(0, Math.floor(xa)); x <= Math.min(W - 1, Math.ceil(xb)); x++) {
+            const dx = x + 0.5 - cx, u = Math.sqrt(dx * dx + dy * dy) - R;
+            if (u < -6 || u > 3) continue;
+            const i = y * W + x;
+            if (hf[i] === 0) tch[nt++] = i;
+            hf[i] += RIPPLE_LUT[Math.round((u + 6) * 10)] * amp + 1e-6;
+          }
+        }
       }
+    }
+    for (let k = 0; k < nt; k++) {
+      const i = tch[k], h = hf[i];
+      const x = i % W, y = (i - x) / W;
+      const g = h - (x + 1 < W && y + 1 < H ? hf[i + W + 1] : 0);   // facing the light or not
+      if (h > 0.04) L.put(x, y, 236, 250, 250, Math.min(220, 150 * h + Math.max(0, g) * 70));
+      else if (h < -0.04) L.put(x, y, 18, 70, 78, Math.min(110, -h * 90));
+    }
+    for (let k = 0; k < nt; k++) hf[tch[k]] = 0;
+
+    // bubbles reaching the surface: little bright beads that wobble, then pop
+    for (const b of this.bubbles) {
+      if (b.age < 0) continue;
+      const x = sx(b.x + Math.sin(time * 9 + b.ph) * 0.4), y = sy(b.y);
+      const a = 220 * Math.min(1, b.age * 6) * (1 - Math.max(0, (b.age - b.life * 0.8) / (b.life * 0.2)));
+      L.put(x, y, 240, 255, 255, a);
+      if (b.size > 1) { L.put(x + 1, y, 200, 236, 240, a * 0.7); L.put(x, y + 1, 200, 236, 240, a * 0.7); L.put(x + 1, y + 1, 120, 170, 180, a * 0.5); }
     }
 
     // floaters
@@ -305,9 +387,19 @@ export class Surface {
       const o = Math.round(((f.rot % TAU) + TAU) % TAU / (Math.PI / 2)) % 4;
       const dx = o % 2 === 0 ? 1 : 0, dy = 1 - dx;
       L.put(x, y + 1, 30, 50, 50, fa * 0.25);
-      L.put(x, y, c[0], c[1], c[2], fa);
-      L.put(x + dx, y + dy, c[0] * 0.92, c[1] * 0.9, c[2] * 0.9, fa);
-      if (f.kind === 1) { L.put(x - dx, y - dy, c[0], c[1], c[2], fa); L.put(x + dy, y + dx, c[0] * 0.85, c[1] * 0.8, c[2] * 0.8, fa); }
+      if (f.kind === 1) {
+        // a leaf: pointed oval along its axis, a darker midrib, a little stem
+        L.put(x + dy + 1, y + dx + 1, 30, 50, 50, fa * 0.22);
+        L.put(x - dx, y - dy, c[0] * 1.06, c[1] * 1.04, c[2], fa);
+        L.put(x, y, c[0] * 0.86, c[1] * 0.84, c[2] * 0.84, fa);
+        L.put(x + dx, y + dy, c[0], c[1], c[2], fa);
+        L.put(x + dy, y + dx, c[0] * 0.94, c[1] * 0.92, c[2] * 0.9, fa);
+        L.put(x - dy, y - dx, c[0] * 1.05, c[1] * 1.03, c[2], fa);
+        L.put(x + 2 * dx, y + 2 * dy, c[0] * 0.7, c[1] * 0.62, c[2] * 0.5, fa * 0.8);
+      } else {
+        L.put(x, y, c[0], c[1], c[2], fa);
+        L.put(x + dx, y + dy, c[0] * 0.92, c[1] * 0.9, c[2] * 0.9, fa);
+      }
     }
 
     L.flush(ctx);
@@ -375,7 +467,7 @@ export class LilyPads {
   private chunkPads = new Map<string, Pad[]>();
   private fade = new Map<number, number>();
   /** pads drawn last frame (sprite and position), so reflections can avoid them */
-  lastDraws: { s: HTMLCanvasElement; x: number; y: number }[] = [];
+  lastDraws: { s: HTMLCanvasElement; x: number; y: number; r: number }[] = [];
 
   private padsFor(cx: number, cy: number): Pad[] {
     const key = cx + ',' + cy;
@@ -648,7 +740,7 @@ export class LilyPads {
     const qPad = pal.pad.map(c => Math.round(c / 6) * 6) as RGB;
     const qDark = pal.padDark.map(c => Math.round(c / 6) * 6) as RGB;
     const qFlower = pal.flower.map(c => Math.round(c / 8) * 8) as RGB;
-    const draws: { s: HTMLCanvasElement; x: number; y: number; so: number; a: number; vis: number }[] = [];
+    const draws: { s: HTMLCanvasElement; x: number; y: number; so: number; a: number; vis: number; r: number }[] = [];
     for (let cy = r0; cy <= r1; cy++) for (let cx = c0; cx <= c1; cx++) {
       for (const p of this.padsFor(cx, cy)) {
         const vis = clamp((pal.padDensity * Math.min(1, p.mul) - p.h) * 8, 0, 1);
@@ -666,7 +758,7 @@ export class LilyPads {
         const chance = p.kind === 1 ? Math.min(0.6, pal.flowerChance * 2.2 + 0.12) : p.kind === 2 ? Math.min(0.45, pal.flowerChance * 1.6 + 0.1) : pal.flowerChance;
         const flower = p.flower < chance ? (p.id % 3 !== 0 ? PINK_LOTUS : qFlower) : null;
         const s = this.sprite(p, v.ppu, qPad, qDark, flower);
-        draws.push({ s, x: Math.round(x - s.width / 2), y: Math.round(y - s.height / 2), so: Math.max(1, Math.round(R * (p.kind === 1 ? 0.4 : p.kind === 2 ? 0.09 : 0.22))), a: f * vis, vis });
+        draws.push({ s, x: Math.round(x - s.width / 2), y: Math.round(y - s.height / 2), so: Math.max(1, Math.round(R * (p.kind === 1 ? 0.4 : p.kind === 2 ? 0.09 : 0.22))), a: f * vis, vis, r: R });
       }
     }
     for (const d of draws) { ctx.globalAlpha = d.vis; ctx.drawImage(this.shadowOf(d.s), d.x + d.so, d.y + Math.round(d.so * 1.3)); }
