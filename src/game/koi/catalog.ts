@@ -158,7 +158,17 @@ function makeGenomeFor(s: Species, r: Rng): KoiGenome {
       g.sparkle = s.rarity >= 5 ? mix(b, [255, 240, 200], 0.5) : undefined;
       g.scale = s.rarity === 4 ? 1.05 : s.rarity === 5 ? 1.12 : 1.18;
       if (s.rarity === 5) g.animHue = range(r, 0.04, 0.09) * (r() < 0.5 ? -1 : 1);
-      if (s.rarity === 6) { g.prism = true; g.glow = [255, 250, 255]; g.sparkle = [255, 255, 255]; }
+      if (s.rarity === 6) {
+        g.prism = true; g.glow = [255, 250, 255]; g.sparkle = [255, 255, 255];
+        // every mythic gets its own rainbow motif: diagonals, chevrons (V), rounds, rings,
+        // any combination of them, or (rarely) a full prism body
+        const roll = r();
+        g.prismShapes = roll < 0.1 ? 16 : roll < 0.6 ? [1, 2, 4, 8][Math.floor(r() * 4)] : (1 << Math.floor(r() * 4)) | (1 << Math.floor(r() * 4)) | (r() < 0.35 ? 1 << Math.floor(r() * 4) : 0);
+        g.prismFreq = range(r, 0.75, 1.35);
+        g.prismWidth = range(r, 0.32, 0.55);
+        g.prismBase = pick(r, [[246, 243, 250], [240, 238, 246], [28, 26, 44], [16, 52, 64], [250, 236, 242]] as RGB[]);
+        g.prismSeed = Math.floor(r() * 1e6);
+      }
       return g;
     }
   }
@@ -166,7 +176,7 @@ function makeGenomeFor(s: Species, r: Rng): KoiGenome {
 
 /** Weighted rarity roll; `luck` > 1 shifts odds toward rarer koi. */
 export function rollRarity(rng: Rng, luck = 1): Rarity {
-  const w = RARITY_WEIGHT.map((x, i) => (i >= 2 ? x * Math.pow(luck, i - 1) : x));
+  const w = RARITY_WEIGHT.map((x, i) => (i >= 2 ? x * Math.pow(luck, (i - 1) * 0.75) : x));
   const total = w.reduce((a, b) => a + b, 0);
   let v = rng() * total;
   for (let i = 0; i < w.length; i++) if ((v -= w[i]) <= 0) return i as Rarity;

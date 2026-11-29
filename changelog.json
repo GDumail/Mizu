@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.2.6",
+    "title": "Unique mythics, fairer luck, real gravity",
+    "changes": [
+      "Every mythic koi now has its own rainbow motif over a base colour (pearl, ink, deep teal or blush): diagonal bands, chevrons (V), round spots, concentric rings, or a combination of two or three; about 1 in 10 keeps a full prism body",
+      "Mythic motifs use vivid animated rainbow colours so they read clearly",
+      "Lucky Star nerfed (+18 % luck per power instead of +40 %) and Miracle reduced (+32 % instead of +80 %)",
+      "Luck now scales more gently with rarity (exponent ×0.75), so biome and distance bonuses stay meaningful without flooding the pond with legendaries",
+      "Gravity Well rebuilt: every koi around is physically glided toward you (faster the further it is), calmed and unable to flee, with inward sparks and contracting ripples; lasts 4 s + power",
+      "Soft Call, Lure and Kindred pull much harder: their attraction now dominates a koi's wandering and is no longer cancelled by its polite distance"
+    ]
+  },
+  {
     "version": "0.2.5",
     "title": "Lock season, weather & time",
     "changes": [

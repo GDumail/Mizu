@@ -34,6 +34,12 @@ export interface KoiGenome {
   sparkle?: RGB;         // particle color
   scale?: number;        // body size multiplier
   patch?: { u: number; y: number; ru: number; ry: number; color: RGB }; // one hand-placed blotch (logo koi)
+  /** mythic rainbow pattern: shapes bitmask (1 diagonals, 2 chevrons, 4 rounds, 8 rings, 16 full prism) */
+  prismShapes?: number;
+  prismFreq?: number;
+  prismWidth?: number;
+  prismBase?: RGB;
+  prismSeed?: number;
 }
 
 export const C = {

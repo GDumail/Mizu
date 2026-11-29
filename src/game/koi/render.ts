@@ -244,15 +244,55 @@ export function rasterizeKoi(sp: KoiSprite, b: KoiBody, g: KoiGenome, view: View
 
 const fxOut: RGB = [0, 0, 0];
 
+/** Is this body point inside the mythic's rainbow motif? (u: 0 head → 1 tail, y: lateral in body lengths) */
+function inPrism(g: KoiGenome, shapes: number, u: number, y: number): boolean {
+  const f = g.prismFreq ?? 1, w = g.prismWidth ?? 0.45, sd = g.prismSeed ?? 0;
+  if (shapes & 1) { // diagonal bands
+    const d = (u * 7 * f + y * 18 * f + sd * 0.001) % 1;
+    if ((d + 1) % 1 < w) return true;
+  }
+  if (shapes & 2) { // chevrons pointing to the head (V shapes along the back)
+    const d = (u * 6 * f - Math.abs(y) * 22 * f + 10) % 1;
+    if (d < w * 0.9) return true;
+  }
+  if (shapes & 4) { // round spots
+    const cu = u * 9 * f, cy = y * 30 * f;
+    const iu = Math.floor(cu), iy = Math.floor(cy);
+    for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
+      const hu = iu + ox, hy = iy + oy;
+      if (hash2(hu, hy, sd) > 0.55) continue;
+      const px = hu + 0.25 + 0.5 * hash2(hu, hy, sd + 1), py = hy + 0.25 + 0.5 * hash2(hu, hy, sd + 2);
+      const rad = 0.28 + 0.3 * hash2(hu, hy, sd + 3) * (0.6 + w);
+      if ((cu - px) ** 2 + (cy - py) ** 2 < rad * rad) return true;
+    }
+  }
+  if (shapes & 8) { // concentric rings around a point on the back
+    const ru = 0.3 + (sd % 40) / 100;
+    const d = Math.hypot((u - ru) * 1, y * 2.4) * 10 * f;
+    if (d % 1 < w * 0.8) return true;
+  }
+  return false;
+}
+
 /** Animated color effects for legendary (hue drift) and mythic (prism) koi. */
 function colorFx(g: KoiGenome, r: number, gg: number, bb: number, u: number, y: number, time: number): RGB {
   if (g.prism) {
     const L = (r + gg + bb) / 765;
+    const shapes = g.prismShapes ?? 16;
+    if (!(shapes & 16) && !inPrism(g, shapes, u, y)) {
+      // outside the motif: the koi's own base colour, keeping the body shading
+      const base = g.prismBase ?? [246, 243, 250];
+      const k = 0.55 + 0.55 * L;
+      fxOut[0] = base[0] * k; fxOut[1] = base[1] * k; fxOut[2] = base[2] * k;
+      return fxOut;
+    }
     const h = (((u * 1.1 + y * 2 + time * 0.12) % 1) + 1) % 1;
     const i = Math.floor(h * 6), f = h * 6 - i;
-    const s = 0.5, p = 1 - s, q = 1 - s * f, t = 1 - s * (1 - f);
+    // full-prism bodies stay pastel; motifs are vivid so they read clearly over the base colour
+    const motif = !(shapes & 16);
+    const s = motif ? 0.82 : 0.5, p = 1 - s, q = 1 - s * f, t = 1 - s * (1 - f);
     const rgb = [[1, t, p], [q, 1, p], [p, 1, t], [p, q, 1], [t, p, 1], [1, p, q]][i % 6];
-    const k = 255 * (0.42 + 0.68 * L);
+    const k = 255 * (motif ? 0.55 + 0.5 * L : 0.42 + 0.68 * L);
     fxOut[0] = rgb[0] * k; fxOut[1] = rgb[1] * k; fxOut[2] = rgb[2] * k;
     return fxOut;
   }

@@ -54,7 +54,7 @@ export class Game implements ActiveHost {
   actives: ActiveSlot[] = [];
   passives: { effect: Effect; power: number }[] = [];
   /** timed ability states */
-  fx = { dashT: 0, dashMul: 1, slowT: 0, slowK: 1, lureT: 0, lureK: 0, calmT: 0, revealT: 0, surgeT: 0 };
+  fx = { dashT: 0, dashMul: 1, slowT: 0, slowK: 1, lureT: 0, lureK: 0, calmT: 0, revealT: 0, surgeT: 0, gravT: 0, gravK: 0 };
   time = 0;
   cam = { x: 0, y: 0 };
   zoom = 1;
@@ -188,6 +188,16 @@ export class Game implements ActiveHost {
     sound.tap(0);
   }
 
+  /** Gravity Well: every koi around is physically drawn toward you and calmed. */
+  gravity(seconds: number, strength: number) {
+    this.fx.gravT = seconds; this.fx.gravK = strength;
+    this.fx.calmT = Math.max(this.fx.calmT, seconds + 2);
+    for (const n of this.npcs) n.flee = 0;
+    const p = this.player.body;
+    for (let i = 0; i < 4; i++) setTimeout(() => this.surface.ripple(p.x, p.y, p.length * (3 - i * 0.6), 1, 1.4), i * 180);
+    sound.chime(false);
+  }
+
   calmAll(seconds: number) { this.fx.calmT = seconds; for (const n of this.npcs) n.flee = 0; sound.chime(true); }
 
   reveal(seconds: number) {
@@ -316,7 +326,7 @@ export class Game implements ActiveHost {
     if (this.paused) { dx = 0; dy = 0; }
     this.computeMods();
     const fx = this.fx;
-    for (const k of ['dashT', 'slowT', 'lureT', 'calmT', 'revealT', 'surgeT'] as const) fx[k] = Math.max(0, fx[k] - dt);
+    for (const k of ['dashT', 'slowT', 'lureT', 'calmT', 'revealT', 'surgeT', 'gravT'] as const) fx[k] = Math.max(0, fx[k] - dt);
     for (const a of this.actives) a.cd = Math.max(0, a.cd - dt);
     const dashing = fx.dashT > 0;
     if (dashing && Math.hypot(dx, dy) < 0.3) { dx = Math.cos(p.heading); dy = Math.sin(p.heading); }
@@ -518,13 +528,13 @@ export class Game implements ActiveHost {
         tx = Math.cos(n.wander); ty = Math.sin(n.wander);
         if (dist > viewR * 1.3) { tx += (p.x - b.x) / dist * 0.8; ty += (p.y - b.y) / dist * 0.8; }
         const pr = p.length * 1.1 + b.length;
-        if (dist < pr && !engaged) { tx += (b.x - p.x) / dist * 0.9; ty += (b.y - p.y) / dist * 0.9; }
+        if (dist < pr && !engaged && this.fx.lureT <= 0 && this.fx.gravT <= 0) { tx += (b.x - p.x) / dist * 0.9; ty += (b.y - p.y) / dist * 0.9; }
         pace = n.pace * (0.75 + 0.5 * vnoise(this.time * 0.1, n.seed + 50));
       }
       const pull = (this.fx.lureT > 0 ? this.fx.lureK : 0) + (dist < viewR ? this.mods.magnet : 0);
       if (pull > 0 && n.flee <= 0 && dist > (p.length + b.length) * 0.5) {
-        tx += (p.x - b.x) / dist * pull * 2; ty += (p.y - b.y) / dist * pull * 2;
-        pace = Math.max(pace, Math.min(0.9, 0.3 + pull * 0.3));
+        tx += (p.x - b.x) / dist * pull * 6; ty += (p.y - b.y) / dist * pull * 6;
+        pace = Math.max(pace, Math.min(1, 0.45 + pull * 0.4));
       }
       for (const m of this.npcs) {
         if (m === n) continue;
@@ -535,6 +545,17 @@ export class Game implements ActiveHost {
       if (n.flee <= 0) n.wander += angleDiff(n.wander, Math.atan2(ty, tx)) * dt * 0.8;
       b.update(dt, (tx / tl) * pace, (ty / tl) * pace, 64 * (b.length / BASE_LEN) * (n.flee > 0 ? 1.1 : 1), this.time);
       if (this.biomeW.stream > 0.02) this.applyCurrent(b, biomeAt(b.x, b.y, {} as BiomeW).stream, dt, sf);
+      // Gravity Well: a real pull that glides the koi toward you, faster the further it is
+      if (this.fx.gravT > 0 && !n.dying) {
+        const d = Math.hypot(p.x - b.x, p.y - b.y);
+        const close = (p.length + b.length) * 0.65;
+        if (d > close) {
+          const stepLen = Math.min(d - close, (60 + d * 1.6) * this.fx.gravK * realDt);
+          b.place(b.x + (p.x - b.x) / d * stepLen, b.y + (p.y - b.y) / d * stepLen);
+          n.wander = Math.atan2(p.y - b.y, p.x - b.x);
+          if (Math.random() < realDt * 6) this.particles.add(b.x, b.y, (p.x - b.x) / d * 40, (p.y - b.y) / d * 40, 0.9, [200, 190, 255], 2, () => [p.x, p.y]);
+        }
+      }
 
       // befriending progress
       if (engaged && !n.dying) {

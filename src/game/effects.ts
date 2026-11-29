@@ -28,6 +28,7 @@ export interface ActiveHost {
   warp(distance: number): void;
   slowWorld(factor: number, seconds: number): void;
   lure(seconds: number, strength: number): void;
+  gravity(seconds: number, strength: number): void;
   calmAll(seconds: number): void;
   reveal(seconds: number): void;
   pulseCapture(amount: number): void;
@@ -93,7 +94,7 @@ export const EFFECTS: Effect[] = [
   { id: 'slow', tier: 4, name: ['Still Water', 'Eau dormante'], desc: ['Slow the whole pond down.', 'Ralentit toute la mare.'], active: { cd: 18, icon: 'time', use: (h, p) => h.slowWorld(0.4, 5 + p) } },
   { id: 'plenty', tier: 4, name: ['Plenty', 'Abondance'], desc: ['More koi gather around you.', 'Plus de koi se rassemblent autour de toi.'], passive: (m, p) => { m.density += Math.round(2 * p); } },
   { id: 'rainmaker', tier: 4, name: ['Rainmaker', 'Faiseuse de pluie'], desc: ['Change the weather.', 'Change la météo.'], active: { cd: 60, icon: 'cloud', use: h => h.setWeather() } },
-  { id: 'gravity', tier: 4, name: ['Gravity Well', 'Puits de gravité'], desc: ['Pull distant koi right next to you.', 'Attire les koi lointaines tout près.'], active: { cd: 25, icon: 'lure', use: (h, p) => h.lure(4, 2.2 * p) } },
+  { id: 'gravity', tier: 4, name: ['Gravity Well', 'Puits de gravité'], desc: ['Draws every koi around straight to your side.', 'Aspire toutes les koi alentour jusqu’à toi.'], active: { cd: 25, icon: 'lure', use: (h, p) => h.gravity(4 + p, p) } },
   { id: 'starseek', tier: 4, name: ['Star Seeker', 'Chercheuse d’étoiles'], desc: ['Always sense Epic koi and above.', 'Sent toujours les koi Épiques et plus.'], passive: m => { m.sense = m.sense ? Math.min(m.sense, 4) : 4; } },
   { id: 'double', tier: 4, name: ['Twin Joy', 'Double joie'], desc: ['Chance to earn double EXP.', 'Chance de gagner le double d’EXP.'], passive: (m, p) => { m.doubleChance += 0.15 * p; } },
   { id: 'current2', tier: 4, name: ['River Current', 'Courant fluvial'], desc: ['Swim much faster and keep your momentum.', 'Nage bien plus vite et garde l’élan.'], passive: (m, p) => { m.speed += 0.2 * p; m.glide += 0.4 * p; } },
@@ -102,14 +103,14 @@ export const EFFECTS: Effect[] = [
   { id: 'warp', tier: 5, name: ['Warp', 'Distorsion'], desc: ['Teleport to a distant part of the pond.', 'Se téléporte dans une autre partie de la mare.'], active: { cd: 30, icon: 'warp', use: (h, p) => h.warp(900 + 200 * p) } },
   { id: 'dragon', tier: 5, name: ['Dragon Rush', 'Ruée du dragon'], desc: ['A mighty, long dash.', 'Un élan puissant et long.'], active: { cd: 8, icon: 'dash', use: (h, p) => h.dash(2.8 + 0.2 * p, 2) } },
   { id: 'golden', tier: 5, name: ['Golden Touch', 'Toucher d’or'], desc: ['Earn far more EXP.', 'Gagne bien plus d’EXP.'], passive: (m, p) => { m.exp += 0.5 * p; } },
-  { id: 'starluck', tier: 5, name: ['Lucky Star', 'Bonne étoile'], desc: ['Rare koi appear far more often.', 'Les koi rares apparaissent bien plus.'], passive: (m, p) => { m.luck += 0.4 * p; } },
+  { id: 'starluck', tier: 5, name: ['Lucky Star', 'Bonne étoile'], desc: ['Rare koi appear more often.', 'Les koi rares apparaissent plus souvent.'], passive: (m, p) => { m.luck += 0.18 * p; } },
   { id: 'sovereign', tier: 5, name: ['Calm Sovereign', 'Souveraine paisible'], desc: ['Koi trust you and bond faster.', 'Les koi te font confiance et se lient plus vite.'], passive: (m, p) => { m.calm += 0.7; m.capture += 0.3 * p; } },
   { id: 'summon', tier: 5, name: ['Summoning', 'Invocation'], desc: ['Call a koi to your side.', 'Appelle une koi à tes côtés.'], active: { cd: 60, icon: 'summon', use: (h, p) => h.summon(0, 2 * p) } },
 
   // ---------------- tier 6 · mythic ----------------
   { id: 'eternity', tier: 6, name: ['Eternity', 'Éternité'], desc: ['Freeze time around you.', 'Fige le temps autour de toi.'], active: { cd: 20, icon: 'time', use: (h, p) => h.slowWorld(0, 5 + p) } },
   { id: 'celestial', tier: 6, name: ['Celestial Path', 'Chemin céleste'], desc: ['Teleport far away, next to a rare koi.', 'Se téléporte au loin, près d’une koi rare.'], active: { cd: 90, icon: 'warp', use: h => { h.warp(1600); h.summon(2, 3); } } },
-  { id: 'miracle', tier: 6, name: ['Miracle', 'Miracle'], desc: ['Rare koi appear extraordinarily often.', 'Les koi rares apparaissent extraordinairement.'], passive: (m, p) => { m.luck += 0.8 * p; } },
+  { id: 'miracle', tier: 6, name: ['Miracle', 'Miracle'], desc: ['Rare koi appear much more often.', 'Les koi rares apparaissent bien plus souvent.'], passive: (m, p) => { m.luck += 0.32 * p; } },
   { id: 'transcend', tier: 6, name: ['Transcendence', 'Transcendance'], desc: ['Faster, nimbler and kinder in every way.', 'Plus rapide, agile et douce en tout.'], passive: (m, p) => { m.speed += 0.4 * p; m.turn += 0.4 * p; m.capture += 0.4 * p; } },
   { id: 'wish', tier: 6, name: ['Wish', 'Vœu'], desc: ['Summon a Rare koi or better beside you.', 'Invoque une koi Rare ou mieux à tes côtés.'], active: { cd: 90, icon: 'summon', use: (h, p) => h.summon(2, 2 * p) } },
 ];
