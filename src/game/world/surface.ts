@@ -39,8 +39,15 @@ export class PixelLayer {
 
 interface Ripple { x: number; y: number; r: number; max: number; life: number; age: number; str: number }
 interface Floater { x: number; y: number; vx: number; vy: number; rot: number; vr: number; age: number; life: number; kind: 0 | 1; col: RGB; size: number }
-interface Flake { x: number; y: number; vy: number; ph: number; land: number; s: number }
+interface Flake { x: number; y: number; y0: number; vy: number; ph: number; land: number; s: number }
+/** a raindrop falling toward its landing spot (world coordinates), seen as a slanted streak */
+interface Drop { wx: number; wy: number; t: number; dur: number; fall: number }
 interface Streak { x: number; y: number; life: number }
+
+/** snowflake sprites: six-armed crystals, 5x5 and 7x7 pixels */
+const toPts = (rows: string[]) => rows.flatMap((r, y) => [...r].flatMap((ch, x) => (ch === 'x' ? [[x, y] as [number, number]] : [])));
+const FLAKE_SMALL = toPts(['x.x.x', '.xxx.', 'xx.xx', '.xxx.', 'x.x.x']);
+const FLAKE_BIG = toPts(['x..x..x', '.x.x.x.', '..xxx..', 'xxx.xxx', '..xxx..', '.x.x.x.', 'x..x..x']);
 interface Fly { x: number; y: number; ph: number; sp: number }
 /** one point of a Kelvin-style V wake: born at the koi's head, drifting sideways and back */
 interface WakeDot { x: number; y: number; vx: number; vy: number; age: number; life: number; a: number; sp: number }
@@ -66,9 +73,14 @@ export class Surface {
   foam: Foam[] = [];
   arcs: Arc[] = [];
   private rainAcc = 0;
+  drops: Drop[] = [];
+  /** horizontal slant of the falling rain, re-rolled every time a shower starts */
+  private rainSlant = 0.3;
+  private raining = false;
   private floatAcc = 0;
   private flakeAcc = 0;
   wind = { x: 1, y: 0.3, a: 0 };
+  private view: View | null = null;
   onDrop?: () => void;
 
   /**
@@ -121,14 +133,26 @@ export class Surface {
     const x0 = v.camX - viewW / 2, y0 = v.camY - viewH / 2;
 
     // rain drops → ripples
+    if (!this.raining && w.rain > 0.03) { this.raining = true; this.rainSlant = (Math.random() * 2 - 1) * 0.55; }
+    else if (this.raining && w.rain < 0.01) this.raining = false;
     const rainRate = w.rain * (110 + 200 * w.storm) * (viewW * viewH) / 90000;
     this.rainAcc += rainRate * dt;
     while (this.rainAcc > 1) {
       this.rainAcc--;
-      this.ripple(x0 + Math.random() * viewW, y0 + Math.random() * viewH, 5 + Math.random() * 8, 0.7 + Math.random() * 0.3, 0.9 + Math.random() * 0.6);
-      if (Math.random() < 0.08) this.onDrop?.();
-      if (Math.random() < 0.6) this.streaks.push({ x: Math.random() * v.w, y: Math.random() * v.h, life: 0.12 });
+      // aim a little above the view too, so drops keep streaming in from the top edge
+      const tx = x0 + Math.random() * viewW, ty = y0 - viewH * 0.1 + Math.random() * viewH * 1.1;
+      if (this.drops.length < 500) this.drops.push({ wx: tx, wy: ty, t: 0, dur: 0.22 + Math.random() * 0.14, fall: 40 + Math.random() * 50 });
+      else this.ripple(tx, ty, 5 + Math.random() * 8, 0.7 + Math.random() * 0.3, 0.9 + Math.random() * 0.6);
     }
+    for (const d of this.drops) {
+      d.t += dt;
+      if (d.t >= d.dur) {
+        this.ripple(d.wx, d.wy, 5 + Math.random() * 8, 0.7 + Math.random() * 0.3, 0.9 + Math.random() * 0.6);
+        if (Math.random() < 0.08) this.onDrop?.();
+      }
+    }
+    this.drops = this.drops.filter(d => d.t < d.dur);
+    this.view = v;
 
     // floating petals / leaves
     const fl = w.sakura + w.leaves;
@@ -150,10 +174,12 @@ export class Surface {
 
     // snow (screen space)
     const z = v.zoom ?? 1; // screen-space snow keeps its on-screen density and speed at any zoom
-    this.flakeAcc += w.snow * dt * 70 * (v.w * v.h * z * z) / 60000;
+    this.flakeAcc += w.snow * dt * 170 * (v.w * v.h * z * z) / 60000;
     while (this.flakeAcc > 1) {
       this.flakeAcc--;
-      this.flakes.push({ x: Math.random() * (v.w + 40) - 20, y: -4, vy: (12 + Math.random() * 16 + w.snow * 10) / z, ph: Math.random() * TAU, land: Math.random() * v.h, s: Math.random() < 0.25 ? 2 : 1 });
+      // flakes appear anywhere (fading in) and settle after a short fall, so the whole screen gets the same snow
+      const fy = Math.random() * (v.h + 20) - 20;
+      this.flakes.push({ x: Math.random() * (v.w + 40) - 20, y: fy, y0: fy, vy: (10 + Math.random() * 14 + w.snow * 10) / z, ph: Math.random() * TAU, land: fy + 25 + Math.random() * 90, s: Math.random() < 0.35 ? 2 : 1 });
     }
     for (const f of this.flakes) { f.y += f.vy * dt; f.x += (Math.sin(time * 1.3 + f.ph) * 6 + this.wind.x * 10) * dt; }
     this.flakes = this.flakes.filter(f => f.y < f.land);
@@ -316,11 +342,26 @@ export class Surface {
       any = true;
       for (let i = 0; i < 4; i++) L.put(s.x - i * 0.5 * this.wind.x, s.y - i * 1.6, 230, 240, 245, 70 - i * 12);
     }
+    // falling rain: long thin slanted streaks, all parallel within a shower, that end on their ripple
+    const v = this.view;
+    if (v) {
+      const sl = this.rainSlant, nl = Math.hypot(sl, 1);
+      for (const d of this.drops) {
+        any = true;
+        const u = d.t / d.dur, rem = (1 - u) * d.fall;
+        const hx = (d.wx - v.camX) * v.ppu + v.w / 2 - sl * rem, hy = (d.wy - v.camY) * v.ppu + v.h / 2 - rem;
+        const len = 9;
+        for (let i = 0; i < len; i++) L.put(hx - sl / nl * i, hy - i / nl, 214, 232, 246, (1 - i / len) * 165 * Math.min(1, u * 4));
+      }
+    }
     for (const f of this.flakes) {
       any = true;
-      const fade = clamp((f.land - f.y) / 20, 0, 1);
-      L.put(f.x, f.y, 255, 255, 255, 230 * fade);
-      if (f.s === 2) { L.put(f.x + 1, f.y, 255, 255, 255, 160 * fade); L.put(f.x, f.y + 1, 255, 255, 255, 160 * fade); }
+      const fade = clamp((f.land - f.y) / 20, 0, 1) * clamp((f.y - f.y0) / 8, 0, 1);
+      const shape = f.s === 2 ? FLAKE_BIG : FLAKE_SMALL, o = f.s === 2 ? 3 : 2;
+      const fx = Math.round(f.x), fy = Math.round(f.y);
+      // faint shadow first so flakes read over bright sand and snow-pale floors too
+      for (const [dx, dy] of shape) L.put(fx + dx - o + 1, fy + dy - o + 1, 30, 50, 60, 55 * fade);
+      for (const [dx, dy] of shape) L.put(fx + dx - o, fy + dy - o, 255, 255, 255, 235 * fade);
     }
     if (any) L.flush(ctx);
   }

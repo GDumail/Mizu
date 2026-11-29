@@ -1076,20 +1076,23 @@ export class Game implements ActiveHost {
       const b = n.body;
       const cx = (b.px[mid] - v.camX) * v.ppu + v.w / 2, cy = (b.py[mid] - v.camY) * v.ppu + v.h / 2;
       const R = b.length * v.ppu * 0.62 + 3;
-      const steps = Math.ceil(R * 7);
+      const steps = Math.ceil(R * 8);
       const col = rarityRGB[n.species.rarity];
       const pulse = 0.7 + 0.3 * Math.sin(this.time * 6);
+      // soft dark shadow under the whole ring so it reads on any floor and around big koi
+      ctx.fillStyle = 'rgba(0,0,0,0.22)';
+      for (let i = 0; i < steps; i++) {
+        const a = -Math.PI / 2 + (i / steps) * TAU, c = Math.cos(a), s = Math.sin(a);
+        for (const rr of [R - 1, R + 2]) ctx.fillRect(Math.round(cx + c * rr), Math.round(cy + s * rr + 1), 1, 1);
+      }
+      // the ring itself, 2 px thick: filled part in the rarity colour, the rest dotted white
       for (let i = 0; i < steps; i++) {
         const tt = i / steps;
-        const a = -Math.PI / 2 + tt * TAU;
-        const x = Math.round(cx + Math.cos(a) * R), y = Math.round(cy + Math.sin(a) * R);
-        if (tt <= n.progress) {
-          ctx.fillStyle = css(n.species.rarity === 6 ? hsl(tt + this.time * 0.3) : col, 0.95);
-          ctx.fillRect(x, y, 1, 1);
-        } else if (i % 3 === 0) {
-          ctx.fillStyle = `rgba(255,255,255,${0.35 * pulse})`;
-          ctx.fillRect(x, y, 1, 1);
-        }
+        const a = -Math.PI / 2 + tt * TAU, c = Math.cos(a), s = Math.sin(a);
+        if (tt <= n.progress) ctx.fillStyle = css(n.species.rarity === 6 ? hsl(tt + this.time * 0.3) : col, 0.97);
+        else if (i % 4 < 2) ctx.fillStyle = `rgba(255,255,255,${0.5 * pulse})`;
+        else continue;
+        for (const rr of [R, R + 1]) ctx.fillRect(Math.round(cx + c * rr), Math.round(cy + s * rr), 1, 1);
       }
     }
   }

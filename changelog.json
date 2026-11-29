@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.7.5",
+    "title": "Falling rain, real snowflakes, bolder capture ring",
+    "changes": [
+      "Capture ring is 2 px thick with a soft dark shadow underneath, so it stays readable on any floor and around big level 10 koi",
+      "Rain is now seen falling: thin slanted streaks that drop onto the water and end exactly on their ripple",
+      "All raindrops of a shower fall parallel, with a new random horizontal slant every time rain starts; long, fast and bluish so they can't be mistaken for stream current particles",
+      "Snowflakes are real six-armed crystals (5x5 and 7x7 pixels) with a faint shadow, so they show over bright sand and reefs too",
+      "Snow now covers the whole screen evenly: before, every flake fell from the top edge and settled at a random height, which left the lower part of the screen almost empty",
+      "Weather chosen in the settings now arrives within about 8 seconds instead of a 40 second crossfade"
+    ]
+  },
+  {
     "version": "0.7.4",
     "title": "No black flashes at launch",
     "changes": [

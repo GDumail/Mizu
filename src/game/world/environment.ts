@@ -152,7 +152,7 @@ export class Environment {
   }
 
   forceWeather(k: WeatherKind) {
-    this.s.weatherFrom = this.s.weatherTo; this.s.weatherTo = k; this.s.weatherT = 0; this.s.weatherDur = 240;
+    this.s.weatherFrom = this.s.weatherTo; this.s.weatherTo = k; this.s.weatherT = FADE - 8; this.s.weatherDur = 240; // chosen in the settings: arrives within ~8 s
   }
 
   /**
