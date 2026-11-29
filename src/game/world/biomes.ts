@@ -399,27 +399,36 @@ export const beachShader: Shader = (wx, wy, _inv, c) => {
   if (grain > 0.972 && tr === 1) { tr = 0.9; tg = 0.8; tb = 0.72; } else if (grain < 0.012) l *= 1.08; // scattered orange specks
   l = Math.round(l * 16) / 16;
   c[0] = Math.min(255, 262 * l * tr); c[1] = 182 * l * tg; c[2] = 108 * l * tb; // warm and saturated: it survives the water veil
-  // shells and little starfish, sparse
-  const sx = Math.floor(wx / 46), sy = Math.floor(wy / 46);
-  if (hash2(sx, sy, 65) < 0.35) {
-    const cx = (sx + 0.2 + 0.6 * hash2(sx, sy, 66)) * 46, cy = (sy + 0.2 + 0.6 * hash2(sx, sy, 67)) * 46;
+  // shells and starfish: 2x the base size, sometimes up to 4x (cells are wide enough that even
+  // the biggest never gets clipped by its cell border)
+  const SC = 84;
+  const sx = Math.floor(wx / SC), sy = Math.floor(wy / SC);
+  if (hash2(sx, sy, 65) < 0.75) {
+    const cx = (sx + 0.27 + 0.46 * hash2(sx, sy, 66)) * SC, cy = (sy + 0.27 + 0.46 * hash2(sx, sy, 67)) * SC;
     const dx = wx - cx, dy = wy - cy, d = Math.hypot(dx, dy);
-    if (d > 6) return;
-    const star = hash2(sx, sy, 68) < 0.4;
+    const k3 = hash2(sx, sy, 71);
+    const sz = 2 + 2 * k3 * k3 * k3;                     // mostly ~2x, rarely up to 4x
+    if (d > 6 * sz) return;
+    const star = hash2(sx, sy, 68) < 0.45;
     if (star) {
       const a = Math.atan2(dy, dx) + hash2(sx, sy, 69) * 6.283;
-      const arm = 1.2 + 3.4 * Math.pow(Math.abs(Math.cos(a * 2.5)), 3);
+      const arm = (1.2 + 3.4 * Math.pow(Math.abs(Math.cos(a * 2.5)), 3)) * sz;
       if (d < arm) {
-        const k = d < 1.2 ? 1.12 : dx + dy < 0 ? 1.04 : 0.86;
+        let k = d < 1.2 * sz ? 1.12 : dx + dy < 0 ? 1.04 : 0.86;
+        if (d > arm - 0.9) k *= 0.78;                                     // rim
+        else if (hash2(Math.floor(wx / 1.6), Math.floor(wy / 1.6), 72) > 0.8) k *= 1.16; // little bumps
         c[0] = 236 * k; c[1] = 108 * k; c[2] = 72 * k;
-      } else if (d < arm + 0.8) { c[0] *= 0.88; c[1] *= 0.88; c[2] *= 0.9; }
+      } else if (d < arm + 0.6 + 0.3 * sz) { c[0] *= 0.86; c[1] *= 0.86; c[2] *= 0.88; }
     } else {
-      const r = 2.2 + hash2(sx, sy, 70) * 1.4;
+      const r = (2.2 + hash2(sx, sy, 70) * 1.4) * sz;
       if (d < r) {
-        const ridge = Math.sin(Math.atan2(dy, dx) * 5) > 0.3 ? 0.9 : 1.04;
-        const k = (dx + dy < 0 ? 1.06 : 0.94) * ridge;
+        const ang = Math.atan2(dy, dx) + hash2(sx, sy, 73) * 6.283;
+        const ridge = Math.sin(ang * (5 + Math.round(sz))) > 0.3 ? 0.9 : 1.04;
+        let k = (dx + dy < 0 ? 1.06 : 0.94) * ridge;
+        if (d > r - 0.9) k *= 0.8;                                        // rim
+        else if (d < r * 0.22) k *= 0.9;                                  // hinge
         c[0] = 250 * k; c[1] = 232 * k; c[2] = 220 * k;
-      } else if (d < r + 0.8) { c[0] *= 0.88; c[1] *= 0.88; c[2] *= 0.9; }
+      } else if (d < r + 0.6 + 0.3 * sz) { c[0] *= 0.86; c[1] *= 0.86; c[2] *= 0.88; }
     }
   }
 };

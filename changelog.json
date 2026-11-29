@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.7.7",
+    "title": "Bigger shells and starfish",
+    "changes": [
+      "Beach shells and starfish are twice as big by default, and randomly up to four times as big (most stay near 2x, a few are huge)",
+      "They are spread a little wider apart so even the biggest is never clipped",
+      "More detail now that they are bigger: starfish get a darker rim and little bumps, shells get a rim, a hinge and more ridges"
+    ]
+  },
+  {
     "version": "0.7.6",
     "title": "Streams flow over every biome",
     "changes": [
