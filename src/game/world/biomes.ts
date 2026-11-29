@@ -243,14 +243,52 @@ export const bambooShader: Shader = (wx, wy, _inv, c) => {
 
 /**
  * Coral reef: bright rippled sand packed with corals of every colour, no stones.
- * Corals sit on a jittered grid (almost every cell filled, neighbours may overlap: the higher one wins)
- * and come in four shapes seen from above: brain, branching, table and finger clusters.
+ * Corals sit on a jittered grid (most cells filled, neighbours may overlap a little: the higher one wins)
+ * and come in five shapes seen from above: brain, branching, table, finger clusters and tube clusters.
+ * Two corals that overlap never share a colour nor (when possible) a shape: cells are resolved in
+ * 3x3 classes, each one avoiding what its already-resolved overlapping neighbours took.
  */
 const CORAL: number[][] = [
   [255, 112, 150], [255, 150, 72], [250, 212, 84], [190, 112, 232], [238, 76, 92],
   [86, 204, 222], [150, 222, 110], [255, 172, 204], [120, 142, 255], [255, 122, 44], [232, 96, 196],
 ];
-const RC = 20;
+const RC = 20, CTYPES = 5;
+interface Coral { x: number; y: number; R: number; z: number; type: number; col: number }
+const coralGeo = (hx: number, hy: number) => hash2(hx, hy, 92) > 0.84 ? null : {
+  x: (hx + 0.2 + 0.6 * hash2(hx, hy, 93)) * RC, y: (hy + 0.2 + 0.6 * hash2(hx, hy, 94)) * RC,
+  R: 5.5 + hash2(hx, hy, 95) * 7.5,
+};
+const cls = (hx: number, hy: number) => (((hx % 3) + 3) % 3) + 3 * (((hy % 3) + 3) % 3);
+const coralCache = new Map<number, Coral | null>();
+function coralAt(hx: number, hy: number): Coral | null {
+  const key = (hx + 32768) * 65536 + (hy + 32768);
+  const hit = coralCache.get(key);
+  if (hit !== undefined) return hit;
+  if (coralCache.size > 60000) coralCache.clear();
+  const g = coralGeo(hx, hy);
+  let out: Coral | null = null;
+  if (g) {
+    const k = cls(hx, hy);
+    let usedCol = 0, usedType = 0;
+    for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
+      if (!ox && !oy) continue;
+      const nx = hx + ox, ny = hy + oy;
+      if (cls(nx, ny) >= k) continue;
+      const ng = coralGeo(nx, ny);
+      if (!ng || Math.hypot(ng.x - g.x, ng.y - g.y) >= ng.R + g.R + 1) continue;
+      const o = coralAt(nx, ny)!;
+      usedCol |= 1 << o.col; usedType |= 1 << o.type;
+    }
+    let col = Math.floor(hash2(hx, hy, 103) * CORAL.length);
+    for (let i = 0; i < CORAL.length && usedCol & (1 << col); i++) col = (col + 1) % CORAL.length;
+    let type = Math.floor(hash2(hx, hy, 97) * CTYPES);
+    for (let i = 0; i < CTYPES && usedType & (1 << type); i++) type = (type + 1) % CTYPES;
+    out = { x: g.x, y: g.y, R: g.R, z: hash2(hx, hy, 96), type, col };
+  }
+  coralCache.set(key, out);
+  return out;
+}
+
 export const reefShader: Shader = (wx, wy, inv, c) => {
   const n = fbm(wx / 40, wy / 40, 91, 2);
   const rip = 0.96 + 0.04 * Math.sin(wx * 0.32 + wy * 0.12 + 4 * n);
@@ -259,15 +297,15 @@ export const reefShader: Shader = (wx, wy, inv, c) => {
   let bestZ = -1, cr = 0, cg = 0, cb = 0, shadow = 0;
   for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
     const hx = gx + ox, hy = gy + oy;
-    if (hash2(hx, hy, 92) > 0.84) continue;
-    const ccx = (hx + 0.15 + 0.7 * hash2(hx, hy, 93)) * RC, ccy = (hy + 0.15 + 0.7 * hash2(hx, hy, 94)) * RC;
-    const R = 6 + hash2(hx, hy, 95) * 9;
-    const dx = wx - ccx, dy = wy - ccy, d = Math.hypot(dx, dy);
+    const geo = coralGeo(hx, hy);
+    if (!geo) continue;
+    const R = geo.R;
+    const dx = wx - geo.x, dy = wy - geo.y, d = Math.hypot(dx, dy);
     if (d > R + 3) continue;
-    const z = hash2(hx, hy, 96);
-    const type = Math.floor(hash2(hx, hy, 97) * 4);
+    const cor = coralAt(hx, hy)!;
+    const z = cor.z, type = cor.type;
     const ang = Math.atan2(dy, dx);
-    let edge = R, inside = false, l = 1;
+    let edge = R, inside = false, l = 1, rim = type < 3;
     if (type === 0) {            // brain coral: lumpy dome with meandering grooves
       edge = R * (0.88 + 0.12 * vnoise(Math.cos(ang) * 2 + hx, Math.sin(ang) * 2 + hy, 98));
       inside = d < edge;
@@ -276,13 +314,12 @@ export const reefShader: Shader = (wx, wy, inv, c) => {
       const k = 5 + Math.floor(hash2(hx, hy, 100) * 4);
       const arm = Math.abs(Math.sin(ang * k / 2 + hash2(hx, hy, 101) * 6 + d * 0.09));
       inside = d < R && (arm > 0.5 + 0.35 * (d / R) || d < R * 0.22);
-      edge = R;
       if (inside && d > R * 0.78) l *= 1.18;
     } else if (type === 2) {     // table coral: scalloped plate with growth rings
       edge = R * (0.9 + 0.1 * Math.sin(ang * 8 + hx));
       inside = d < edge;
       if (inside) l *= 0.9 + 0.12 * Math.sin(d * 1.5);
-    } else {                     // finger clusters: packed little round tips
+    } else if (type === 3) {     // finger clusters: packed little round tips
       if (d < R) {
         const F = 3.2, fx = Math.floor(wx / F), fy = Math.floor(wy / F);
         const fcx = (fx + 0.25 + 0.5 * hash2(fx, fy, 104)) * F, fcy = (fy + 0.25 + 0.5 * hash2(fx, fy, 105)) * F;
@@ -292,15 +329,33 @@ export const reefShader: Shader = (wx, wy, inv, c) => {
         if (inside) l *= q < fr * 0.5 ? 1.15 : 0.92;
         else if (q < fr + 0.8) shadow = Math.max(shadow, 0.35);
       }
-      edge = R;
+    } else {                     // tube coral: a bouquet of open tubes rising from a shared base
+      if (d < R) {
+        const N = 3 + Math.floor(hash2(hx, hy, 106) * 3), a0 = hash2(hx, hy, 107) * 6.283;
+        let hit = -1, hq = 0, htr = 1;
+        for (let i = 0; i <= N; i++) {       // i === N: the tallest tube, in the middle
+          const ta = a0 + i * 6.283 / N + (hash2(hx + i, hy, 108) - 0.5) * 0.8;
+          const td = i === N ? R * 0.08 : R * (0.45 + 0.12 * hash2(hx, hy + i, 109));
+          const tr = R * (i === N ? 0.4 : 0.3 + 0.1 * hash2(hx - i, hy, 110));
+          const q = Math.hypot(dx - Math.cos(ta) * td, dy - Math.sin(ta) * td);
+          if (q < tr) { hit = i; hq = q; htr = tr; }
+        }
+        if (hit >= 0) {
+          inside = true;
+          const u = hq / htr;
+          if (u < 0.42) l *= 0.4 + 0.25 * (u / 0.42);   // dark hollow opening
+          else if (u < 0.62) l *= 1.22;                   // bright inner lip
+          else if (u > 0.86) l *= 0.7;                    // outer wall
+        } else if (d < R * 0.62) { inside = true; l *= 0.55; } // shaded base between the tubes
+      }
     }
     if (inside) {
       if (z > bestZ) {
         bestZ = z;
         l *= 1.06 - (dx + dy) / R * 0.16;               // lit from the top-left
-        if (type !== 3 && d > edge - 1.1 - inv) l *= 0.66; // rim
+        if (rim && d > edge - 1.1 - inv) l *= 0.66;     // rim
         l = Math.round(l * 7) / 7;
-        const col = CORAL[Math.floor(hash2(hx, hy, 103) * CORAL.length)];
+        const col = CORAL[cor.col];
         // vivid: push away from grey so the colours survive the water tint
         const m = (col[0] + col[1] + col[2]) / 3, sat = 1.35;
         l *= 1.12;

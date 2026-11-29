@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.6.2",
+    "title": "Tube corals",
+    "changes": [
+      "New coral shape in reefs: tube corals, a bouquet of open tubes seen from above with dark hollow openings, bright lips and a shaded base",
+      "Corals overlap less: smaller spread of sizes and less jitter, so the sand shows between them",
+      "Two overlapping corals never share a colour, and never share a shape when one is free"
+    ]
+  },
+  {
     "version": "0.6.1",
     "title": "Animated mythic title",
     "changes": [
