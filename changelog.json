@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.3.1",
+    "title": "Real-sounding thunder",
+    "changes": [
+      "Thunder rebuilt after real recordings and the N-wave thunder model (Farnell, Designing Sound; Fineberg, Walters & Reiss): every strike is now unique instead of replaying the same noise texture",
+      "Close strikes start with a tearing crackle (a burst of very short N-wave impulses), then a main clap",
+      "The rumble is made of hundreds of longer N-waves grouped in 3-5 rolls that fade away, instead of filtered noise that sounded like wind",
+      "Ground and hill echoes follow the strike; far strikes are duller, quieter and have no crackle",
+      "Each strike gets a random pitch (about ±18 %), a random distance and a random stereo position"
+    ]
+  },
+  {
     "version": "0.3.0",
     "title": "Same pixel art at every level",
     "changes": [

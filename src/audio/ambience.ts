@@ -167,35 +167,77 @@ export class Ambience {
     o.start(t); o.stop(t + 0.08);
   }
 
-  private thunderBuf?: AudioBuffer;
-
-  /** Thunder heard together with the flash: a bright crack, then a long rolling rumble. */
-  thunder(strength: number, near = 1) {
-    const c = this.eng.ctx;
-    const t = this.eng.now + 0.01;
-    const out = this.eng.out(this.eng.amb, 0.9 * strength, Math.random() - 0.5, 0.6);
-    this.thunderBuf ??= this.eng.brown();
-    // crack: bright noise burst (audible even on phone speakers)
-    const cr = c.createBufferSource(); cr.buffer = this.eng.noise();
-    const hp = c.createBiquadFilter(); hp.type = 'bandpass'; hp.frequency.value = 1800 + 1200 * near; hp.Q.value = 0.6;
-    const cg = c.createGain();
-    cg.gain.setValueAtTime(0, t); cg.gain.linearRampToValueAtTime(0.5 * near, t + 0.01);
-    cg.gain.setTargetAtTime(0.12, t + 0.05, 0.08); cg.gain.setTargetAtTime(0, t + 0.35, 0.3);
-    cr.connect(hp).connect(cg).connect(out);
-    cr.start(t, Math.random() * 3); cr.stop(t + 1.6);
-    // rumble: mid-range roll (phones) + deep body (headphones), with a few after-rolls
-    const n = c.createBufferSource(); n.buffer = this.thunderBuf;
-    const lp = c.createBiquadFilter(); lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(1400, t); lp.frequency.exponentialRampToValueAtTime(160, t + 4);
-    const g = c.createGain();
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1, t + 0.06);
-    let k = t + 0.4;
-    for (let i = 0; i < 2 + Math.floor(Math.random() * 3); i++) {
-      g.gain.setTargetAtTime(0.35 + Math.random() * 0.4, k, 0.15);
-      k += 0.4 + Math.random() * 0.7;
+  /**
+   * Thunder modelled like the real thing (N-wave model, cf. Farnell's "Designing Sound" and
+   * Fineberg/Walters/Reiss 2022): every strike renders a fresh buffer made of
+   *  - a tearing crackle: a burst of very short N-wave impulses (close strikes only),
+   *  - the main clap: one large N-wave,
+   *  - a rolling rumble: hundreds of longer N-waves grouped in 3-5 "rolls" that fade out,
+   * then plays it with a random pitch through a distance low-pass and a few ground/hill echoes.
+   */
+  thunder(strength: number) {
+    const c = this.eng.ctx, sr = c.sampleRate;
+    const near = Math.random(); // 0 far … 1 overhead
+    const dur = 5 + Math.random() * 4;
+    const len = Math.floor(sr * dur);
+    const buf = c.createBuffer(1, len, sr);
+    const d = buf.getChannelData(0);
+    const nwave = (at: number, ms: number, amp: number) => {
+      const s0 = Math.floor(at * sr), L = Math.max(4, Math.floor((ms / 1000) * sr));
+      for (let i = 0; i < L && s0 + i < len; i++) {
+        const t = i / L;
+        const edge = Math.min(1, t * 12, (1 - t) * 12); // soften the corners
+        d[s0 + i] += amp * (1 - 2 * t) * edge;
+      }
+    };
+    // tearing crackle (close strikes): accelerating then thinning burst of sharp impulses
+    if (near > 0.45) {
+      let t = 0.01;
+      const n = 20 + Math.floor(Math.random() * 30);
+      for (let i = 0; i < n && t < 0.5; i++) {
+        nwave(t, 1.2 + Math.random() * 4, (0.35 + Math.random() * 0.65) * near);
+        t += Math.random() * Math.random() * 0.035;
+      }
     }
-    g.gain.setTargetAtTime(0, k, 1.2);
-    n.connect(lp).connect(g).connect(out);
-    n.start(t, Math.random() * 2); n.stop(t + 8);
+    // the main clap
+    nwave(0.02 + Math.random() * 0.03, 22 + Math.random() * 25, 1);
+    // rolling rumble: a few rolls, each a cluster of longer N-waves
+    const rolls = 3 + Math.floor(Math.random() * 3);
+    for (let r = 0; r < rolls; r++) {
+      const centre = 0.15 + (r / rolls) * dur * 0.6 + Math.random() * 0.4;
+      const rollAmp = Math.exp(-centre / (dur * 0.38)) * (0.6 + Math.random() * 0.4);
+      const count = 50 + Math.floor(Math.random() * 70);
+      for (let i = 0; i < count; i++) {
+        const g = (Math.random() + Math.random() + Math.random() - 1.5) * 0.45; // ~gaussian spread
+        const at = Math.max(0.03, centre + g * (0.6 + r * 0.25));
+        if (at > dur - 0.2) continue;
+        nwave(at, 12 + Math.random() * 55, rollAmp * (0.25 + Math.random() * 0.75) * Math.exp(-at / dur));
+      }
+    }
+    let peak = 0;
+    for (let i = 0; i < len; i++) peak = Math.max(peak, Math.abs(d[i]));
+    for (let i = 0; i < len; i++) d[i] /= peak || 1;
+
+    const t0 = this.eng.now + 0.01;
+    const src = c.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = 0.82 + Math.random() * 0.36; // a different pitch for every strike
+    // distance: far strikes are duller and quieter, the rumble darkens as it rolls away
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.5;
+    const top = 500 + near * 3500;
+    lp.frequency.setValueAtTime(top, t0);
+    lp.frequency.exponentialRampToValueAtTime(140 + near * 160, t0 + dur * 0.8);
+    const body = c.createBiquadFilter(); body.type = 'lowshelf'; body.frequency.value = 160; body.gain.value = 6;
+    const out = this.eng.out(this.eng.amb, (0.55 + 0.5 * near) * strength, Math.random() * 1.2 - 0.6, 0.55);
+    src.connect(lp).connect(body).connect(out);
+    // echoes off the ground and distant hills
+    for (let e = 0; e < 3; e++) {
+      const dl = c.createDelay(3); dl.delayTime.value = 0.25 + e * 0.35 + Math.random() * 0.5;
+      const eg = c.createGain(); eg.gain.value = 0.32 / (e + 1.4);
+      const ef = c.createBiquadFilter(); ef.type = 'lowpass'; ef.frequency.value = 600 - e * 120;
+      body.connect(dl).connect(ef).connect(eg).connect(out);
+    }
+    src.start(t0);
+    src.stop(t0 + dur / src.playbackRate.value + 0.5);
   }
 }
