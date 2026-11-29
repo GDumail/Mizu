@@ -108,7 +108,7 @@ export const EFFECTS: Effect[] = [
   { id: 'summon', tier: 5, name: ['Summoning', 'Invocation'], desc: ['Call a koi to your side.', 'Appelle une koi à tes côtés.'], active: { cd: 60, icon: 'summon', use: (h, p) => h.summon(0, 2 * p) } },
 
   // ---------------- tier 6 · mythic ----------------
-  { id: 'eternity', tier: 6, name: ['Eternity', 'Éternité'], desc: ['Freeze time around you.', 'Fige le temps autour de toi.'], active: { cd: 20, icon: 'time', use: (h, p) => h.slowWorld(0, 5 + p) } },
+  { id: 'eternity', tier: 6, name: ['Eternity', 'Éternité'], desc: ['Freeze time around you.', 'Fige le temps autour de toi.'], active: { cd: 20, icon: 'time', use: (h, p) => h.slowWorld(0.1, 5 + p) } },
   { id: 'celestial', tier: 6, name: ['Celestial Path', 'Chemin céleste'], desc: ['Teleport far away, next to a rare koi.', 'Se téléporte au loin, près d’une koi rare.'], active: { cd: 90, icon: 'warp', use: h => { h.warp(1600); h.summon(2, 3); } } },
   { id: 'miracle', tier: 6, name: ['Miracle', 'Miracle'], desc: ['Rare koi appear much more often.', 'Les koi rares apparaissent bien plus souvent.'], passive: (m, p) => { m.luck += 0.32 * p; } },
   { id: 'transcend', tier: 6, name: ['Transcendence', 'Transcendance'], desc: ['Faster, nimbler and kinder in every way.', 'Plus rapide, agile et douce en tout.'], passive: (m, p) => { m.speed += 0.4 * p; m.turn += 0.4 * p; m.capture += 0.4 * p; } },

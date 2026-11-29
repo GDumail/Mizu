@@ -89,6 +89,9 @@ export interface KoiLook {
 }
 
 const segBuf = new Float32Array(32 * 8);
+// per row: the columns worth shading, and the spine segments close enough to matter
+let rowX0 = new Int32Array(0), rowX1 = new Int32Array(0);
+const cand = new Int32Array(32);
 
 export function rasterizeKoi(sp: KoiSprite, b: KoiBody, g: KoiGenome, view: View, look: KoiLook, scale = 1) {
   const n = b.rx.length;
@@ -158,15 +161,37 @@ export function rasterizeKoi(sp: KoiSprite, b: KoiBody, g: KoiGenome, view: View
   const tailFan = Lpx * 0.16 * Math.sqrt(fl) * scale * (0.45 + 0.55 * asp);
   const fx = !!(g.prism || g.animHue);
 
+  // Nothing is ever drawn further than `reach` from the spine (body, tail fan, fins, outline). A
+  // big koi's box is mostly empty water: each row only shades the columns near the spine, testing
+  // only the segments near that row, and clears the rest at once. Same pixels, far less work.
+  let finReach = 0;
+  for (let f = 0; f < fins.length; f += 6) finReach = Math.max(finReach, fins[f + 4] + fins[f + 5]);
+  const reach = Math.max(halfMax + finReach, (tailW * 0.4 + tailFan) * 1.15) + 2, reach2 = reach * reach;
+  if (rowX0.length < h) { rowX0 = new Int32Array(h * 2); rowX1 = new Int32Array(h * 2); }
+
   for (let py = 0; py < h; py++) {
-    for (let px = 0; px < w; px++) {
-      const idx = py * IW + px;
+    const qy = py + 0.5;
+    let nc = 0, xl = 1e9, xr = -1e9;
+    for (let s = 0; s < ns; s++) {
+      const k = s * 8, ay = segBuf[k + 1], by = ay + segBuf[k + 3];
+      if (qy < Math.min(ay, by) - reach || qy > Math.max(ay, by) + reach) continue;
+      const ax = segBuf[k], bx = ax + segBuf[k + 2];
+      xl = Math.min(xl, Math.min(ax, bx) - reach); xr = Math.max(xr, Math.max(ax, bx) + reach);
+      cand[nc++] = s;
+    }
+    const x0 = nc ? Math.max(0, Math.floor(xl)) : w, x1 = nc ? Math.min(w, Math.ceil(xr) + 1) : w;
+    rowX0[py] = x0; rowX1[py] = Math.max(x0, x1);
+    const row = py * IW;
+    if (x0 > 0) { mask.fill(0, row, row + x0); data.fill(0, row * 4, (row + x0) * 4); sdata.fill(0, row * 4, (row + x0) * 4); }
+    if (x1 < w) { const a0 = row + Math.max(x0, x1); mask.fill(0, a0, row + w); data.fill(0, a0 * 4, (row + w) * 4); sdata.fill(0, a0 * 4, (row + w) * 4); }
+    for (let px = x0; px < x1; px++) {
+      const idx = row + px;
       const p4 = idx * 4;
-      const qx = px + 0.5, qy = py + 0.5;
+      const qx = px + 0.5;
       // nearest spine segment
       let best = 1e9, bu = 0, bd = 0;
-      for (let s = 0; s < ns; s++) {
-        const k = s * 8;
+      for (let c = 0; c < nc; c++) {
+        const k = cand[c] * 8;
         const rx = qx - segBuf[k], ry = qy - segBuf[k + 1];
         let t = (rx * segBuf[k + 2] + ry * segBuf[k + 3]) / segBuf[k + 4];
         t = t < 0 ? 0 : t > 1 ? 1 : t;
@@ -178,10 +203,13 @@ export function rasterizeKoi(sp: KoiSprite, b: KoiBody, g: KoiGenome, view: View
           bd = (segBuf[k + 2] * ry - segBuf[k + 3] * rx) * segBuf[k + 7];
         }
       }
+      // out of reach of anything drawn: empty water
+      if (best > reach2) { mask[idx] = 0; data[p4 + 3] = 0; sdata[p4 + 3] = 0; continue; }
       const dist = Math.sqrt(best);
       let r = 0, gg = 0, bb = 0, a = 0, m = 0;
 
-      const hw = profileA(bu, asp) * halfMax;
+      // the body's outline is only worth computing where the body could be
+      const hw = dist <= halfMax ? profileA(bu, asp) * halfMax : 0;
       if (bu < 1 && dist <= hw) {
         // ---------- body ----------
         const v = clamp(bd / hw, -1, 1);
@@ -259,9 +287,10 @@ export function rasterizeKoi(sp: KoiSprite, b: KoiBody, g: KoiGenome, view: View
     }
   }
 
-  // outline pass: soft dark rim around the body only
+  // outline pass: soft dark rim around the body only (body pixels only exist inside the shaded spans)
   for (let py = 1; py < h - 1; py++) {
-    for (let px = 1; px < w - 1; px++) {
+    const e0 = Math.max(1, rowX0[py] - 1), e1 = Math.min(w - 1, rowX1[py] + 1);
+    for (let px = e0; px < e1; px++) {
       const idx = py * IW + px;
       if (mask[idx] === 2) continue;
       if (mask[idx - 1] === 2 || mask[idx + 1] === 2 || mask[idx - IW] === 2 || mask[idx + IW] === 2) {
@@ -325,9 +354,18 @@ function colorFx(g: KoiGenome, r: number, gg: number, bb: number, u: number, y: 
     // full-prism bodies stay pastel; motifs are vivid so they read clearly over the base colour
     const motif = !(shapes & 16);
     const s = motif ? 0.82 : 0.5, p = 1 - s, q = 1 - s * f, t = 1 - s * (1 - f);
-    const rgb = [[1, t, p], [q, 1, p], [p, 1, t], [p, q, 1], [t, p, 1], [1, p, q]][i % 6];
     const k = 255 * (motif ? 0.55 + 0.5 * L : 0.42 + 0.68 * L);
-    fxOut[0] = rgb[0] * k; fxOut[1] = rgb[1] * k; fxOut[2] = rgb[2] * k;
+    // hue sextant (written straight into the shared output: no arrays allocated per pixel)
+    let cr: number, cg: number, cb: number;
+    switch (i % 6) {
+      case 0: cr = 1; cg = t; cb = p; break;
+      case 1: cr = q; cg = 1; cb = p; break;
+      case 2: cr = p; cg = 1; cb = t; break;
+      case 3: cr = p; cg = q; cb = 1; break;
+      case 4: cr = t; cg = p; cb = 1; break;
+      default: cr = 1; cg = p; cb = q;
+    }
+    fxOut[0] = cr * k; fxOut[1] = cg * k; fxOut[2] = cb * k;
     return fxOut;
   }
   const a = time * (g.animHue ?? 0) * TAU + u * 2.2;

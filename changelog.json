@@ -1,5 +1,21 @@
 [
   {
+    "version": "1.0.1",
+    "title": "Smooth captures with time abilities and big koi",
+    "changes": [
+      "Fixed the pond seeming to freeze while befriending a koi in auto play: Eternity, which auto play casts by itself near rare koi, stopped every other koi dead mid-stroke, which looked exactly like the game hanging",
+      "Time abilities now ease in and out: the other koi slow down smoothly over half a second and pick up again over a second, instead of stopping and restarting at once",
+      "Eternity now holds time at a near standstill (the koi drift on in deep slow motion) instead of a dead stop",
+      "While time is held, the pond loses a little colour and cools slightly, so the ability reads as magic rather than a hang; glows, sparkles and fireflies keep their colour",
+      "Casting Eternity or Still Water now sends rings spreading out from your koi, like the other abilities",
+      "A koi befriended while time is held dissolves normally instead of staying frozen on screen; koi appearing or leaving also follow real time",
+      "While time is held, staying beside a koi and facing the same way is enough to befriend it; auto play now follows the slowed koi instead of swimming past it and circling back",
+      "Big koi are drawn more than twice as fast: the rasterizer only shades the pixels near the koi's spine and clears the empty water around it at once (a level 10 mythic went from ~7.6 ms to ~3.2 ms per frame); checked pixel for pixel against the previous renderer on 140 koi, shadows included",
+      "The mythic rainbow no longer allocates small arrays for every pixel it colours",
+      "The capture ring sets each colour once instead of once per dot"
+    ]
+  },
+  {
     "version": "1.0.0",
     "title": "Mizu 1.0",
     "changes": [

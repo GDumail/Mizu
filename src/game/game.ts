@@ -61,6 +61,11 @@ export class Game implements ActiveHost {
   private inJet = false;
   onJet?: () => void;
   private medRun = 0;
+  /**
+   * How fast time runs for the other koi (1 = normal). Time abilities ease it down and back up:
+   * a hard stop made every koi freeze mid-stroke, which looked exactly like the game hanging.
+   */
+  private timeK = 1;
   // the light veil over the currents: strength per 8-unit world cell, cached; redrawn as the view moves
   private veilCv = document.createElement('canvas');
   private veilCtx = this.veilCv.getContext('2d')!;
@@ -204,7 +209,7 @@ export class Game implements ActiveHost {
     const dMid = Math.hypot(b.px[mid] - p.px[mid], b.py[mid] - p.py[mid]);
     const max = this.pilotMax || 64;
     // the koi's own velocity: we pursue where it's going, not where it was
-    const kv = n.flee > 0 ? 0 : b.speed;
+    const kv = n.flee > 0 ? 0 : b.speed * this.timeK;
     let vx = Math.cos(h) * kv, vy = Math.sin(h) * kv;
     const skit = SKITTISH[n.species.rarity];
     if (dMid < reach * 0.9 && n.flee <= 0) {
@@ -212,7 +217,7 @@ export class Game implements ActiveHost {
       const k = Math.min(1.6, e / (reach * 0.5));
       vx += (ex / e) * kv * 0.6 * k; vy += (ey / e) * kv * 0.6 * k;
       let pace = Math.hypot(vx, vy) / max;
-      pace = clamp(pace, 0.14, 0.85);
+      pace = clamp(pace, 0.14 * this.timeK, 0.85);
       const l = Math.hypot(vx, vy) || 1;
       return [(vx / l) * pace, (vy / l) * pace];
     }
@@ -447,7 +452,12 @@ export class Game implements ActiveHost {
     ctx.drawImage(c, 0, 0, w, h, s.ox, s.oy, w, h);
   }
 
-  slowWorld(factor: number, seconds: number) { this.fx.slowT = seconds; this.fx.slowK = factor; sound.chime(false); }
+  slowWorld(factor: number, seconds: number) {
+    this.fx.slowT = seconds; this.fx.slowK = factor;
+    const p = this.player.body;
+    for (let i = 0; i < 3; i++) setTimeout(() => this.surface.ripple(p.x, p.y, p.length * (2.4 - i * 0.6), 1, 2.2), i * 200);
+    sound.chime(false);
+  }
 
   lure(seconds: number, strength: number) {
     this.fx.lureT = seconds; this.fx.lureK = strength;
@@ -672,7 +682,10 @@ export class Game implements ActiveHost {
     if (this.playing && Math.abs(p.turnVel - prevTurn) > 0.12 && Math.abs(p.turnVel) > 2.2 && spd > 0.3) sound.swish(spd);
     if (this.playing && Math.random() < dt * 0.08) sound.bubble();
 
-    this.updateNpcs(dt * (this.fx.slowT > 0 ? this.fx.slowK : 1), dt, sf, p.speed / (64 * sf * lvSpeed * this.mods.speed));
+    const tkWant = this.fx.slowT > 0 ? this.fx.slowK : 1;
+    this.timeK = damp(this.timeK, tkWant, tkWant < this.timeK ? 5 : 2, dt);
+    if (Math.abs(this.timeK - tkWant) < 0.002) this.timeK = tkWant;
+    this.updateNpcs(dt * this.timeK, dt, sf, p.speed / (64 * sf * lvSpeed * this.mods.speed));
     this.emitRarityFx(this.player, dt);
     this.particles.update(dt);
 
@@ -936,7 +949,7 @@ export class Game implements ActiveHost {
       const dist = Math.hypot(b.x - p.x, b.y - p.y);
       if (dist > viewR * 2.2) n.dying = true;
       if (n.spirit && this.env.daylight > 0.45) n.dying = true;      // spirits fade at dawn
-      n.fade = clamp(n.fade + (n.dying ? -dt * (n.captured ? 2.2 : 1) : dt) * 0.8, 0, 1);
+      n.fade = clamp(n.fade + (n.dying ? -realDt * (n.captured ? 2.2 : 1) : realDt) * 0.8, 0, 1);
       if (r === 6 && !n.dying) shimmer = Math.max(shimmer, clamp(1 - dist / (viewR * 1.2), 0, 1));
 
       // startle: rare koi dislike being rushed head-on (never right after calming down)
@@ -1015,7 +1028,9 @@ export class Game implements ActiveHost {
       if (engaged && !n.dying) {
         const align = Math.cos(angleDiff(p.heading, b.heading));
         const still = this.mods.stillCapture && playerPace < 0.1;
-        const together = (align > 0.45 && playerPace > 0.08 && playerPace < 0.95) || still;
+        // while time is held the koi barely moves: staying beside it, facing the same way, is enough
+        const held = this.timeK < 0.6;
+        const together = (align > 0.45 && (playerPace > 0.08 || held) && playerPace < 0.95) || still;
         const rate = (this.mods.capture / CAPTURE_TIME[r]) * (together ? 1 : align > 0 ? 0.25 : 0);
         n.progress += rate * realDt;
         if (!this.save.hints?.includes('capture')) {
@@ -1229,6 +1244,21 @@ export class Game implements ActiveHost {
       ctx.fillRect(0, 0, v.w, v.h);
       ctx.globalCompositeOperation = 'source-over';
     }
+    // held time: the pond loses a little colour and cools, so a time ability reads as magic, not a hang
+    // (glows, sparkles and fireflies drawn after it keep their colour)
+    const held = clamp((1 - this.timeK) / 0.85, 0, 1);
+    if (held > 0.01) {
+      ctx.globalCompositeOperation = 'saturation';
+      ctx.globalAlpha = 0.5 * held;
+      ctx.fillStyle = '#808080';
+      ctx.fillRect(0, 0, v.w, v.h);
+      ctx.globalCompositeOperation = 'multiply';
+      ctx.globalAlpha = held;
+      ctx.fillStyle = '#e4ebff';
+      ctx.fillRect(0, 0, v.w, v.h);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 1;
+    }
     // the sky on the water: moon, stars, aurora, rainbow, golden hours
     this.sky.draw(ctx, v, env, this.time, dt, this.lilies.lastDraws);
     // auras glow through the night
@@ -1334,16 +1364,28 @@ export class Game implements ActiveHost {
       ctx.fillStyle = 'rgba(0,0,0,0.22)';
       for (let i = 0; i < steps; i++) {
         const a = -Math.PI / 2 + (i / steps) * TAU, c = Math.cos(a), s = Math.sin(a);
-        for (const rr of [R - 1, R + 2]) ctx.fillRect(Math.round(cx + c * rr), Math.round(cy + s * rr + 1), 1, 1);
+        ctx.fillRect(Math.round(cx + c * (R - 1)), Math.round(cy + s * (R - 1) + 1), 1, 1);
+        ctx.fillRect(Math.round(cx + c * (R + 2)), Math.round(cy + s * (R + 2) + 1), 1, 1);
       }
-      // the ring itself, 2 px thick: filled part in the rarity colour, the rest dotted white
+      // the ring itself, 2 px thick: filled part in the rarity colour (the mythic's runs through the
+      // rainbow), the rest dotted white; each colour is set once, not once per dot
+      const myth = n.species.rarity === 6;
+      ctx.fillStyle = css(col, 0.97);
       for (let i = 0; i < steps; i++) {
         const tt = i / steps;
+        if (tt > n.progress) break;
         const a = -Math.PI / 2 + tt * TAU, c = Math.cos(a), s = Math.sin(a);
-        if (tt <= n.progress) ctx.fillStyle = css(n.species.rarity === 6 ? hsl(tt + this.time * 0.3) : col, 0.97);
-        else if (i % 4 < 2) ctx.fillStyle = `rgba(255,255,255,${0.5 * pulse})`;
-        else continue;
-        for (const rr of [R, R + 1]) ctx.fillRect(Math.round(cx + c * rr), Math.round(cy + s * rr), 1, 1);
+        if (myth) ctx.fillStyle = css(hsl(tt + this.time * 0.3), 0.97);
+        ctx.fillRect(Math.round(cx + c * R), Math.round(cy + s * R), 1, 1);
+        ctx.fillRect(Math.round(cx + c * (R + 1)), Math.round(cy + s * (R + 1)), 1, 1);
+      }
+      ctx.fillStyle = `rgba(255,255,255,${0.5 * pulse})`;
+      for (let i = 0; i < steps; i++) {
+        const tt = i / steps;
+        if (tt <= n.progress || i % 4 >= 2) continue;
+        const a = -Math.PI / 2 + tt * TAU, c = Math.cos(a), s = Math.sin(a);
+        ctx.fillRect(Math.round(cx + c * R), Math.round(cy + s * R), 1, 1);
+        ctx.fillRect(Math.round(cx + c * (R + 1)), Math.round(cy + s * (R + 1)), 1, 1);
       }
     }
   }
