@@ -105,9 +105,11 @@ export function floorPixels(cx: number, cy: number, ppu: number): Uint8ClampedAr
       for (let bi = 1; bi < BIOMES.length; bi++) {
         const id = BIOMES[bi];
         if (id === 'stream') continue; // streams flow over the floor: overlay below
+        const sh = SHADERS[id];
+        if (!sh) continue;
         const w = wAt(id, px, py);
         if (w <= 0.01) continue;
-        SHADERS[id]!(wx, wy, inv, sc);
+        sh(wx, wy, inv, sc);
         r += sc[0] * w; g += sc[1] * w; b += sc[2] * w;
       }
       // stream: the water runs over whatever floor is there, keeping its colours. Smooth bands of

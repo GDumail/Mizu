@@ -7,7 +7,8 @@ const ICON: Record<Icon, string> = {
   dash: '<path d="M4 12h11M11 6l6 6-6 6M19 6v12"/>',
   blink: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18"/>',
   warp: '<circle cx="12" cy="12" r="3"/><path d="M12 3a9 9 0 0 1 9 9M12 21a9 9 0 0 1-9-9M21 12a5 5 0 0 1-5 5M3 12a5 5 0 0 1 5-5"/>',
-  time: '<path d="M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9"/>',
+  // hourglass: two symmetric bulbs, a thread of falling sand and a little mound at the bottom
+  time: '<path d="M6.5 3h11M6.5 21h11M8 3c0 4.5 4 6 4 9s-4 4.5-4 9M16 3c0 4.5-4 6-4 9s4 4.5 4 9M9.6 19.4c1.6-1.7 3.2-1.7 4.8 0M12 13.6v3"/>',
   lure: '<circle cx="12" cy="12" r="2.5"/><path d="M12 4a8 8 0 1 1-8 8M12 7.5a4.5 4.5 0 1 1-4.5 4.5"/>',
   eye: '<path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z"/><circle cx="12" cy="12" r="2.6"/>',
   calm: '<path d="M3 9c3-3 6 3 9 0s6 3 9 0M3 15c3-3 6 3 9 0s6 3 9 0"/>',

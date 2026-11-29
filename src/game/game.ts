@@ -14,9 +14,10 @@ import { defaultMods, EFFECT_BY_ID, EFFECTS, effectPower, effectsOf, type Active
 import { Particles } from './particles';
 import { aspectFor, BASE_LEN, expToNext, MAX_LEVEL, sizeFactor, speedFactor, WILD_SIZE } from './progression';
 import { Environment, newEnv, WEATHERS, type WeatherKind } from './world/environment';
-import { biomeAt, dominant, LUCK_MUL, streamFlow, weighted, type BiomeId, type BiomeW } from './world/biomes';
+import { biomeAt, waterLook, dominant, LUCK_MUL, streamFlow, weighted, type BiomeId, type BiomeW } from './world/biomes';
 import { Caustics, noiseTile, PondFloor } from './world/pond';
 import { LilyPads, Surface } from './world/surface';
+import { BiomeDecor } from './world/decor';
 
 interface Fish { body: KoiBody; genome: KoiGenome; species: Species; sprite: KoiSprite; depth: number; baseDepth: number; kissT: number; wakeAcc?: number; crestAcc?: number }
 interface Npc extends Fish {
@@ -42,6 +43,7 @@ export class Game implements ActiveHost {
   caustics = new Caustics();
   surface = new Surface();
   lilies = new LilyPads();
+  decor = new BiomeDecor();
   particles = new Particles();
   clouds = noiseTile(128, 5, 3, [18, 44, 52], 0.5, 0.72);
   fogTex = noiseTile(128, 9, 2.5, [236, 242, 242], 0.3, 0.78);
@@ -937,19 +939,23 @@ export class Game implements ActiveHost {
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
     this.floor.draw(ctx, v, this.time);
+    this.decor.quality = this.quality;
+    this.decor.drawFloor(ctx, v, env, this.time);
 
+    // every biome has its own water: clearer over shallows, milky, golden, dark... (see WATER)
+    const wl = waterLook(this.floorW);
     ctx.globalCompositeOperation = 'multiply';
-    ctx.fillStyle = css(mix(pal.water, [255, 255, 255], 0.42 + 0.52 * this.floorW.beach + 0.2 * this.floorW.reef)); // shallows keep their own colours
+    ctx.fillStyle = css(mix(pal.water, [255, 255, 255], clamp(0.42 + wl.clear, 0.2, 0.97)));
     ctx.fillRect(0, 0, v.w, v.h);
     ctx.globalCompositeOperation = 'source-over';
-    ctx.fillStyle = css(mix(pal.water, [64, 196, 214], this.floorW.beach * 0.5), (pal.waterAlpha * 0.55 + w.cloud * 0.05) * (1 - this.floorW.reef * 0.45 - this.floorW.beach * 0.82)); // reefs and beaches: clearer water
+    ctx.fillStyle = css(mix(pal.water, wl.tint, Math.min(0.8, wl.tintK)), (pal.waterAlpha * 0.55 + w.cloud * 0.05) * clamp(1 - wl.veil, 0.1, 1.5));
     ctx.fillRect(0, 0, v.w, v.h);
 
     // caustics are part of the pond's identity: always drawn (moonlight keeps them alive at night,
     // the night tint applied later dims them naturally); only the extra cell lights follow quality
     const sunOrMoon = 0.6 + 0.4 * env.daylight;
     this.caustics.cellLights = this.quality > 0;
-    this.caustics.draw(ctx, v, this.time, 0.042 * pal.caustic * (1 - this.floorW.deep * 0.75) * (1 + this.floorW.beach * 0.9) * sunOrMoon * (1 - w.cloud * 0.35) * (1 + w.fog * 0.6));
+    this.caustics.draw(ctx, v, this.time, 0.042 * pal.caustic * Math.max(0.1, 1 + wl.caustic) * sunOrMoon * (1 - w.cloud * 0.35) * (1 + w.fog * 0.6));
 
     const T = 128 * 4;
     const cx = ((this.time * 3 - v.camX * v.ppu) % T + T) % T, cy = ((this.time * 1.2 - v.camY * v.ppu) % T + T) % T;
@@ -979,6 +985,7 @@ export class Game implements ActiveHost {
       ctx.drawImage(s.canvas, 0, 0, s.w, s.h, s.ox, s.oy, s.w, s.h);
     }
     ctx.globalAlpha = 1;
+    this.decor.drawHigh(ctx, v, env, this.time);
 
     this.surface.update(dt, v, env, this.time);
     this.surface.draw(ctx, v, env, this.time);
@@ -991,6 +998,7 @@ export class Game implements ActiveHost {
     const msx = (pb.px[mid] - v.camX) * v.ppu + v.w / 2, msy = (pb.py[mid] - v.camY) * v.ppu + v.h / 2;
     const pr = pb.length * v.ppu * 0.3;
     this.lilies.draw(ctx, v, env, this.time, dt, [{ x: psx, y: psy, r: pr }, { x: msx, y: msy, r: pr }]);
+    this.decor.drawAir(ctx, v, env, this.time, dt, this.surface);
 
     this.surface.drawAir(ctx);
 

@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.8.0",
+    "title": "New lands: zen, cherry trees, kelp, lotus",
+    "changes": [
+      "The pond beyond the home garden is now a patchwork of large organic regions (a warped, soft Voronoi map): every region is one biome and neighbours melt into each other, so all biomes are spread evenly (5 to 8% each)",
+      "New biome: Zen garden, pale raked gravel under clear water with groups of one to three stones on moss islands, concentric rings raked around them and straight furrows elsewhere",
+      "New biome: Sunken cherry trees, gnarled trunks with long winding roots, a carpet of pink petals gathered in drifts on the floor, dappled shadows of the crowns, and petals fluttering down to float on the water (spring and summer, a few in autumn)",
+      "New biome: Kelp forest, a rocky floor with boulders and holdfasts where tall kelp sways in a slow current: dark stipes near the floor under the koi, wide golden blades and floats spreading at the surface over the koi, their shadows on the floor, and shafts of light slanting through",
+      "New biome: Lotus garden, dense round lotus leaves standing above the water (glaucous, cupped, finely veined, longer shadows) with big pink and white lotus flowers around a golden seed pod",
+      "Each biome now has its own water (clarity, colour, light network), driven by one table",
+      "Fixed the hourglass icon of the time skills (Eternity...), which looked like a 2 under a triangle"
+    ]
+  },
+  {
     "version": "0.7.9",
     "title": "Black launch, safer version label",
     "changes": [

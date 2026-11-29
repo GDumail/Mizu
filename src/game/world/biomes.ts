@@ -1,49 +1,105 @@
-import { fbm, hash2, smoothstep, vnoise } from '../../core/math';
+import { fbm, hash2, smoothstep, vnoise, type RGB } from '../../core/math';
 
-export const BIOMES = ['garden', 'stream', 'temple', 'ruins', 'bamboo', 'deep', 'reef', 'beach'] as const;
+export const BIOMES = ['garden', 'stream', 'temple', 'ruins', 'bamboo', 'deep', 'reef', 'beach', 'zen', 'sakura', 'kelp', 'lotus'] as const;
 export type BiomeId = (typeof BIOMES)[number];
 export type BiomeW = Record<BiomeId, number>;
 
-/** Lily pad density (none over the beach and the deep biomes), rarity luck and plant height per biome. */
-export const PAD_MUL: BiomeW = { garden: 1, stream: 0, temple: 1.3, ruins: 0.55, bamboo: 0.5, deep: 0, reef: 0, beach: 0 };
-export const LUCK_MUL: BiomeW = { garden: 1, stream: 1.1, temple: 1.25, ruins: 1.6, bamboo: 1.1, deep: 1.35, reef: 1.4, beach: 1.05 };
+const W = (o: Partial<BiomeW>): BiomeW => Object.fromEntries(BIOMES.map(b => [b, o[b] ?? 0])) as BiomeW;
 
-const out: BiomeW = { garden: 1, stream: 0, temple: 0, ruins: 0, bamboo: 0, deep: 0, reef: 0, beach: 0 };
+/** Lily pad density (none over beaches and the deep or dark biomes) and rarity luck per biome. */
+export const PAD_MUL: BiomeW = W({ garden: 1, temple: 1.3, ruins: 0.55, bamboo: 0.5, zen: 0.12, sakura: 0.6, lotus: 2 });
+export const LUCK_MUL: BiomeW = W({ garden: 1, stream: 1.1, temple: 1.25, ruins: 1.6, bamboo: 1.1, deep: 1.35, reef: 1.4, beach: 1.05, zen: 1.2, sakura: 1.25, kelp: 1.3, lotus: 1.15 });
+
+/**
+ * How the water looks over each biome: `clear` whitens the water filter, `veil` thins the water
+ * colour layer, `tint` (weighted by `tintK`) colours it and `caustic` scales the light network.
+ */
+interface WaterLook { clear: number; veil: number; tint: RGB; tintK: number; caustic: number }
+const WATER: Partial<Record<BiomeId, WaterLook>> = {
+  beach: { clear: 0.52, veil: 0.82, tint: [64, 196, 214], tintK: 0.5, caustic: 0.9 },
+  reef: { clear: 0.2, veil: 0.45, tint: [64, 196, 214], tintK: 0, caustic: 0 },
+  deep: { clear: 0, veil: 0, tint: [0, 0, 0], tintK: 0, caustic: -0.75 },
+  zen: { clear: 0.32, veil: 0.45, tint: [196, 210, 206], tintK: 0.12, caustic: 0.25 },
+  sakura: { clear: 0.46, veil: 0.66, tint: [246, 186, 208], tintK: 0.14, caustic: 0.2 },
+  kelp: { clear: -0.04, veil: -0.08, tint: [30, 112, 98], tintK: 0.42, caustic: -0.2 },
+  lotus: { clear: 0.06, veil: 0, tint: [98, 152, 102], tintK: 0.22, caustic: -0.1 },
+};
+export function waterLook(w: BiomeW) {
+  let clear = 0, veil = 0, caustic = 0, tk = 0;
+  const t: RGB = [0, 0, 0];
+  for (const b of BIOMES) {
+    const L = WATER[b], k = b === 'stream' ? 0 : w[b];
+    if (!L || !k) continue;
+    clear += L.clear * k; veil += L.veil * k; caustic += L.caustic * k;
+    if (L.tintK) { tk += L.tintK * k; t[0] += L.tint[0] * L.tintK * k; t[1] += L.tint[1] * L.tintK * k; t[2] += L.tint[2] * L.tintK * k; }
+  }
+  if (tk) { t[0] /= tk; t[1] /= tk; t[2] /= tk; }
+  return { clear, veil, caustic, tint: t, tintK: tk };
+}
+
+const out = W({ garden: 1 });
+
+// ---------------------------------------------------------------- regions
+// The pond beyond the home garden is a patchwork of large organic regions (a warped, soft
+// Voronoi): every cell is one biome, and neighbouring cells melt into each other at their borders.
+const REGION: [BiomeId, number][] = [
+  ['garden', 2], ['temple', 1], ['ruins', 1], ['bamboo', 1], ['reef', 1], ['beach', 1],
+  ['zen', 0.9], ['sakura', 1], ['kelp', 1], ['lotus', 1],
+];
+const REGION_SUM = REGION.reduce((a, r) => a + r[1], 0);
+const RCELL = 1250, RSOFT = 70;
+const regionPick = (cx: number, cy: number, seed: number): BiomeId => {
+  let h = hash2(cx, cy, seed) * REGION_SUM;
+  for (const [b, w] of REGION) if ((h -= w) < 0) return b;
+  return 'garden';
+};
+/** biome of a region cell (a cell avoids repeating its left and upper neighbours) */
+function regionOf(cx: number, cy: number): BiomeId {
+  const a = regionPick(cx, cy, 707);
+  if (a !== regionPick(cx - 1, cy, 707) && a !== regionPick(cx, cy - 1, 707)) return a;
+  return regionPick(cx, cy, 708);
+}
+const rd = new Float64Array(9);
+const rb: BiomeId[] = new Array(9);
+function regions(x: number, y: number, o: BiomeW, share: number) {
+  // organic borders: the lookup point is warped by a slow noise
+  const qx = x + 340 * (fbm(x / 700, y / 700, 611, 2) - 0.5), qy = y + 340 * (fbm(x / 700 + 9, y / 700 - 4, 612, 2) - 0.5);
+  const gx = Math.floor(qx / RCELL), gy = Math.floor(qy / RCELL);
+  let f1 = 1e9, i = 0;
+  for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++, i++) {
+    const cx = gx + ox, cy = gy + oy;
+    const px = (cx + 0.15 + 0.7 * hash2(cx, cy, 709)) * RCELL, py = (cy + 0.15 + 0.7 * hash2(cx, cy, 710)) * RCELL;
+    rd[i] = Math.hypot(qx - px, qy - py); rb[i] = regionOf(cx, cy);
+    if (rd[i] < f1) f1 = rd[i];
+  }
+  let tot = 0;
+  for (i = 0; i < 9; i++) { rd[i] = rd[i] - f1 > RSOFT * 8 ? 0 : Math.exp(-(rd[i] - f1) / RSOFT); tot += rd[i]; }
+  for (i = 0; i < 9; i++) if (rd[i]) o[rb[i]] += (rd[i] / tot) * share;
+}
 
 /**
  * Smooth biome weights at a world position (they sum to 1).
- * Large noise fields carve regions; a ridged noise line draws streams across them.
- * The area around the start is always a calm koi garden.
+ * Deep lakes come from a large depth noise, streams from a ridged noise line, and everything
+ * else from the region patchwork. The area around the start is always a calm koi garden.
  * `floor`: weights for drawing the floor. Streams are a current flowing *over* the floor, so they
  * don't take any share there: the other biomes keep their full weights (they sum to 1 without the
  * stream) and `o.stream` holds the raw current strength, used as an overlay.
  */
 export function biomeAt(x: number, y: number, o: BiomeW = out, floor = false): BiomeW {
+  for (const b of BIOMES) o[b] = 0;
   const depth = fbm(x / 1700, y / 1700, 101, 2);
-  const style = fbm(x / 2300 + 50, y / 2300, 202, 2);
   const riv = Math.abs(fbm(x / 1200, y / 1200, 303, 2) - 0.5);
   const home = smoothstep(500, 950, Math.hypot(x, y));
   let deep = smoothstep(0.4, 0.32, depth) * home;
-  let temple = smoothstep(0.6, 0.67, style) * (1 - deep) * home;
-  let ruins = smoothstep(0.4, 0.33, style) * smoothstep(0.58, 0.48, depth) * (1 - deep) * home;
-  let bamboo = smoothstep(0.57, 0.65, depth) * smoothstep(0.42, 0.47, style) * smoothstep(0.6, 0.55, style) * (1 - temple) * home;
-  // coral reefs: their own large patches of the pond, taking over whatever was there
-  const reefN = fbm(x / 1500 - 70, y / 1500 + 30, 404, 2);
-  let reef = smoothstep(0.6, 0.67, reefN) * (1 - deep) * home;
-  // beaches: shallow sandy flats, only where the lake is far from deep
-  const beachN = fbm(x / 1600 + 90, y / 1600 - 40, 505, 2);
-  let beach = smoothstep(0.6, 0.67, beachN) * smoothstep(0.45, 0.55, depth) * (1 - reef) * home;
   const streamW = smoothstep(0.03, 0.017, riv) * (1 - deep) * home;
   const stream = floor ? 0 : streamW;
   const k = 1 - stream;
-  deep *= k; reef *= k; beach *= k;
-  const kr = k * (1 - reef) * (1 - beach);
-  temple *= kr; ruins *= kr; bamboo *= kr;
-  const garden = Math.max(0, 1 - deep - temple - ruins - bamboo - stream - reef - beach);
-  const sum = garden + deep + temple + ruins + bamboo + stream + reef + beach || 1;
-  o.garden = garden / sum; o.stream = stream / sum; o.temple = temple / sum;
-  o.ruins = ruins / sum; o.bamboo = bamboo / sum; o.deep = deep / sum; o.reef = reef / sum; o.beach = beach / sum;
-  if (floor) o.stream = streamW;
+  deep *= k;
+  const land = k - deep; // what is left for the regions (and the home garden)
+  if (home > 0) regions(x, y, o, land * home);
+  o.garden += land * (1 - home);
+  o.deep = deep;
+  o.stream = floor ? streamW : stream;
   return o;
 }
 
@@ -433,6 +489,208 @@ export const beachShader: Shader = (wx, wy, _inv, c) => {
   }
 };
 
+// ---------------------------------------------------------------- zen garden
+/**
+ * Karesansui under water: pale raked gravel with mossy stones. Around every stone the rake draws
+ * concentric rings (they meet like ripples between close stones), straight furrows elsewhere.
+ */
+const ZS = 130;
+/** a zen stone: lumpy outline (cheap trig, no noise) */
+const zenEdge = (dx: number, dy: number, R: number, h1: number, h2: number) => {
+  const a = Math.atan2(dy, dx);
+  return Math.hypot(dx, dy) - R * (0.88 + 0.08 * Math.sin(3 * a + h1 * 6.28) + 0.06 * Math.sin(5 * a + h2 * 6.28));
+};
+export const zenShader: Shader = (wx, wy, inv, c) => {
+  const gx = Math.floor(wx / ZS), gy = Math.floor(wy / ZS);
+  // nearest group: its island edge (moss) and nearest stone
+  let isl = 1e9, stone = 1e9, sdx = 0, sdy = 0, sR = 1, sh = 0, mossy = false;
+  for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
+    const hx = gx + ox, hy = gy + oy;
+    if (hash2(hx, hy, 121) > 0.8) continue;
+    const cx = (hx + 0.3 + 0.4 * hash2(hx, hy, 122)) * ZS, cy = (hy + 0.3 + 0.4 * hash2(hx, hy, 123)) * ZS;
+    const n = 1 + Math.floor(hash2(hx, hy, 131) * 2.6);          // 1 to 3 stones
+    const moss = hash2(hx, hy, 132) < 0.55;
+    let groupE = 1e9;
+    for (let i = 0; i < n; i++) {
+      const R = (i === 0 ? 8 + hash2(hx, hy, 124) * 9 : 3.5 + hash2(hx + i, hy, 133) * 5);
+      const a = hash2(hx, hy + i, 134) * 6.28, off = i === 0 ? 0 : 10 + hash2(hx - i, hy, 135) * 9;
+      const dx = wx - (cx + Math.cos(a) * off), dy = (wy - (cy + Math.sin(a) * off)) * 1.15;
+      const e = zenEdge(dx, dy, R, hash2(hx, hy, 136 + i), hash2(hx, hy, 140 + i));
+      if (e < stone) { stone = e; sdx = dx; sdy = dy; sR = R; sh = hash2(hx + i, hy, 126); }
+      groupE = Math.min(groupE, e);
+    }
+    const ge = moss ? groupE - (4 + hash2(hx, hy, 137) * 5) : groupE;
+    if (ge < isl) { isl = ge; mossy = moss; }
+  }
+  if (stone < 0) {                      // a stone
+    const nx = sdx / sR, ny = sdy / sR;
+    let l = 0.96 - (nx + ny) * 0.24 + Math.min(1, -stone / sR) * 0.12;
+    if (stone > -1.1 - inv) l *= 0.62;
+    l = Math.round(l * 6) / 6;
+    const tone = 0.88 + 0.22 * sh;
+    const lichen = vnoise(wx / 3, wy / 3, 127) > 0.68 && ny < 0.2 && stone < -1.5;
+    if (lichen) { c[0] = 112 * l; c[1] = 140 * l; c[2] = 84 * l; } else { c[0] = 126 * tone * l; c[1] = 123 * tone * l; c[2] = 116 * tone * l; }
+    return;
+  }
+  if (isl < 0 && mossy) {               // moss island: soft cushions, darker hollows
+    const m = vnoise(wx / 2.5, wy / 2.5, 138);
+    let l = 0.92 + 0.18 * m;
+    if (stone < 2) l *= 0.75;                   // shadow at the foot of the stones
+    if (isl > -1.2) l *= 0.82;                  // island rim
+    l = Math.round(l * 8) / 8;
+    c[0] = 92 * l; c[1] = 128 * l; c[2] = 66 * l;
+    return;
+  }
+  const ph = isl < 30 ? isl / 4.2 : wy / 4.2;  // rings around the groups, straight furrows elsewhere
+  const f = ph - Math.floor(ph);
+  let l = f < 0.32 ? 0.8 : f < 0.5 ? 1.07 : 1;
+  if (isl < 2.5) l *= 0.8;                     // contact shadow
+  const gr = hash2(Math.floor(wx), Math.floor(wy), 129);
+  if (gr > 0.93) l *= 0.92; else if (gr < 0.04) l *= 1.05;
+  l *= 0.96 + 0.08 * fbm(wx / 160, wy / 160, 130, 2);
+  c[0] = 218 * l; c[1] = 214 * l; c[2] = 202 * l;
+};
+
+// ---------------------------------------------------------------- sunken cherry trees
+/**
+ * Old cherry trees standing in the water: gnarled trunks with furrowed bark and long winding roots
+ * over a warm loam with mossy patches (their petals are drawn live, by season).
+ */
+export const SAKURA_CELL = 170;
+export function sakuraTree(hx: number, hy: number) {
+  if (hash2(hx, hy, 142) > 0.75) return null;
+  return { x: (hx + 0.3 + 0.4 * hash2(hx, hy, 143)) * SAKURA_CELL, y: (hy + 0.3 + 0.4 * hash2(hx, hy, 144)) * SAKURA_CELL, r: 8 + hash2(hx, hy, 145) * 7, seed: hash2(hx, hy, 150) };
+}
+export const sakuraShader: Shader = (wx, wy, inv, c) => {
+  const n = fbm(wx / 60, wy / 60, 140, 3);
+  let r = 98, g = 72, b = 66, l = 0.9 + 0.2 * n;            // deep warm loam: the petals glow on it
+  const m = fbm(wx / 30 + 5, wy / 30, 141, 2);
+  if (m > 0.7) { r = 104; g = 112; b = 80; }                // moss
+  const gx = Math.floor(wx / SAKURA_CELL), gy = Math.floor(wy / SAKURA_CELL);
+  let rootL = 0, barkL = 0, shadow = 0;
+  for (let oy = -1; oy <= 1 && !barkL; oy++) for (let ox = -1; ox <= 1; ox++) {
+    const hx = gx + ox, hy = gy + oy;
+    const t = sakuraTree(hx, hy);
+    if (!t) continue;
+    const dx = wx - t.x, dy = wy - t.y, d = Math.hypot(dx, dy), Rt = t.r;
+    if (d > Rt * 6.6) continue;
+    const ang = Math.atan2(dy, dx);
+    const edge = Rt * (0.86 + 0.22 * vnoise(Math.cos(ang) * 2 + hx * 5, Math.sin(ang) * 2 + hy * 5, 146));
+    if (d < edge) {                                         // trunk: furrowed bark, lit from the top-left
+      let tl = 0.98 - (dx + dy) / edge * 0.2;
+      if (Math.sin(ang * 13 + d * 0.35 + hx) > 0.55) tl *= 0.78;
+      if (d > edge - 1.2 - inv) tl *= 0.62;
+      barkL = tl; break;
+    }
+    const N = 4 + Math.floor(hash2(hx, hy, 147) * 3), base = hash2(hx, hy, 148) * 6.283, step = 6.283 / N;
+    const Lmax = Rt * (4.2 + 2.6 * hash2(hx, hy, 149));
+    if (d >= Lmax) continue;
+    const i0 = Math.round((ang - base) / step);
+    for (let j = -1; j <= 1; j++) {
+      const ii = i0 + j;
+      const L = Lmax * (0.6 + 0.4 * hash2(hx + ii, hy, 152));
+      if (d >= L) continue;
+      // main root: winds more and more as it goes, thick at the trunk, tapering to a point
+      const ra = base + ii * step + (0.55 * Math.sin(d * 0.05 + ii * 2.1 + hx) + 0.25 * Math.sin(d * 0.13 + ii)) * (d / L);
+      let da = ang - ra; da = Math.atan2(Math.sin(da), Math.cos(da));
+      const lat = d * Math.abs(da), w = Rt * 0.62 * Math.pow(1 - d / L, 0.8) + 0.7;
+      if (lat < w) { const ac = lat / w; rootL = Math.max(rootL, (1.1 - 0.45 * ac * ac) * (da < 0 ? 1.05 : 0.9)); continue; }
+      if (lat < w + 1.6) shadow = Math.max(shadow, 0.28);
+      // a side root branching off halfway
+      const bs = L * 0.4;
+      if (d > bs && d < L * 0.95) {
+        const side = hash2(hx, ii, 153) < 0.5 ? -1 : 1;
+        const rb = ra + side * 0.5 * ((d - bs) / (L * 0.55));
+        let db = ang - rb; db = Math.atan2(Math.sin(db), Math.cos(db));
+        const lb = d * Math.abs(db), wb = Rt * 0.25 * (1 - (d - bs) / (L * 0.6)) + 0.5;
+        if (lb < wb) rootL = Math.max(rootL, (1.05 - 0.4 * (lb / wb) ** 2) * (db < 0 ? 1.05 : 0.9));
+        else if (lb < wb + 1.2) shadow = Math.max(shadow, 0.22);
+      }
+    }
+  }
+  if (barkL) { const q = Math.round(barkL * 7) / 7; c[0] = 88 * q; c[1] = 64 * q; c[2] = 56 * q; return; }
+  if (rootL) { const q = Math.round(rootL * 7) / 7; c[0] = 124 * q; c[1] = 92 * q; c[2] = 72 * q; return; }
+  const gr = hash2(Math.floor(wx), Math.floor(wy), 151);
+  if (gr > 0.94) l *= 0.9; else if (gr < 0.03) l *= 1.08;
+  l *= 1 - shadow;
+  c[0] = r * l; c[1] = g * l; c[2] = b * l;
+};
+
+// ---------------------------------------------------------------- kelp forest
+/** Kelp anchors (holdfasts), shared by the floor and the swaying kelp drawn over it. */
+export const KC = 34;
+export function kelpAnchor(hx: number, hy: number) {
+  if (hash2(hx, hy, 160) > 0.5) return null;
+  return { x: (hx + 0.2 + 0.6 * hash2(hx, hy, 161)) * KC, y: (hy + 0.2 + 0.6 * hash2(hx, hy, 162)) * KC, len: 70 + hash2(hx, hy, 163) * 90, seed: hash2(hx, hy, 164) };
+}
+/** Rocky green-brown floor of a kelp forest: boulders, pale sand channels and tangled holdfasts. */
+export const kelpShader: Shader = (wx, wy, inv, c) => {
+  const n = fbm(wx / 50, wy / 50, 165, 3);
+  let r = 64, g = 84, b = 70, l = 0.86 + 0.26 * n;
+  const sch = fbm(wx / 140, wy / 140, 166, 2);
+  if (sch > 0.6) { const t = smoothstep(0.6, 0.66, sch); r += 86 * t; g += 58 * t; b += 40 * t; }
+  // boulders
+  const RS = 56, rx = Math.floor(wx / RS), ry = Math.floor(wy / RS);
+  for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
+    const hx = rx + ox, hy = ry + oy;
+    if (hash2(hx, hy, 168) > 0.42) continue;
+    const cx = (hx + 0.25 + 0.5 * hash2(hx, hy, 169)) * RS, cy = (hy + 0.25 + 0.5 * hash2(hx, hy, 170)) * RS;
+    const R = 7 + hash2(hx, hy, 171) * 10, dx = wx - cx, dy = wy - cy, d = Math.hypot(dx, dy);
+    const a = Math.atan2(dy, dx), e = R * (0.82 + 0.3 * vnoise(Math.cos(a) * 2 + hx, Math.sin(a) * 2 + hy, 172));
+    if (d < e) {
+      let q = 0.9 - (dx + dy) / e * 0.26 + (1 - d / e) * 0.1;
+      if (d > e - 1.2 - inv) q *= 0.6;
+      q = Math.round(q * 6) / 6;
+      const algae = vnoise(wx / 5, wy / 5, 173) > 0.55;
+      c[0] = (algae ? 70 : 104) * q; c[1] = (algae ? 104 : 108) * q; c[2] = (algae ? 64 : 100) * q;
+      return;
+    } else if (d < e + 3) l *= 0.8;
+  }
+  // holdfasts: tangled brown roots where each kelp is anchored
+  const gx = Math.floor(wx / KC), gy = Math.floor(wy / KC);
+  for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
+    const k = kelpAnchor(gx + ox, gy + oy);
+    if (!k) continue;
+    const d = Math.hypot(wx - k.x, wy - k.y);
+    if (d < 4.6 && hash2(Math.floor(wx), Math.floor(wy), 167) > 0.3) {
+      const q = 1.08 - d / 9;
+      c[0] = 104 * q; c[1] = 80 * q; c[2] = 46 * q; return;
+    } else if (d < 6.5) l *= 0.82;
+  }
+  const gr = hash2(Math.floor(wx), Math.floor(wy), 174);
+  if (gr > 0.94) l *= 0.88; else if (gr < 0.03) l *= 1.1;
+  c[0] = r * l; c[1] = g * l; c[2] = b * l;
+};
+
+// ---------------------------------------------------------------- lotus garden
+/** Soft olive mud under the lotus: darker pockets, clumps of rising stalks and fallen leaf scraps. */
+export const lotusShader: Shader = (wx, wy, _inv, c) => {
+  const n = fbm(wx / 70, wy / 70, 175, 3), m = fbm(wx / 22, wy / 22, 176, 2);
+  let r = 106, g = 104, b = 72, l = 0.9 + 0.2 * n;
+  if (m < 0.38) { r = 88; g = 86; b = 60; }
+  // clumps of stalks rising to the leaves
+  const S = 9, sx = Math.floor(wx / S), sy = Math.floor(wy / S);
+  if (fbm(sx * S / 120, sy * S / 120, 177, 2) > 0.48 && hash2(sx, sy, 178) < 0.5) {
+    const cx = (sx + 0.3 + 0.4 * hash2(sx, sy, 179)) * S, cy = (sy + 0.3 + 0.4 * hash2(sx, sy, 180)) * S;
+    const d = Math.hypot(wx - cx, wy - cy);
+    if (d < 1.4) { const q = d < 0.7 ? 1.15 : 0.95; c[0] = 64 * q; c[1] = 96 * q; c[2] = 52 * q; return; }
+    if (d < 2.4) l *= 0.82;
+  }
+  // fallen leaf scraps
+  const F = 30, fx = Math.floor(wx / F), fy = Math.floor(wy / F);
+  if (hash2(fx, fy, 181) < 0.35) {
+    const cx = (fx + 0.2 + 0.6 * hash2(fx, fy, 182)) * F, cy = (fy + 0.2 + 0.6 * hash2(fx, fy, 183)) * F;
+    const a = hash2(fx, fy, 184) * 3.14, ca = Math.cos(a), sa = Math.sin(a);
+    const dx = wx - cx, dy = wy - cy, u = (dx * ca + dy * sa) / 4.2, v = (-dx * sa + dy * ca) / 2;
+    const q = u * u + v * v;
+    if (q < 1) { const k = q > 0.6 ? 0.8 : 1; c[0] = 132 * k; c[1] = 100 * k; c[2] = 58 * k; return; }
+  }
+  const gr = hash2(Math.floor(wx), Math.floor(wy), 185);
+  if (gr > 0.95) l *= 0.9; else if (gr < 0.03) l *= 1.08;
+  c[0] = r * l; c[1] = g * l; c[2] = b * l;
+};
+
 export const SHADERS: Partial<Record<BiomeId, Shader>> = {
   deep: deepShader, stream: streamShader, temple: templeShader, ruins: ruinsShader, bamboo: bambooShader, reef: reefShader, beach: beachShader,
+  zen: zenShader, sakura: sakuraShader, kelp: kelpShader, lotus: lotusShader,
 };
