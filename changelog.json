@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.3.8",
+    "title": "Labels that move with the colour",
+    "changes": [
+      "Filter chip labels (∞, favourite star and numbers) no longer pop at the end of the animation: a white copy of the label rides on the colour layer and grows and fades in with it, while the dark label fades out in step"
+    ]
+  },
+  {
     "version": "0.3.7",
     "title": "Silky filter chips",
     "changes": [

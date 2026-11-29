@@ -434,3 +434,10 @@ button { font: inherit; color: inherit; }
 /* backgrounds no longer change on selection: only the fill layer does */
 .coll-tabs .sel, .coll-tabs .favchip.sel, .coll-tabs .allchip.sel { background: var(--paper); color: inherit; }
 .coll-tabs .chip.sel { background: linear-gradient(var(--paper), var(--paper)) padding-box, var(--rgc, var(--rg)) border-box; text-shadow: none; }
+
+/* chip labels: the white label lives inside the fill layer; the dark one fades out in step */
+.coll-tabs .cbtn .fill { display: grid; place-items: center; z-index: 1; }
+.coll-tabs .cbtn .lbl { transition: opacity .32s ease; }
+.coll-tabs .cbtn.sel > .lbl { opacity: 0; color: var(--ink); text-shadow: none; }
+.coll-tabs .favchip.sel > .lbl { color: #e0a417; }
+.coll-tabs .cbtn .lbl.on { color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.25); opacity: 1; }

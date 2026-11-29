@@ -76,7 +76,8 @@ export class Collection {
     const add = (key: string, label: string, cls: string, onClick: () => void) => {
       const b = cbtn('', 'sm ' + cls);
       // the selected colour lives on its own layer so it can fade in (gradients can't be transitioned)
-      b.innerHTML = `<i class="fill"></i><b class="lbl">${label}</b>`;
+      // dark label underneath, white copy riding on the colour layer: both move together, nothing snaps
+      b.innerHTML = `<b class="lbl">${label}</b><i class="fill"><b class="lbl on">${label}</b></i>`;
       b.onclick = onClick;
       this.chips.set(key, b);
       this.tabs.appendChild(b);
@@ -110,8 +111,9 @@ export class Collection {
     const all = this.game.save.koi;
     const sel = this.filter === -1 ? 'all' : this.filter === 'fav' ? 'fav' : 'r' + this.filter;
     for (const [k, b] of this.chips) b.classList.toggle('sel', k === sel);
-    this.chips.get('fav')!.querySelector('.lbl span')!.textContent = String(all.filter(k => k.fav).length);
-    RARITIES.forEach((_, r) => { this.chips.get('r' + r)!.querySelector('.lbl span')!.textContent = String(all.filter(k => speciesById(k.uid).rarity === r).length); });
+    const favN = String(all.filter(k => k.fav).length);
+    this.chips.get('fav')!.querySelectorAll('.lbl span').forEach(s => { s.textContent = favN; });
+    RARITIES.forEach((_, r) => { const n = String(all.filter(k => speciesById(k.uid).rarity === r).length); this.chips.get('r' + r)!.querySelectorAll('.lbl span').forEach(s => { s.textContent = n; }); });
     this.sortBtn.textContent = t(('coll.sort.' + this.sort) as Key);
   }
 
