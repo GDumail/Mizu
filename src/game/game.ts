@@ -469,7 +469,7 @@ export class Game implements ActiveHost {
 
   slowWorld(factor: number, seconds: number) {
     this.fx.slowT = seconds; this.fx.slowK = factor;
-    diag.event('timeHeld', { k: factor, s: Math.round(seconds * 10) / 10 });
+    diag.event('timeHeld', { f: factor, s: Math.round(seconds * 10) / 10 });
     const p = this.player.body;
     for (let i = 0; i < 3; i++) setTimeout(() => this.surface.ripple(p.x, p.y, p.length * (2.4 - i * 0.6), 1, 2.2), i * 200);
     sound.chime(false);

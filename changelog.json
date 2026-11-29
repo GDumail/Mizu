@@ -1,5 +1,15 @@
 [
   {
+    "version": "1.1.1",
+    "title": "No more slowdowns in the mangrove",
+    "changes": [
+      "Fixed the heavy slowdowns in the mangrove (down to ~8 frames per second on a phone), found thanks to a journal sent from a phone: the cache of tree crowns held 60 crowns and was emptied whenever it got full, but a zoomed-out view of the mangrove (big koi) shows 70 to 100 trees, so every crown was redrawn pixel by pixel on every frame (~70-100 ms)",
+      "The crown cache now holds 180 crowns and drops only the ones seen least recently, one by one, instead of emptying itself",
+      "When a whole grove comes into view, at most 3 new crowns are drawn per frame, so entering the mangrove no longer freezes the game for a moment",
+      "The journal now counts the crowns drawn, and the held-time event no longer overwrites its own event name"
+    ]
+  },
+  {
     "version": "1.1.0",
     "title": "Diagnostics journal",
     "changes": [

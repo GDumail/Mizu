@@ -53,6 +53,8 @@ export class BiomeDecor {
   private high = new PixelLayer();
   private wc = new WeightCache();
   private canopy = new Map<string, HTMLCanvasElement>();
+  /** new crowns that may still be drawn this frame */
+  private canopyBudget = 0;
   private air: AirPetal[] = [];
   private airAcc = 0;
   /** strongest weight of each biome around the view this frame (cheap gate) */
@@ -142,6 +144,7 @@ export class BiomeDecor {
 
   /** Over the koi: kelp spreading at the surface, crowns' shadows. Drawn after the koi. */
   drawHigh(ctx: CanvasRenderingContext2D, v: View, env: Environment, time: number) {
+    this.canopyBudget = 3;
     if (this.vw.kelp > 0.02) {
       const L = this.high;
       L.resize(v.w, v.h);
@@ -157,6 +160,7 @@ export class BiomeDecor {
       const sun = (0.35 + 0.65 * env.daylight) * (1 - env.weather.cloud * 0.6);
       for (const t of this.mangroves) {
         const cv = this.canopyOf(t);
+        if (!cv) continue;
         const sw = Math.sin(time * 0.45 + t.seed * 9) * 1.5;
         ctx.globalAlpha = 0.22 * sun * Math.min(1, t.w * 1.5);
         ctx.drawImage(cv, Math.round(this.sx(v, t.x + 4 + sw) - cv.width / 2), Math.round(this.sy(v, t.y + 6) - cv.height / 2));
@@ -168,6 +172,7 @@ export class BiomeDecor {
       const sun = (0.35 + 0.65 * env.daylight) * (1 - env.weather.cloud * 0.6);
       for (const t of this.trees) {
         const cv = this.canopyOf(t);
+        if (!cv) continue;
         const sw = Math.sin(time * 0.4 + t.seed * 9) * 2, sw2 = Math.cos(time * 0.33 + t.seed * 5) * 1.5;
         ctx.globalAlpha = 0.17 * leaf * sun * Math.min(1, t.w * 1.5);
         ctx.drawImage(cv, Math.round(this.sx(v, t.x + 4 + sw) - cv.width / 2), Math.round(this.sy(v, t.y + 6 + sw2) - cv.height / 2));
@@ -523,9 +528,20 @@ export class BiomeDecor {
   }
 
   /** dappled shadow of a cherry crown: a cluster of soft lobes with light breaking through */
-  private canopyOf(t: Tree): HTMLCanvasElement {
+  /**
+   * The crown of one tree (cached). A whole grove can come into view at once (a zoomed-out view
+   * of the mangrove holds ~70 trees), so only a few new crowns are drawn per frame: the others
+   * wait a frame or two. Returns null for a crown not drawn yet.
+   */
+  private canopyOf(t: Tree): HTMLCanvasElement | null {
     let cv = this.canopy.get(t.key);
-    if (cv) return cv;
+    if (cv) {
+      // most recently used last, so the oldest crowns are the ones dropped
+      this.canopy.delete(t.key); this.canopy.set(t.key, cv);
+      return cv;
+    }
+    if (this.canopyBudget <= 0) return null;
+    this.canopyBudget--;
     const R = Math.round(t.r), size = R * 2 + 4, c = size / 2;
     cv = document.createElement('canvas');
     cv.width = cv.height = size;
@@ -546,8 +562,11 @@ export class BiomeDecor {
       img.data[k] = 10; img.data[k + 1] = 26; img.data[k + 2] = 30; img.data[k + 3] = fleck > 0.52 ? 130 : 255;
     }
     ctx.putImageData(img, 0, 0);
-    if (this.canopy.size > 60) this.canopy.clear();
+    // drop the least recently seen crowns one by one (never the whole cache: emptying it while
+    // more trees than it holds were in view rebuilt every crown on every frame)
+    while (this.canopy.size >= 180) this.canopy.delete(this.canopy.keys().next().value!);
     this.canopy.set(t.key, cv);
+    diag.count('canopy');
     return cv;
   }
 }
