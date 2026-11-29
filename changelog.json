@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.7.8",
+    "title": "Teleports land in a ready zone",
+    "changes": [
+      "When the koi teleports, the floor of the destination (and the stretch the camera brakes through) is built while the koi is still in the old zone",
+      "The dissolve slows right down near its end until the destination is fully built, then the koi leaves: it always reappears in a completely loaded zone",
+      "Destination chunks are built first by the floor workers and can't be evicted before the koi arrives; a 2.5 s safety cap keeps a teleport from ever hanging"
+    ]
+  },
+  {
     "version": "0.7.7",
     "title": "Bigger shells and starfish",
     "changes": [

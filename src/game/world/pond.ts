@@ -25,6 +25,29 @@ export class PondFloor {
   private pending = new Set<string>();
   private lastCam: { x: number; y: number } | null = null;
   private vel = { x: 0, y: 0 };
+  /** chunks wanted ahead of time (a teleport destination), built first and never evicted */
+  private pre = new Set<string>();
+  private lastQ = 1;
+
+  /**
+   * Ask for the floor of a whole view centred on each point (world units), before the camera gets
+   * there. Pass an empty list to release them.
+   */
+  preload(points: { x: number; y: number }[], v: View) {
+    this.pre.clear();
+    const halfW = v.w / 2 / v.ppu + 2, halfH = v.h / 2 / v.ppu + 2;
+    for (const p of points) {
+      const c0 = Math.floor((p.x * FLOOR_PARALLAX - halfW) / FC), c1 = Math.floor((p.x * FLOOR_PARALLAX + halfW) / FC);
+      const r0 = Math.floor((p.y * FLOOR_PARALLAX - halfH) / FC), r1 = Math.floor((p.y * FLOOR_PARALLAX + halfH) / FC);
+      for (let cy = r0; cy <= r1; cy++) for (let cx = c0; cx <= c1; cx++) this.pre.add(cx + ',' + cy);
+    }
+  }
+
+  /** true once every preloaded chunk is built at the current pixel density */
+  preloaded() {
+    for (const k of this.pre) { const ch = this.cache.get(k); if (!ch || ch.q !== this.lastQ) return false; }
+    return true;
+  }
 
   constructor() {
     try {
@@ -77,6 +100,7 @@ export class PondFloor {
     // Zoom changes (level-ups) no longer wipe the cache: chunks built at the previous zoom keep being
     // drawn (scaled) while fresh ones are rebuilt within a small time budget, so nothing hitches.
     const q = this.quant(v.ppu);
+    this.lastQ = q;
     const t0 = performance.now();
     let staleRebuilds = 1;
     const camX = v.camX * FLOOR_PARALLAX, camY = v.camY * FLOOR_PARALLAX;
@@ -112,6 +136,15 @@ export class PondFloor {
       if (ch) { ctx.drawImage(ch.canvas, sx, sy, ex - sx, ey - sy); plants.push(...ch.plants); }
       else { ctx.fillStyle = '#9c9878'; ctx.fillRect(sx, sy, ex - sx, ey - sy); }
     }
+    // preloaded chunks first (teleport destination); without workers, build them within a budget
+    for (const k of this.pre) {
+      const [cx, cy] = k.split(',').map(Number);
+      if (pooled) ask(cx, cy, -1);
+      else {
+        const ch = this.cache.get(k);
+        if ((!ch || ch.q !== q) && performance.now() - t0 < 8) this.cache.set(k, this.build(cx, cy, q));
+      }
+    }
     if (pooled) {
       // prefetch: one chunk all around, plus up to ~1.2 s of travel ahead
       const ax = Math.max(-8, Math.min(8, this.vel.x * 72 / FC)), ay = Math.max(-8, Math.min(8, this.vel.y * 72 / FC));
@@ -134,7 +167,7 @@ export class PondFloor {
     if (this.cache.size > 320) {
       for (const k of this.cache.keys()) {
         const [x, y] = k.split(',').map(Number);
-        if (x < c0 - 10 || x > c1 + 10 || y < r0 - 10 || y > r1 + 10) this.cache.delete(k);
+        if ((x < c0 - 10 || x > c1 + 10 || y < r0 - 10 || y > r1 + 10) && !this.pre.has(k)) this.cache.delete(k);
       }
     }
     // plants

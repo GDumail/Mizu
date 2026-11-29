@@ -271,7 +271,7 @@ export class Game implements ActiveHost {
    * rushes toward the destination with speed streaks, then the koi reassembles pixel by pixel
    * (head first). Far warps skip the middle of the journey under a water veil.
    */
-  private tp: { ph: 0 | 1 | 2; t: number; fx: number; fy: number; tx: number; ty: number; ang: number; dur: number; seg: number; far: boolean; last: number; jumped: boolean; pcx: number; pcy: number; spd: number } | null = null;
+  private tp: { ph: 0 | 1 | 2; t: number; fx: number; fy: number; tx: number; ty: number; ang: number; dur: number; seg: number; far: boolean; last: number; jumped: boolean; pcx: number; pcy: number; spd: number; wait: number } | null = null;
   private tpCv = document.createElement('canvas');
   private tpImg: ImageData | null = null;
   private static TP_OUT = 0.17;
@@ -283,8 +283,11 @@ export class Game implements ActiveHost {
     const dist = Math.hypot(nx - p.x, ny - p.y);
     this.tp = {
       ph: 0, t: 0, fx: 0, fy: 0, tx: nx, ty: ny, ang: Math.atan2(ny - p.y, nx - p.x),
-      dur: far ? 0.62 : 0.28, seg: far ? Math.min(dist / 2, p.length * 7) : dist / 2, far, last: 0, jumped: false, pcx: 0, pcy: 0, spd: 0,
+      dur: far ? 0.62 : 0.28, seg: far ? Math.min(dist / 2, p.length * 7) : dist / 2, far, last: 0, jumped: false, pcx: 0, pcy: 0, spd: 0, wait: 0,
     };
+    // build the destination (and the stretch the camera brakes through) while the koi is still here
+    const seg = this.tp.seg, ang = this.tp.ang;
+    this.floor.preload([{ x: nx, y: ny }, { x: nx - Math.cos(ang) * seg, y: ny - Math.sin(ang) * seg }], this.view);
     this.surface.ripple(p.x, p.y, p.length * 0.5, 1, 1);
     sound.chime(true);
   }
@@ -292,15 +295,22 @@ export class Game implements ActiveHost {
   private updateTeleport(dt: number) {
     const tp = this.tp!, p = this.player.body;
     const ux = Math.cos(tp.ang), uy = Math.sin(tp.ang);
-    tp.t += dt;
     if (tp.ph === 0) {
-      if (tp.t < Game.TP_OUT) return;
+      // the koi only leaves once its destination is fully built: near the end of the dissolve,
+      // time slows right down until the floor is ready (with a safety cap)
+      const ready = this.floor.preloaded();
+      if (!ready) tp.wait += dt;
+      const slow = !ready && tp.wait < 2.5 && tp.t > Game.TP_OUT * 0.55;
+      tp.t += dt * (slow ? 0.08 : 1);
+      if (tp.t < Game.TP_OUT || (!ready && tp.wait < 2.5)) return;
+
       // dissolved: the koi now travels as light, the camera rushes after it
       tp.ph = 1; tp.t = 0;
       tp.fx = this.cam.x; tp.fy = this.cam.y; tp.pcx = this.cam.x; tp.pcy = this.cam.y;
       sound.swish(1);
       return;
     }
+    tp.t += dt;
     if (tp.ph === 1) {
       const u = clamp(tp.t / tp.dur, 0, 1);
       let cx: number, cy: number;
@@ -338,6 +348,7 @@ export class Game implements ActiveHost {
       if (u < 1) return;
       // arrive: reassemble
       tp.ph = 2; tp.t = 0; tp.last = 0;
+      this.floor.preload([], this.view); // arrived: back to ordinary chunks
       this.cam.x = tp.tx; this.cam.y = tp.ty;
       const mid = Math.floor(BODY_MID);
       for (let i = 0; i < 36; i++) {
