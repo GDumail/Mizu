@@ -35,7 +35,6 @@ export interface SaveData {
   pos: { x: number; y: number };
   playTime: number;
   hints?: string[];   // one-time tips already shown
-  secrets?: string[]; // secret places already found
   /** the personal garden: its koi, and eggs ripening (hatch at `at` seconds of play) */
   garden?: { koi: string[]; eggs?: { pair: [string, string]; at: number; seed: number } };
   /** koi born in the garden, with their parents (their look is inherited) */

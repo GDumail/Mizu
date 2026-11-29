@@ -40,8 +40,6 @@ game.onBiome = b => hud.toast(t('biome.zone'), t(('biome.' + (b === 'frost' && g
 // fireworks are heard a moment after they are seen
 game.sky.onBurst = (delay, size) => sound.firework(delay, size);
 game.onJet = () => hud.toast(t('jet.small'), t('jet.big'));
-// a secret place: its name, and the blessing it grants
-game.onSecret = kind => hud.toast(`${t('secret.found')} · ${t(('secret.b' + kind) as Parameters<typeof t>[0])}`, t(('secret.' + kind) as Parameters<typeof t>[0]));
 const actions = new ActionBar(ui, game);
 const collection = new Collection(ui, game);
 collection.onClose = () => { game.paused = false; game.input.enabled = true; };

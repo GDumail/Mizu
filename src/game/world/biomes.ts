@@ -1,6 +1,6 @@
 import { fbm, hash2, smoothstep, vnoise, type RGB } from '../../core/math';
 
-export const BIOMES = ['garden', 'stream', 'temple', 'ruins', 'bamboo', 'deep', 'reef', 'beach', 'zen', 'sakura', 'kelp', 'lotus', 'onsen', 'crystal', 'village', 'mangrove', 'frost', 'victoria'] as const;
+export const BIOMES = ['garden', 'stream', 'temple', 'ruins', 'bamboo', 'deep', 'reef', 'beach', 'zen', 'sakura', 'kelp', 'lotus', 'crystal', 'village', 'mangrove', 'frost', 'victoria'] as const;
 export type BiomeId = (typeof BIOMES)[number];
 export type BiomeW = Record<BiomeId, number>;
 
@@ -8,7 +8,7 @@ const W = (o: Partial<BiomeW>): BiomeW => Object.fromEntries(BIOMES.map(b => [b,
 
 /** Lily pad density (none over beaches and the deep or dark biomes) and rarity luck per biome. */
 export const PAD_MUL: BiomeW = W({ garden: 1, temple: 1.3, ruins: 0.55, bamboo: 0.5, zen: 0.12, sakura: 0.6, lotus: 2, village: 0.22, mangrove: 0.35, frost: 0.15 });
-export const LUCK_MUL: BiomeW = W({ garden: 1, stream: 1.1, temple: 1.25, ruins: 1.6, bamboo: 1.1, deep: 1.35, reef: 1.4, beach: 1.05, zen: 1.2, sakura: 1.25, kelp: 1.3, lotus: 1.15, onsen: 1.3, crystal: 1.6, village: 1.5, mangrove: 1.2, frost: 1.3, victoria: 1.2 });
+export const LUCK_MUL: BiomeW = W({ garden: 1, stream: 1.1, temple: 1.25, ruins: 1.6, bamboo: 1.1, deep: 1.35, reef: 1.4, beach: 1.05, zen: 1.2, sakura: 1.25, kelp: 1.3, lotus: 1.15, crystal: 1.6, village: 1.5, mangrove: 1.2, frost: 1.3, victoria: 1.2 });
 
 /**
  * How the water looks over each biome: `clear` whitens the water filter, `veil` thins the water
@@ -23,7 +23,6 @@ const WATER: Partial<Record<BiomeId, WaterLook>> = {
   sakura: { clear: 0.46, veil: 0.66, tint: [246, 186, 208], tintK: 0.14, caustic: 0.2 },
   kelp: { clear: -0.04, veil: -0.08, tint: [30, 112, 98], tintK: 0.42, caustic: -0.2 },
   lotus: { clear: 0.06, veil: 0, tint: [98, 152, 102], tintK: 0.22, caustic: -0.1 },
-  onsen: { clear: 0.36, veil: -0.25, tint: [176, 232, 224], tintK: 0.85, caustic: 0.15 },
   crystal: { clear: -0.14, veil: -0.2, tint: [24, 36, 76], tintK: 0.7, caustic: -0.6 },
   village: { clear: 0.16, veil: 0.28, tint: [70, 118, 126], tintK: 0.22, caustic: -0.1 },
   mangrove: { clear: 0.22, veil: 0.32, tint: [222, 172, 78], tintK: 0.5, caustic: 0.25 },
@@ -50,7 +49,7 @@ const out = W({ garden: 1 });
 // Voronoi): every cell is one biome, and neighbouring cells melt into each other at their borders.
 const REGION: [BiomeId, number][] = [
   ['garden', 2], ['temple', 1], ['ruins', 1], ['bamboo', 1], ['reef', 1], ['beach', 1],
-  ['zen', 0.9], ['sakura', 1], ['kelp', 1], ['lotus', 1], ['onsen', 0.8], ['crystal', 0.8], ['village', 0.8],
+  ['zen', 0.9], ['sakura', 1], ['kelp', 1], ['lotus', 1], ['crystal', 0.8], ['village', 0.8],
   ['mangrove', 0.85], ['frost', 0.85], ['victoria', 0.85],
 ];
 const REGION_SUM = REGION.reduce((a, r) => a + r[1], 0);
@@ -117,6 +116,14 @@ export function dominant(w: BiomeW): BiomeId {
 }
 
 export const weighted = (w: BiomeW, table: BiomeW) => BIOMES.reduce((a, b) => a + w[b] * table[b], 0);
+
+/** how strong a stream runs at a point (cheap: no region lookup), 0..1 */
+export function streamAt(x: number, y: number): number {
+  const depth = fbm(x / 1700, y / 1700, 101, 2);
+  const riv = Math.abs(fbm(x / 1200, y / 1200, 303, 2) - 0.5);
+  const home = smoothstep(500, 950, Math.hypot(x, y));
+  return smoothstep(0.03, 0.017, riv) * (1 - smoothstep(0.4, 0.32, depth) * home) * home;
+}
 
 // ---------------------------------------------------------------- carrier currents
 /**

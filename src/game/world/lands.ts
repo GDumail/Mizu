@@ -1,4 +1,4 @@
-import { fbm, hash2, mix, smoothstep, vnoise, type RGB } from '../../core/math';
+import { fbm, hash2, vnoise, type RGB } from '../../core/math';
 import type { Shader } from './biomes';
 
 // Floors of the later biomes, and the fixed features they share with the live decor
@@ -6,56 +6,6 @@ import type { Shader } from './biomes';
 // cell, so the floor workers and the main thread always agree on where things are.
 
 const TAU = Math.PI * 2;
-
-// ================================================================ hot springs
-export const VENT_CELL = 74;
-/** a hot spring vent (shared by the floor and the steam / bubbles) */
-export function onsenVent(hx: number, hy: number) {
-  if (hash2(hx, hy, 301) > 0.55) return null;
-  return { x: (hx + 0.25 + 0.5 * hash2(hx, hy, 302)) * VENT_CELL, y: (hy + 0.25 + 0.5 * hash2(hx, hy, 303)) * VENT_CELL, r: 3 + hash2(hx, hy, 304) * 3, seed: hash2(hx, hy, 305) };
-}
-const SINTER: RGB[] = [[240, 234, 206], [234, 212, 156], [224, 180, 104], [208, 144, 84], [170, 116, 82]];
-/**
- * Volcanic floor: dark cracked basalt with rusty stains; around every vent, terraces of mineral
- * crust in bands of cream, ochre and orange, and the vent itself, a pale glowing turquoise.
- */
-export const onsenShader: Shader = (wx, wy, _inv, c) => {
-  const n = fbm(wx / 40, wy / 40, 306, 3);
-  let r = 74, g = 68, b = 66, l = 0.84 + 0.3 * n;
-  const stain = fbm(wx / 90 + 3, wy / 90, 307, 2);
-  if (stain > 0.6) { const t = smoothstep(0.6, 0.72, stain); r += 64 * t; g += 18 * t; b -= 8 * t; }
-  if (Math.abs(vnoise(wx / 14, wy / 14, 308) - 0.5) < 0.035) l *= 0.7;          // cracks
-  const gr = hash2(Math.floor(wx), Math.floor(wy), 309);
-  if (gr > 0.95) l *= 1.15; else if (gr < 0.04) l *= 0.85;
-  const gx = Math.floor(wx / VENT_CELL), gy = Math.floor(wy / VENT_CELL);
-  let bd = 1e9, vr = 1;
-  for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
-    const v = onsenVent(gx + ox, gy + oy);
-    if (!v) continue;
-    const an = Math.atan2(wy - v.y, wx - v.x);
-    const wob = 1 + 0.1 * Math.sin(an * 2 + v.seed * 9) + 0.06 * Math.sin(an * 3 + v.seed * 4) + 0.05 * (vnoise(wx / 5, wy / 5, 311) - 0.5);
-    const d = Math.hypot(wx - v.x, wy - v.y) / wob;
-    if (d - v.r < bd - vr) { bd = d; vr = v.r; }
-  }
-  const rock: RGB = [r * l, g * l, b * l];
-  if (bd < vr) {
-    const t = bd / vr;
-    const col = mix([238, 252, 246], [110, 210, 204], t * t);
-    c[0] = col[0]; c[1] = col[1]; c[2] = col[2];
-    return;
-  }
-  const ring = bd - vr;
-  if (ring < 18) {
-    const k = Math.min(4, Math.max(0, Math.floor(ring / 18 * 5 + 0.8 * (vnoise(wx / 6, wy / 6, 310) - 0.5))));
-    const f = ring / 2.3 - Math.floor(ring / 2.3);
-    const tl = f < 0.22 ? 0.84 : 1.02;                                            // terrace steps
-    const s = SINTER[k];
-    const col = mix([s[0] * tl, s[1] * tl, s[2] * tl], rock, smoothstep(11, 18, ring));
-    c[0] = col[0]; c[1] = col[1]; c[2] = col[2];
-    return;
-  }
-  c[0] = rock[0]; c[1] = rock[1]; c[2] = rock[2];
-};
 
 // ================================================================ crystal cave
 export const CRYSTAL_CELL = 64;
@@ -335,4 +285,4 @@ export const victoriaShader: Shader = (wx, wy, _inv, c) => {
   c[0] = r * l; c[1] = g * l; c[2] = b * l;
 };
 
-export const LAND_SHADERS = { onsen: onsenShader, crystal: crystalShader, village: villageShader, mangrove: mangroveShader, frost: frostShader, victoria: victoriaShader };
+export const LAND_SHADERS = { crystal: crystalShader, village: villageShader, mangrove: mangroveShader, frost: frostShader, victoria: victoriaShader };

@@ -3,7 +3,7 @@ import type { View } from '../koi/render';
 import { biomeAt, KC, kelpAnchor, SAKURA_CELL, sakuraTree, type BiomeId, type BiomeW } from './biomes';
 import type { Environment } from './environment';
 import { PixelLayer, type Surface } from './surface';
-import { CRYSTAL_CELL, CRYSTAL_COLS, crystalCluster, MANGROVE_CELL, mangroveTree, onsenVent, VENT_CELL, VILLAGE_CELL, villageBuilding, villageLanterns } from './lands';
+import { CRYSTAL_CELL, CRYSTAL_COLS, crystalCluster, MANGROVE_CELL, mangroveTree, VILLAGE_CELL, villageBuilding, villageLanterns } from './lands';
 
 const SEASONS = ['spring', 'summer', 'autumn', 'winter'];
 /** a per-season value, blended through the season change */
@@ -36,8 +36,6 @@ const BLADDER: RGB = [212, 182, 78];
 
 interface AirPetal { x: number; y: number; z: number; vz: number; vx: number; vy: number; ph: number; col: RGB }
 interface Tree { x: number; y: number; w: number; r: number; seed: number; key: string }
-interface Puff { x: number; y: number; age: number; life: number; size: number; vx: number; vy: number }
-interface Bubble { x: number; y: number; age: number; life: number; vx: number; vy: number }
 interface Mote { x: number; y: number; age: number; life: number; col: RGB; ph: number }
 type Feat = { x: number; y: number; w: number; seed: number };
 
@@ -61,12 +59,8 @@ export class BiomeDecor {
   private trees: Tree[] = [];
   /** game quality (0-2): lower quality skips the blades' shadows */
   quality = 2;
-  private puffs: Puff[] = [];
-  private bubbles: Bubble[] = [];
   private motes: Mote[] = [];
-  private puffAcc = 0;
   private moteAcc = 0;
-  private vents: Feat[] = [];
   private clusters: (Feat & { col: number })[] = [];
   private lanterns: Feat[] = [];
   private glowCv = new Map<string, HTMLCanvasElement>();
@@ -121,7 +115,6 @@ export class BiomeDecor {
   /** On the floor, under the water: lower kelp, kelp shadows, petal carpet. Drawn right after the floor. */
   drawFloor(ctx: CanvasRenderingContext2D, v: View, env: Environment, time: number) {
     this.sampleView(v);
-    this.vents = this.vw.onsen > 0.02 ? this.collect(v, VENT_CELL, 40, onsenVent, 'onsen', 'v') : [];
     this.clusters = this.vw.crystal > 0.02 ? this.collect(v, CRYSTAL_CELL, 50, crystalCluster, 'crystal', 'c') : [];
     this.lanterns = [];
     if (this.vw.village > 0.02) for (const b of this.collect(v, VILLAGE_CELL, 40, villageBuilding, 'village', 'h')) for (const p of villageLanterns(b)) this.lanterns.push({ x: p.x, y: p.y, w: b.w, seed: b.seed + p.x * 0.001 });
@@ -216,7 +209,6 @@ export class BiomeDecor {
       this.air = this.air.filter(p => p.z > 0 && Math.abs(p.x - v.camX) < v.w && Math.abs(p.y - v.camY) < v.h);
       L.flush(ctx);
     }
-    this.hotSprings(ctx, v, env, time, dt, surface);
     // mangrove leaves now and then drop onto the water
     for (const t of this.mangroves) if (Math.random() < dt * 0.12 * t.w) {
       const a = Math.random() * TAU, d = Math.random() * t.r;
@@ -246,62 +238,6 @@ export class BiomeDecor {
   }
 
   // ------------------------------------------------------------------ hot springs, crystals, lanterns
-  /**
-   * Hot springs: bubbles stream up from every vent and pop in tiny rings at the surface, the vents
-   * boil in slow ripples, and wisps of steam rise and drift with the wind (thicker when it's cold).
-   */
-  private hotSprings(ctx: CanvasRenderingContext2D, v: View, env: Environment, time: number, dt: number, surface: Surface) {
-    for (const vt of this.vents) {
-      if (Math.random() < dt * 7 * vt.w) {
-        const a = Math.random() * TAU, sp = 2 + Math.random() * 4;
-        this.bubbles.push({ x: vt.x + (Math.random() - 0.5) * 3, y: vt.y + (Math.random() - 0.5) * 3, age: 0, life: 0.6 + Math.random() * 0.9, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp });
-      }
-      if (Math.random() < dt * 0.7 * vt.w) surface.ripple(vt.x, vt.y, 5 + Math.random() * 5, 0.55, 1.4);
-      if (Math.random() < dt * 1.3 * vt.w) this.puffs.push({ x: vt.x, y: vt.y, age: 0, life: 4 + Math.random() * 3, size: 8 + Math.random() * 6, vx: 0, vy: 0 });
-    }
-    if (this.vw.onsen > 0.05) {
-      this.puffAcc += dt * 2.5 * this.vw.onsen;
-      while (this.puffAcc > 1) {
-        this.puffAcc--;
-        const x = v.camX + (Math.random() - 0.5) * v.w / v.ppu * 1.2, y = v.camY + (Math.random() - 0.5) * v.h / v.ppu * 1.2;
-        if (biomeAt(x, y, tmpW, true).onsen > 0.5) this.puffs.push({ x, y, age: 0, life: 5 + Math.random() * 4, size: 14 + Math.random() * 10, vx: 0, vy: 0 });
-      }
-    }
-    if (this.bubbles.length) {
-      const L = this.high;
-      L.resize(v.w, v.h);
-      L.clear();
-      for (const b of this.bubbles) {
-        b.age += dt; b.x += b.vx * dt; b.y += b.vy * dt;
-        const x = this.sx(v, b.x), y = this.sy(v, b.y), u = b.age / b.life;
-        const a = 220 * Math.min(1, u * 4);
-        L.put(x, y, 232, 255, 250, a);
-        if (u > 0.55) { L.put(x + 1, y, 200, 240, 236, a * 0.6); L.put(x, y + 1, 200, 240, 236, a * 0.6); }
-        if (b.age >= b.life && Math.random() < 0.35) surface.ripple(b.x, b.y, 2 + Math.random() * 2, 0.5, 0.7);
-      }
-      this.bubbles = this.bubbles.filter(b => b.age < b.life);
-      if (this.bubbles.length > 300) this.bubbles.splice(0, this.bubbles.length - 300);
-      L.flush(ctx);
-    }
-    if (this.puffs.length) {
-      const cold = seasonal(env, [0.2, 0, 0.35, 1]);
-      const thick = 0.3 + 0.18 * cold + 0.1 * (1 - env.daylight);
-      const cv = this.glowOf([244, 250, 248]);
-      for (const p of this.puffs) {
-        p.age += dt;
-        p.vx += (surface.wind.x * 5 - p.vx) * dt * 0.5; p.vy += (surface.wind.y * 5 - 3 - p.vy) * dt * 0.5;
-        p.x += p.vx * dt; p.y += p.vy * dt;
-        const u = p.age / p.life, size = p.size * (1 + u * 3.2);
-        ctx.globalAlpha = thick * Math.sin(Math.PI * Math.min(1, u)) ** 1.5;
-        const x = this.sx(v, p.x) + Math.sin(time * 0.7 + p.life * 3) * 2, y = this.sy(v, p.y);
-        ctx.drawImage(cv, Math.round(x - size / 2), Math.round(y - size / 2), Math.round(size), Math.round(size));
-      }
-      ctx.globalAlpha = 1;
-      this.puffs = this.puffs.filter(p => p.age < p.life);
-      if (this.puffs.length > 160) this.puffs.splice(0, this.puffs.length - 160);
-    }
-  }
-
   /**
    * Lights that shine through the night (drawn after the night tint): crystals breathing their
    * colour with sparkling motes rising from them, and village stone lanterns flickering warmly.

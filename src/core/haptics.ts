@@ -5,7 +5,7 @@
  * - tick: the lightest tap (befriending steps, a breath, a menu choice)
  * - light / medium / heavy: single taps of growing weight
  * - success: a short double tap (a level gained, a new koi)
- * - rare: a little cascade (a rare koi, a secret place, a birth)
+ * - rare: a little cascade (a rare koi, a birth)
  */
 export type Feel = 'tick' | 'light' | 'medium' | 'heavy' | 'success' | 'rare';
 

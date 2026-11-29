@@ -149,6 +149,7 @@ export class SettingsPanel {
 
     // zen statistics
     const ss = sec('settings.stats');
+    const known = new Set<string>(BIOMES);
     const S = d.stats ?? { dist: 0, caught: 0, born: 0, med: 0, medBest: 0, jets: 0, biomes: [], byBiome: {} };
     const dur = (sec: number) => { const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60); return h ? `${h} h ${String(m).padStart(2, '0')}` : `${m} min`; };
     const metres = S.dist / 40;
@@ -160,14 +161,13 @@ export class SettingsPanel {
       ['stats.born', String(S.born)],
       ['stats.med', dur(S.med)],
       ['stats.medBest', S.medBest >= 60 ? dur(S.medBest) : `${Math.round(S.medBest)} s`],
-      ['stats.secrets', String(d.secrets?.length ?? 0)],
       ['stats.jets', String(S.jets)],
-      ['stats.biomes', `${S.biomes.length} / ${BIOMES.length}`],
+      ['stats.biomes', `${S.biomes.filter(b => known.has(b)).length} / ${BIOMES.length}`],
     ];
     const grid = el('div', 'stats');
     for (const [k, v] of tiles) { const tl = el('div', 'stat'); tl.append(el('b', '', v), tx(k, 'span')); grid.appendChild(tl); }
     ss.appendChild(grid);
-    const by = Object.entries(S.byBiome).sort((a, b) => b[1] - a[1]).slice(0, 6);
+    const by = Object.entries(S.byBiome).filter(([b]) => known.has(b)).sort((a, b) => b[1] - a[1]).slice(0, 6);
     if (by.length) {
       const top = by[0][1];
       const bars = el('div', 'stat-bars');

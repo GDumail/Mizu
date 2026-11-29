@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.20.0",
+    "title": "Visible currents, green fireflies",
+    "changes": [
+      "A light, transparent white veil now lies over the currents (streams and carrier currents), soft-edged, showing where the water runs (lighter at night)",
+      "Fireflies glow a luminous green instead of white, and so does their reflection",
+      "Removed the secret places (sunken torii, stone buddha, temple bell) and their blessings",
+      "Removed the hot springs biome; the other biomes share its place",
+      "Removed the schools of luminous plankton (the deep lake still sparkles in the koi's wake at night)",
+      "Removed the moon's reflection (stars, aurora, rainbow and fireworks stay)",
+      "The statistics only count areas that still exist"
+    ]
+  },
+  {
     "version": "0.19.1",
     "title": "Preview images stay local",
     "changes": [

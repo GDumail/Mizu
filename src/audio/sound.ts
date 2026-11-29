@@ -89,14 +89,6 @@ export class Sound {
     this.bellAt(4, this.eng.now + 0.04, 0.025, 0, 0.95, -1);
   }
 
-  /** a big temple bell, struck under the water: deep, long, shimmering */
-  templeBell() {
-    if (!this.eng) return;
-    if (this.amb?.templeBell(1, 0.5)) return;   // the real (deepened) gong, once it has arrived
-    const t = this.eng.now + 0.02;
-    for (const [s, v, o] of [[0, 0.16, -1], [2, 0.08, -1], [4, 0.06, 0], [0, 0.05, 0]] as const) this.bellAt(s, t, v, 0, 1, o);
-  }
-
   /** a distant firework: a soft low thump arriving after the flash, sometimes a faint crackle */
   firework(delay: number, size = 1) {
     if (!this.eng) return;

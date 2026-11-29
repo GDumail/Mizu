@@ -21,7 +21,6 @@ const FW_COLS: [number, number, number][] = [[255, 90, 110], [255, 190, 70], [12
 export class Sky {
   private layer = document.createElement('canvas');
   private lctx = this.layer.getContext('2d')!;
-  private moons = new Map<number, HTMLCanvasElement>();
   private halo: HTMLCanvasElement | null = null;
   private curtain: HTMLCanvasElement | null = null;
   private shadowTex: HTMLCanvasElement | null = null;
@@ -60,7 +59,7 @@ export class Sky {
       c.clearRect(0, 0, v.w, v.h);
       c.globalCompositeOperation = 'lighter';
       if (auroraK > 0.03) this.aurora(c, v, time, auroraK);
-      if (starK > 0.03) { this.stars(c, v, time, starK); this.moon(c, v, env, time, starK); }
+      if (starK > 0.03) this.stars(c, v, time, starK);
       if (this.bow > 0.01) this.rainbow(c, v, time, this.bow);
       if (fw) this.fireworks(c, v, dt, festival);
       // the reflections stop at the lily pads
@@ -82,32 +81,6 @@ export class Sky {
     return ((env.s.clock / DAY_LEN / LUNAR_DAYS) % 1 + 1) % 1;
   }
 
-  /** the moon at a given phase (0 new, 0.5 full): pale, with soft craters and faint earthshine */
-  private moonSprite(q: number): HTMLCanvasElement {
-    let cv = this.moons.get(q);
-    if (cv) return cv;
-    const R = 8, S = R * 2 + 2;
-    cv = document.createElement('canvas');
-    cv.width = cv.height = S;
-    const c = cv.getContext('2d')!;
-    const img = c.createImageData(S, S);
-    const phase = q / 32, k = Math.cos(2 * Math.PI * phase);
-    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-      const nx = (x + 0.5 - S / 2) / R, ny = (y + 0.5 - S / 2) / R, rr = nx * nx + ny * ny;
-      if (rr > 1) continue;
-      const half = Math.sqrt(1 - ny * ny);
-      const lit = phase < 0.5 ? nx > k * half : nx < -k * half;
-      const crater = vnoise(x / 2.6, y / 2.6, 551) > 0.62 ? 0.84 : 1;
-      const limb = 1 - 0.18 * rr;
-      const i = (y * S + x) * 4;
-      if (lit) { img.data[i] = 248 * crater * limb; img.data[i + 1] = 244 * crater * limb; img.data[i + 2] = 222 * crater * limb; img.data[i + 3] = 255; }
-      else { img.data[i] = 120; img.data[i + 1] = 136; img.data[i + 2] = 170; img.data[i + 3] = 34; }
-    }
-    c.putImageData(img, 0, 0);
-    this.moons.set(q, cv);
-    return cv;
-  }
-
   private glow(): HTMLCanvasElement {
     if (this.halo) return this.halo;
     const cv = document.createElement('canvas');
@@ -120,33 +93,6 @@ export class Sky {
     c.fillStyle = g;
     c.fillRect(0, 0, 64, 64);
     return (this.halo = cv);
-  }
-
-  /** the moon's reflection, trembling on the ripples, with a halo and glints scattered around it */
-  private moon(c: CanvasRenderingContext2D, v: View, env: Environment, time: number, k: number) {
-    const phase = this.moonPhase(env);
-    const fullness = 1 - Math.abs(phase - 0.5) * 2;           // 0 new moon, 1 full
-    if (fullness < 0.06) return;
-    const mx = Math.round(v.w * 0.72), my = Math.round(v.h * 0.2);
-    const halo = 60 + 50 * fullness;
-    c.globalAlpha = 0.22 * k * fullness;
-    c.drawImage(this.glow(), mx - halo / 2, my - halo / 2, halo, halo);
-    const sp = this.moonSprite(Math.round(phase * 32) % 32);
-    c.globalAlpha = k;
-    for (let row = 0; row < sp.height; row++) {
-      const off = Math.round(Math.sin(time * 1.6 + row * 0.9) * 0.8 + Math.sin(time * 0.7 + row * 0.3) * 0.6);
-      c.drawImage(sp, 0, row, sp.width, 1, mx - sp.width / 2 + off, my - sp.height / 2 + row, sp.width, 1);
-    }
-    // glints: the moonlight broken by the ripples
-    c.fillStyle = 'rgb(236,240,255)';
-    for (let i = 0; i < 26; i++) {
-      const a = hash2(i, 1, 552) * Math.PI * 2, d = 10 + hash2(i, 2, 552) * 34 * (0.6 + fullness * 0.6);
-      const tw = Math.sin(time * (2 + hash2(i, 3, 552) * 3) + i * 7);
-      if (tw < 0.4) continue;
-      c.globalAlpha = k * fullness * (tw - 0.4) * 1.2;
-      c.fillRect(Math.round(mx + Math.cos(a) * d * 1.3), Math.round(my + Math.sin(a) * d * 0.7), tw > 0.85 ? 2 : 1, 1);
-    }
-    c.globalAlpha = 1;
   }
 
   /** stars reflected on the water: fixed on screen, twinkling, a few brighter crosses */

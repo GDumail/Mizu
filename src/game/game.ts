@@ -1,5 +1,5 @@
 import { sound } from '../audio/sound';
-import { angleDiff, clamp, css, damp, hex, mix, mulberry32, TAU, vnoise, type RGB } from '../core/math';
+import { angleDiff, clamp, css, damp, hex, mix, mulberry32, smoothstep, TAU, vnoise, type RGB } from '../core/math';
 import { t, type Key } from '../i18n';
 import { Input } from '../input/input';
 import { persist, type OwnedKoi, type SaveData } from '../save/save';
@@ -12,14 +12,13 @@ import { defaultMods, EFFECT_BY_ID, EFFECTS, effectPower, effectsOf, type Active
 import { Particles } from './particles';
 import { aspectFor, BASE_LEN, expToNext, MAX_LEVEL, sizeFactor, speedFactor, WILD_SIZE } from './progression';
 import { Environment, newEnv, WEATHERS, type WeatherKind } from './world/environment';
-import { biomeAt, jetAt, jetFlow, waterLook, dominant, LUCK_MUL, streamFlow, weighted, type BiomeId, type BiomeW } from './world/biomes';
+import { biomeAt, jetAt, jetFlow, streamAt, waterLook, dominant, LUCK_MUL, streamFlow, weighted, type BiomeId, type BiomeW } from './world/biomes';
 import { Caustics, noiseTile, PondFloor } from './world/pond';
 import { LilyPads, Surface } from './world/surface';
 import { BiomeDecor } from './world/decor';
 import { Sky } from './world/sky';
 import { NightLife } from './world/nightlife';
 import { Fauna, type FaunaCtx } from './world/fauna';
-import { Places, secretsNear } from './world/places';
 import { haptic, type Feel } from '../core/haptics';
 import type { Stats } from '../save/save';
 
@@ -53,7 +52,6 @@ export class Game implements ActiveHost {
   sky = new Sky();
   nightlife = new NightLife();
   fauna = new Fauna();
-  places = new Places();
   /** meditation depth (0..1): grows when the koi stays still, untouched, for a few seconds */
   med = 0;
   private stillT = 0;
@@ -62,9 +60,13 @@ export class Game implements ActiveHost {
   /** inside a carrier current */
   private inJet = false;
   onJet?: () => void;
-  onSecret?: (kind: number, first: boolean) => void;
-  private blessedAt = new Map<string, number>();
   private medRun = 0;
+  // the light veil over the currents: strength per 8-unit world cell, cached; redrawn as the view moves
+  private veilCv = document.createElement('canvas');
+  private veilCtx = this.veilCv.getContext('2d')!;
+  private veilKey = '';
+  private veilAny = false;
+  private veilCache = new Map<number, number>();
   /** a gentle vibration, if the player wants them */
   buzz(f: Feel) { if (this.save.settings.haptics) haptic(f); }
   get stats(): Stats { return (this.save.stats ??= { dist: 0, caught: 0, born: 0, med: 0, medBest: 0, jets: 0, biomes: [], byBiome: {} }); }
@@ -80,7 +82,7 @@ export class Game implements ActiveHost {
   actives: ActiveSlot[] = [];
   passives: { effect: Effect; power: number }[] = [];
   /** timed ability states */
-  fx = { dashT: 0, dashMul: 1, slowT: 0, slowK: 1, lureT: 0, lureK: 0, calmT: 0, revealT: 0, surgeT: 0, gravT: 0, gravK: 0, blessLuckT: 0, blessCalmT: 0, blessBellT: 0 };
+  fx = { dashT: 0, dashMul: 1, slowT: 0, slowK: 1, lureT: 0, lureK: 0, calmT: 0, revealT: 0, surgeT: 0, gravT: 0, gravK: 0 };
   time = 0;
   cam = { x: 0, y: 0 };
   zoom = 1;
@@ -254,10 +256,6 @@ export class Game implements ActiveHost {
     };
     for (const { effect, power } of this.passives) effect.passive!(m, power, ctx);
     if (this.fx.calmT > 0) m.calm = 1;
-    // blessings of the secret places
-    if (this.fx.blessLuckT > 0) m.luck *= 1.35;
-    if (this.fx.blessCalmT > 0) { m.calm = 1; m.capture += 0.25; }
-    if (this.fx.blessBellT > 0) { m.capture += 0.25; m.exp += 0.25; }
     if (this.fx.revealT > 0) m.sense = m.sense ? Math.min(m.sense, 2) : 2;
     m.calm = Math.min(1, m.calm);
     this.mods = m;
@@ -628,7 +626,7 @@ export class Game implements ActiveHost {
     if (this.paused) { dx = 0; dy = 0; }
     this.computeMods();
     const fx = this.fx;
-    for (const k of ['dashT', 'slowT', 'lureT', 'calmT', 'revealT', 'surgeT', 'gravT', 'blessLuckT', 'blessCalmT', 'blessBellT'] as const) fx[k] = Math.max(0, fx[k] - dt);
+    for (const k of ['dashT', 'slowT', 'lureT', 'calmT', 'revealT', 'surgeT', 'gravT'] as const) fx[k] = Math.max(0, fx[k] - dt);
     for (const a of this.actives) a.cd = Math.max(0, a.cd - dt);
     const dashing = fx.dashT > 0;
     if (dashing && Math.hypot(dx, dy) < 0.3) { dx = Math.cos(p.heading); dy = Math.sin(p.heading); }
@@ -661,7 +659,6 @@ export class Game implements ActiveHost {
       this.stats.dist += Math.abs(p.speed) * dt;
       if (this.med > 0.5) { this.stats.med += dt; this.medRun += dt; this.stats.medBest = Math.max(this.stats.medBest, this.medRun); } else this.medRun = 0;
     }
-    this.visitSecrets();
     this.hatch();
 
     this.swimDepth(this.player, dt, 0.5);
@@ -821,30 +818,44 @@ export class Game implements ActiveHost {
     this.onCapture?.({ species: child, isNew: true, stars: 0, exp: 0, levelsGained: 0, level: this.owned.level, born: true });
   }
 
-  /** secret places: found when the koi comes near; each grants a blessing (again after a while) */
-  private visitSecrets() {
-    if (!this.playing) return;
-    const p = this.player.body;
-    for (const s of secretsNear(p.x, p.y, 120)) {
-      if (Math.hypot(s.x - p.x, s.y - p.y) > 34 + p.length * 0.4) continue;
-      const last = this.blessedAt.get(s.id) ?? -1e9;
-      if (this.time - last < 600) continue;
-      this.blessedAt.set(s.id, this.time);
-      const found = (this.save.secrets ??= []);
-      const first = !found.includes(s.id);
-      if (first) found.push(s.id);
-      if (s.kind === 0) this.fx.blessLuckT = 180;
-      else if (s.kind === 1) this.fx.blessCalmT = 180;
-      else { this.fx.blessBellT = 180; this.calmAll(10); sound.templeBell(); }
-      if (s.kind !== 2) sound.chime(true);
-      for (let i = 0; i < 4; i++) setTimeout(() => this.surface.ripple(s.x, s.y, 14 + i * 12, 0.9, 2), i * 260);
-      for (let i = 0; i < 40; i++) {
-        const a = Math.random() * TAU, d = Math.random() * 26;
-        this.particles.add(s.x + Math.cos(a) * d, s.y + Math.sin(a) * d, Math.cos(a) * 10, Math.sin(a) * 10 - 6, 1.4 + Math.random(), [255, 226, 160], 1);
+  /**
+   * A light, transparent white veil over the currents (streams and carrier currents), so you can
+   * see where the water runs; soft-edged (a coarse grid smoothed when scaled up), lighter at night.
+   */
+  private drawCurrentVeil(ctx: CanvasRenderingContext2D, v: View) {
+    const C = 8, ppu = v.ppu;
+    const x0 = Math.floor((v.camX - v.w / 2 / ppu) / C) - 1, y0 = Math.floor((v.camY - v.h / 2 / ppu) / C) - 1;
+    const cw = Math.ceil(v.w / ppu / C) + 3, ch = Math.ceil(v.h / ppu / C) + 3;
+    const key = x0 + ',' + y0 + ',' + cw + ',' + ch;
+    if (key !== this.veilKey) {
+      this.veilKey = key;
+      if (this.veilCv.width !== cw || this.veilCv.height !== ch) { this.veilCv.width = cw; this.veilCv.height = ch; }
+      const img = this.veilCtx.createImageData(cw, ch);
+      let any = false;
+      for (let j = 0; j < ch; j++) for (let i = 0; i < cw; i++) {
+        const ix = x0 + i, iy = y0 + j, k = (ix + 32768) * 65536 + (iy + 32768);
+        let w = this.veilCache.get(k);
+        if (w === undefined) {
+          const X = (ix + 0.5) * C, Y = (iy + 0.5) * C;
+          w = Math.max(streamAt(X, Y), jetAt(X, Y));
+          if (this.veilCache.size > 60000) this.veilCache.clear();
+          this.veilCache.set(k, w);
+        }
+        const a = smoothstep(0.12, 0.85, w);
+        if (a <= 0) continue;
+        any = true;
+        const q = (j * cw + i) * 4;
+        img.data[q] = 255; img.data[q + 1] = 255; img.data[q + 2] = 255; img.data[q + 3] = a * 255;
       }
-      this.buzz('rare');
-      this.onSecret?.(s.kind, first);
+      this.veilAny = any;
+      this.veilCtx.putImageData(img, 0, 0);
     }
+    if (!this.veilAny) return;
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.globalAlpha = 0.14 * (0.5 + 0.5 * this.env.daylight);
+    ctx.drawImage(this.veilCv, Math.round((x0 * C - v.camX) * ppu + v.w / 2), Math.round((y0 * C - v.camY) * ppu + v.h / 2), cw * C * ppu, ch * C * ppu);
+    ctx.restore();
   }
 
   /** Streams gently carry koi along. */
@@ -1132,10 +1143,6 @@ export class Game implements ActiveHost {
     // the night tint applied later dims them naturally); only the extra cell lights follow quality
     const sunOrMoon = 0.6 + 0.4 * env.daylight;
     this.caustics.cellLights = this.quality > 0;
-    // secret places stand out a little through the water (they are close to the surface)
-    ctx.globalAlpha = 0.88;
-    this.places.drawFloor(ctx, v);
-    ctx.globalAlpha = 1;
     this.causticT += dt * (1 - this.med * 0.7);
     this.caustics.draw(ctx, v, this.causticT, 0.042 * pal.caustic * Math.max(0.1, 1 + wl.caustic) * sunOrMoon * (1 - w.cloud * 0.35) * (1 + w.fog * 0.6));
 
@@ -1169,6 +1176,7 @@ export class Game implements ActiveHost {
     ctx.globalAlpha = 1;
     this.decor.drawHigh(ctx, v, env, this.time);
     this.fauna.drawWater(ctx, fc);
+    this.drawCurrentVeil(ctx, v);
 
     this.surface.pads = this.lilies.lastDraws.map(d => ({ x: d.x + d.s.width / 2, y: d.y + d.s.height / 2, r: d.r }));
     this.surface.update(dt, v, env, this.time);
@@ -1230,7 +1238,6 @@ export class Game implements ActiveHost {
     this.decor.drawGlow(ctx, v, env, this.time, dt);
     this.nightlife.draw(ctx, v, env, this.time, dt, this.player.body, this.npcs.map(n => n.body), this.floorW, this.particles);
     this.fauna.drawGlow(ctx, fc);
-    this.places.drawGlow(ctx, v, this.time, 1 - env.daylight);
     // moonlight spirits: a pale halo, and motes of light drifting off them
     ctx.globalCompositeOperation = 'lighter';
     for (const n of this.npcs) {
