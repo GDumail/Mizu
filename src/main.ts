@@ -101,7 +101,7 @@ if (import.meta.env.DEV) Object.assign(window, { game, sound });
 
 // main loop
 let last = performance.now();
-let cost = 8, slowFor = 0, fastFor = 0;
+let cost = 8, slowFor = 0, fastFor = 0, playFor = 0;
 function frame(now: number) {
   const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
   last = now;
@@ -110,11 +110,13 @@ function frame(now: number) {
   game.render(dt);
   // auto quality: step down when frames get expensive, back up when there is headroom
   cost += (performance.now() - t0 - cost) * 0.05;
-  if (game.playing && !document.hidden) {
+  playFor = game.playing ? playFor + dt : 0;
+  // the first seconds are always heavier (floor generation, JIT warm-up): never judge them
+  if (game.playing && !document.hidden && playFor > 8) {
     slowFor = cost > 13 ? slowFor + dt : 0;
     fastFor = cost < 5 ? fastFor + dt : 0;
-    if (slowFor > 3 && game.quality > 0) { game.quality--; slowFor = 0; game.resize(); game.particles.cap = game.quality ? 600 : 250; }
-    if (fastFor > 20 && game.quality < 2) { game.quality++; fastFor = 0; game.resize(); game.particles.cap = 600; }
+    if (slowFor > 3 && game.quality > 0) { game.quality--; slowFor = 0; game.resize(); game.render(0); game.particles.cap = game.quality ? 600 : 250; }
+    if (fastFor > 20 && game.quality < 2) { game.quality++; fastFor = 0; game.resize(); game.render(0); game.particles.cap = 600; }
   }
   requestAnimationFrame(frame);
 }

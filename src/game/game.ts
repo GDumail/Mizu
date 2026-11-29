@@ -91,7 +91,8 @@ export class Game implements ActiveHost {
     this.surface.onDrop = () => sound.amb?.drop(0.03);
     this.setActive(save.active);
     this.cam.x = this.player.body.x; this.cam.y = this.player.body.y;
-    addEventListener('resize', () => this.resize());
+    // resizing clears the canvas: redraw right away so no blank (black) frame is ever shown
+    addEventListener('resize', () => { this.resize(); this.render(0); });
     this.resize();
   }
 

@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.7.4",
+    "title": "No black flashes at launch",
+    "changes": [
+      "Fixed the black flashes a few seconds after launch: the automatic quality check misread the naturally heavier first seconds (floor generation, warm-up) as a slow device and stepped quality down twice",
+      "The automatic quality check now ignores the first 8 seconds of play, so fast phones keep full quality",
+      "Whenever the canvas is resized (quality change, window or screen resize) the frame is redrawn immediately, so a blank frame can never be shown"
+    ]
+  },
+  {
     "version": "0.7.3",
     "title": "Floor built ahead, sparkles all around",
     "changes": [
