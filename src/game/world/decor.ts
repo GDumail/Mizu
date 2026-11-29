@@ -34,6 +34,8 @@ const BED: RGB[] = [[255, 150, 192], [246, 118, 168], [255, 190, 216], [234, 96,
 const STIPE_DEEP: RGB = [40, 56, 40], STIPE_SURF: RGB = [132, 114, 46];
 const BLADE_DEEP: RGB = [46, 70, 40], BLADE_SURF: RGB = [156, 142, 56];
 const BLADDER: RGB = [212, 182, 78];
+/** pixels drawn beyond each side of the view for the kelp, so moving it with the camera reveals no gap */
+const KELP_PAD = 24;
 
 interface AirPetal { x: number; y: number; z: number; vz: number; vx: number; vy: number; ph: number; col: RGB }
 interface Tree { x: number; y: number; w: number; r: number; seed: number; key: string }
@@ -53,6 +55,11 @@ export class BiomeDecor {
   private high = new PixelLayer();
   /** the kelp fronds are drawn with the floor and shown over the koi */
   private kelpHigh = false;
+  /** the kelp fronds at the surface, kept from one frame to the next */
+  private kelpTop = new PixelLayer();
+  private kelpOx = 0; private kelpOy = 0;
+  /** the camera when the kelp was last drawn */
+  private kelpAt = { ok: false, n: 0, camX: 0, camY: 0, ppu: 0, vw: 0, vh: 0 };
   private shadeCv = document.createElement('canvas');
   private shadeCtx = this.shadeCv.getContext('2d')!;
   private wc = new WeightCache();
@@ -131,35 +138,41 @@ export class BiomeDecor {
     // trees are fixed features with a cached weight: always looked up, so their shadows never blink
     this.mangroves = this.collect(v, MANGROVE_CELL, 60, mangroveTree, 'mangrove', 'm').map(t => ({ x: t.x, y: t.y, w: t.w, r: 34 + t.seed * 18, seed: t.seed, key: 'm' + t.x.toFixed(0) + ',' + t.y.toFixed(0) }));
     const L = this.bed;
-    L.resize(v.w, v.h);
-    let any = false;
     this.kelpHigh = false;
     if (this.vw.kelp > 0.02) {
-      // the fronds spreading at the surface are drawn now (shown over the koi later): their shadow
-      // on the floor is their own silhouette, shifted and darkened on the graphics card
-      const H = this.high;
-      H.resize(v.w, v.h);
-      H.clear();
-      this.kelp(H, v, time, 'high');
-      H.upload();
-      this.kelpHigh = true;
-      const b = H.box;
-      if (b) {
-        const S = this.shadeCv, sc = this.shadeCtx;
-        if (S.width !== v.w || S.height !== v.h) { S.width = v.w; S.height = v.h; }
-        sc.clearRect(b.x, b.y, b.w, b.h);
-        sc.drawImage(H.canvas, b.x, b.y, b.w, b.h, b.x, b.y, b.w, b.h);
-        sc.globalCompositeOperation = 'source-in';
-        sc.fillStyle = 'rgba(8,26,24,0.3)';
-        sc.fillRect(b.x, b.y, b.w, b.h);
-        sc.globalCompositeOperation = 'source-over';
-        ctx.drawImage(S, b.x, b.y, b.w, b.h, b.x + 6, b.y + 8, b.w, b.h);
+      // the kelp sways slowly: it is drawn every other frame, a little larger than the view, and
+      // simply moved with the camera in between
+      const P = KELP_PAD, H = this.kelpTop, k = this.kelpAt;
+      const dx = Math.round((k.camX - v.camX) * v.ppu), dy = Math.round((k.camY - v.camY) * v.ppu);
+      const redraw = !k.ok || (++k.n & 1) === 0 || k.ppu !== v.ppu || k.vw !== v.w || k.vh !== v.h || Math.abs(dx) > P / 2 || Math.abs(dy) > P / 2;
+      if (redraw) {
+        k.ok = true; k.camX = v.camX; k.camY = v.camY; k.ppu = v.ppu; k.vw = v.w; k.vh = v.h;
+        // the fronds spreading at the surface (shown over the koi later), and the part near the floor
+        H.resize(v.w + 2 * P, v.h + 2 * P); H.clear();
+        this.kelp(H, v, time, 'high');
+        H.upload();
+        L.resize(v.w + 2 * P, v.h + 2 * P); L.clear();
+        this.kelp(L, v, time, 'low');
+        L.upload();
+        // their shadow on the floor is the fronds' own silhouette, darkened on the graphics card
+        const b = H.box, S = this.shadeCv, sc = this.shadeCtx;
+        if (S.width !== H.w || S.height !== H.h) { S.width = H.w; S.height = H.h; }
+        else sc.clearRect(0, 0, S.width, S.height);
+        if (b) {
+          sc.drawImage(H.canvas, b.x, b.y, b.w, b.h, b.x, b.y, b.w, b.h);
+          sc.globalCompositeOperation = 'source-in';
+          sc.fillStyle = 'rgba(8,26,24,0.3)';
+          sc.fillRect(b.x, b.y, b.w, b.h);
+          sc.globalCompositeOperation = 'source-over';
+        }
       }
-      L.clear(); any = true;
-      this.kelp(L, v, time, 'low');
-    }
+      const ox = (redraw ? 0 : dx) - P, oy = (redraw ? 0 : dy) - P;
+      const b = H.box;
+      if (b) ctx.drawImage(this.shadeCv, b.x, b.y, b.w, b.h, b.x + ox + 6, b.y + oy + 8, b.w, b.h);
+      L.drawTo(ctx, ox, oy);
+      this.kelpHigh = true; this.kelpOx = ox; this.kelpOy = oy;
+    } else this.kelpAt.ok = false;
     this.trees = [];
-    if (any) L.flush(ctx);
     const bloom = seasonal(env, [1, 0.8, 0.14, 0]);
     // the petal carpet is tiled and cached: drawn whatever the sampling says (no blinking at the edge)
     this.collectTrees(v);
@@ -169,7 +182,7 @@ export class BiomeDecor {
   /** Over the koi: kelp spreading at the surface, crowns' shadows. Drawn after the koi. */
   drawHigh(ctx: CanvasRenderingContext2D, v: View, env: Environment, time: number) {
     this.canopyBudget = 3;
-    if (this.kelpHigh) { this.high.drawTo(ctx); this.kelpHigh = false; }
+    if (this.kelpHigh) { this.kelpTop.drawTo(ctx, this.kelpOx, this.kelpOy); this.kelpHigh = false; }
     // winter ice over the frozen lake (over the koi, who swim on beneath it)
     const iceK = seasonal(env, [0, 0, 0, 1]);
     if (iceK > 0.05) this.drawIce(ctx, v, iceK);
@@ -375,7 +388,8 @@ export class BiomeDecor {
    */
   private kelp(L: PixelLayer, v: View, time: number, mode: 'low' | 'high') {
     const flow = 0.7 + 0.5 * Math.sin(time * 0.031);
-    const M = 175, halfW = v.w / 2 / v.ppu, halfH = v.h / 2 / v.ppu;
+    // drawn into a layer KELP_PAD pixels larger than the view on each side
+    const M = 175, halfW = (v.w / 2 + KELP_PAD) / v.ppu, halfH = (v.h / 2 + KELP_PAD) / v.ppu;
     const left = v.camX - halfW, right = v.camX + halfW, top = v.camY - halfH, bot = v.camY + halfH;
     const c0 = Math.floor((left - M) / KC), c1 = Math.floor((right + M) / KC);
     const r0 = Math.floor((top - M) / KC), r1 = Math.floor((bot + M) / KC);
@@ -396,7 +410,7 @@ export class BiomeDecor {
         const u = i / steps, deep = 1 - u;
         const sw = (2 + 10 * u) * Math.sin(time * 0.8 + k.seed * 20 - u * 3.4) * u;
         const wx = k.x + dx * u * len + px * sw, wy = k.y + dy * u * len + py * sw;
-        const sx = this.sx(v, wx), sy = this.sy(v, wy);
+        const sx = this.sx(v, wx) + KELP_PAD, sy = this.sy(v, wy) + KELP_PAD;
         {
           const m = deep * 0.85;
           const cr = STIPE_SURF[0] + (STIPE_DEEP[0] - STIPE_SURF[0]) * m, cg = STIPE_SURF[1] + (STIPE_DEEP[1] - STIPE_SURF[1]) * m, cb = STIPE_SURF[2] + (STIPE_DEEP[2] - STIPE_SURF[2]) * m;

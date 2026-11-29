@@ -59,11 +59,11 @@ export class PixelLayer {
     if (this.x1 < this.x0) return;
     this.ctx.putImageData(this.img, 0, 0, this.x0, this.y0, this.x1 - this.x0 + 1, this.y1 - this.y0 + 1);
   }
-  /** draws the uploaded layer (its drawn box only) */
-  drawTo(ctx: CanvasRenderingContext2D) {
+  /** draws the uploaded layer (its drawn box only), moved by (dx, dy) */
+  drawTo(ctx: CanvasRenderingContext2D, dx = 0, dy = 0) {
     if (this.x1 < this.x0) return;
     const x = this.x0, y = this.y0, w = this.x1 - x + 1, h = this.y1 - y + 1;
-    ctx.drawImage(this.canvas, x, y, w, h, x, y, w, h);
+    ctx.drawImage(this.canvas, x, y, w, h, x + dx, y + dy, w, h);
   }
   flush(ctx: CanvasRenderingContext2D) {
     this.upload();

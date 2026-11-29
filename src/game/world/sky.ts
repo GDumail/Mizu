@@ -28,6 +28,9 @@ export class Sky {
   private wet = 0;
   private bowLeft = 0;
   private bow = 0;
+  private auroraCv = document.createElement('canvas');
+  private auroraCtx = this.auroraCv.getContext('2d')!;
+  private auroraN = 0;
   // fireworks (summer festival nights)
   private sparks: Spark[] = [];
   private rockets: Rocket[] = [];
@@ -57,7 +60,18 @@ export class Sky {
       if (L.width !== v.w || L.height !== v.h) { L.width = v.w; L.height = v.h; }
       c.clearRect(0, 0, v.w, v.h);
       c.globalCompositeOperation = 'lighter';
-      if (auroraK > 0.03) this.aurora(c, v, time, auroraK);
+      if (auroraK > 0.03) {
+        // the curtains fold slowly: drawn every other frame into their own layer, kept in between
+        const A = this.auroraCv, ac = this.auroraCtx;
+        if (A.width !== v.w || A.height !== v.h) { A.width = v.w; A.height = v.h; this.auroraN = 0; }
+        if ((this.auroraN++ & 1) === 0) {
+          ac.clearRect(0, 0, v.w, v.h);
+          ac.globalCompositeOperation = 'lighter';
+          this.aurora(ac, v, time, auroraK);
+          ac.globalCompositeOperation = 'source-over';
+        }
+        c.drawImage(A, 0, 0);
+      } else this.auroraN = 0;
       if (this.bow > 0.01) this.rainbow(c, v, time, this.bow);
       if (fw) this.fireworks(c, v, dt, festival);
       // the reflections stop at the lily pads

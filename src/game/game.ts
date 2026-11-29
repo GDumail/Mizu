@@ -29,6 +29,8 @@ interface Npc extends Fish {
   progress: number; ticks: number; flee: number; calmT: number; captured: boolean;
   /** what it flees from (defaults to the player), and whether it is a moonlight spirit */
   fromX?: number; fromY?: number; spirit?: boolean;
+  /** its rank of arrival: koi of odd and even rank are redrawn on alternate frames */
+  seq: number;
 }
 
 export interface CaptureEvent { species: Species; isNew: boolean; stars: number; exp: number; levelsGained: number; level: number; born?: boolean }
@@ -174,6 +176,8 @@ export class Game implements ActiveHost {
   autoplay = false;
   /** benchmark tour: the pilot only explores, no koi is befriended, nothing is saved */
   benchMode = false;
+  private npcSeq = 0;
+  private rasterFrame = 0;
   private manualT = -99;
   private autoTarget: Npc | null = null;
   private autoWander = 0;
@@ -1103,7 +1107,7 @@ export class Game implements ActiveHost {
     const npc: Npc = {
       body, genome, species, sprite: new KoiSprite(), depth: 0.5, baseDepth: 0.22 + this.rng() * 0.55, kissT: 2 + this.rng() * 8,
       wander: this.rng() * TAU, pace: 0.22 + this.rng() * 0.3, seed: this.rng() * 1000, fade: 0, dying: false,
-      progress: 0, ticks: 0, flee: 0, calmT: 0, captured: false, spirit,
+      progress: 0, ticks: 0, flee: 0, calmT: 0, captured: false, spirit, seq: this.npcSeq++,
     };
     this.npcs.push(npc);
     return npc;
@@ -1204,9 +1208,15 @@ export class Game implements ActiveHost {
     diag.lap('water');
     const look = { water: pal.water, depthTint: 0, light: 1, time: this.time };
     const fishes: Fish[] = [...this.npcs, this.player].sort((a, b) => b.depth - a.depth);
+    // the other koi are redrawn every other frame (half of them each frame), simply moved with
+    // the camera and their swim in between: their tails sway at 30 Hz, which nobody can tell apart
+    const fr = ++this.rasterFrame;
     for (const f of fishes) {
+      const sp = f.sprite, b = f.body;
+      if (f !== this.player && ((fr + (f as Npc).seq) & 1) && sp.follow(fr, b.x, b.y, v)) continue;
       look.depthTint = (0.05 + f.depth * 0.45) * (f.genome.glow ? 0.5 : 1);
-      rasterizeKoi(f.sprite, f.body, f.genome, v, look);
+      rasterizeKoi(sp, b, f.genome, v, look);
+      sp.mark(fr, b.x, b.y, v);
     }
     diag.lap('koiRaster');
     const fadeOf = (f: Fish) => ('fade' in f ? (f as Npc).fade * ((f as Npc).spirit ? 0.42 + 0.1 * Math.sin(this.time * 1.4 + f.body.x * 0.01) : 1) : 1);

@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.2.1",
+    "title": "Lighter koi and kelp",
+    "changes": [
+      "From the first phone benchmark: drawing the koi was the heaviest part everywhere (~5 ms per frame), and the kelp forest's floor the heaviest area (~7.7 ms per frame)",
+      "Your koi is drawn about a third faster: the body's outline, the tail fan's widening and the fins' width are read from precomputed tables instead of computing powers and sines on every pixel (a level 10 mythic went from ~1.5 ms to ~0.95 ms per frame on a computer; the same picture, a few edge pixels aside)",
+      "The other koi are redrawn every other frame, half of them on each frame, and simply moved with the camera and their swim in between; your own koi is still redrawn every frame (all koi together went from ~2.1 ms to ~1.05 ms per frame on a computer)",
+      "The kelp sways slowly, so it is now drawn every other frame, a little larger than the screen, and moved with the camera in between: no gap at the edges, about 40% lighter",
+      "The kelp fronds have their own layer, no longer shared with the falling cherry petals",
+      "The aurora's curtains on winter nights are drawn every other frame into their own layer instead of 850 thin strips every frame"
+    ]
+  },
+  {
     "version": "1.2.0",
     "title": "Benchmark mode and a lighter pond",
     "changes": [

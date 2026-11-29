@@ -59,6 +59,27 @@ export class KoiSprite {
   private shadowOk = false;
   private img: ImageData | null = null;
   private mask = new Uint8Array(0);
+  /** where the koi and the camera were when it was last rasterized, and on which frame */
+  at = { frame: -9, x: 0, y: 0, camX: 0, camY: 0, ppu: 0, vw: 0, vh: 0, ox: 0, oy: 0 };
+
+  /**
+   * Reuses the last picture for this frame, moved by how far the koi and the camera went, when it
+   * was drawn on the previous frame from the same zoom (so a koi is never more than one frame old).
+   */
+  follow(frame: number, x: number, y: number, view: View): boolean {
+    const a = this.at;
+    if (a.frame !== frame - 1 || a.ppu !== view.ppu || a.vw !== view.w || a.vh !== view.h) return false;
+    if (this.w) {
+      this.ox = a.ox + Math.round(((x - a.x) - (view.camX - a.camX)) * view.ppu);
+      this.oy = a.oy + Math.round(((y - a.y) - (view.camY - a.camY)) * view.ppu);
+    }
+    return true;
+  }
+  /** remembers this frame's rasterization (see `follow`) */
+  mark(frame: number, x: number, y: number, view: View) {
+    const a = this.at;
+    a.frame = frame; a.x = x; a.y = y; a.camX = view.camX; a.camY = view.camY; a.ppu = view.ppu; a.vw = view.w; a.vh = view.h; a.ox = this.ox; a.oy = this.oy;
+  }
 
   /**
    * The koi's shadow: its silhouette in dark water colour, made on the GPU from the sprite only
@@ -104,6 +125,29 @@ export interface KoiLook {
   light: number;    // global brightness multiplier (day / night)
   time: number;
 }
+
+// lookup tables for the curves shaded on every pixel (each was two powers and a sine per pixel)
+const LUT_N = 2048;
+const lutOf = (f: (x: number) => number) => Float32Array.from({ length: LUT_N + 2 }, (_, i) => f(Math.min(i / LUT_N, 1 - 1e-9)));
+/** f(x) for x in [0, 1], interpolated in its table */
+function lut(t: Float32Array, x: number): number {
+  const p = (x < 0 ? 0 : x > 1 ? 1 : x) * LUT_N, i = p | 0;
+  return t[i] + (t[i + 1] - t[i]) * (p - i);
+}
+const profLuts = new Map<number, Float32Array>();
+/** the body profile of this aspect, as a table */
+function profLut(aspect: number): Float32Array {
+  let t = profLuts.get(aspect);
+  if (!t) {
+    if (profLuts.size > 64) profLuts.clear();
+    t = lutOf(u => profileA(u, aspect));
+    profLuts.set(aspect, t);
+  }
+  return t;
+}
+/** a fin's width along it, and the tail fan's widening */
+const FIN_LUT = lutOf(t => Math.sin(Math.PI * Math.pow(t, 0.55)));
+const FAN_LUT = lutOf(t => Math.pow(t, 0.85));
 
 const segBuf = new Float32Array(32 * 8);
 // per row: the columns worth shading, and the spine segments close enough to matter
@@ -191,7 +235,7 @@ export function rasterizeKoi(sp: KoiSprite, b: KoiBody, g: KoiGenome, view: View
     const k = (0.8 - asp) / 0.4;
     addFin(0.7, Lpx * 0.07 * fl * fs * Math.min(1, k + 0.4), Lpx * 0.026 * Math.sqrt(fl) * fs, 0.6, 0.12 * Math.sin(b.finPhase + 2.4));
   }
-  const tex = patternTex(g);
+  const tex = patternTex(g), prof = profLut(asp);
   const halfMax = g.bodyWidth * Lpx * asp;
   const light = look.light;
   const tint = clamp(look.depthTint, 0, 0.9);
@@ -318,7 +362,7 @@ export function rasterizeKoi(sp: KoiSprite, b: KoiBody, g: KoiGenome, view: View
       let r = 0, gg = 0, bb = 0, a = 0, m = 0;
 
       // the body's outline is only worth computing where the body could be
-      const hw = dist <= halfMax ? profileA(bu, asp) * halfMax : 0;
+      const hw = dist <= halfMax && bu > 0 && bu < 1 ? lut(prof, bu) * halfMax : 0;
       if (bu < 1 && dist <= hw) {
         // ---------- body ----------
         const v = clamp(bd / hw, -1, 1);
@@ -349,7 +393,7 @@ export function rasterizeKoi(sp: KoiSprite, b: KoiBody, g: KoiGenome, view: View
         // ---------- tail fin ----------
         if (dist < 1e9 && bu > 0.86) {
           const ut = clamp((bu - 0.86) / (TAIL_LEN + 0.14), 0, 1);
-          let fw = tailW * 0.4 + tailFan * Math.pow(ut, 0.85);
+          let fw = tailW * 0.4 + tailFan * lut(FAN_LUT, ut);
           // forked caudal fin: notch grows near the tip
           const notch = ut > 0.62 ? (ut - 0.62) * tailFan * 1.7 : 0;
           const ad = Math.abs(bd);
@@ -372,7 +416,7 @@ export function rasterizeKoi(sp: KoiSprite, b: KoiBody, g: KoiGenome, view: View
             const flen = fins[f + 4];
             if (ax > 0 && ax < flen) {
               const tt = ax / flen;
-              const fwid = fins[f + 5] * Math.sin(Math.PI * Math.pow(tt, 0.55));
+              const fwid = fins[f + 5] * lut(FIN_LUT, tt);
               if (Math.abs(ay) < fwid) {
                 const c = tt > 0.7 ? fe : fc;
                 r = c[0]; gg = c[1]; bb = c[2];
