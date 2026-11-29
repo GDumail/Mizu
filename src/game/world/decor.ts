@@ -3,6 +3,7 @@ import type { View } from '../koi/render';
 import { biomeAt, KC, kelpAnchor, SAKURA_CELL, sakuraTree, type BiomeId, type BiomeW } from './biomes';
 import type { Environment } from './environment';
 import { PixelLayer, type Surface } from './surface';
+import { CRYSTAL_CELL, CRYSTAL_COLS, crystalCluster, onsenVent, VENT_CELL, VILLAGE_CELL, villageBuilding, villageLanterns } from './lands';
 
 const SEASONS = ['spring', 'summer', 'autumn', 'winter'];
 /** a per-season value, blended through the season change */
@@ -35,6 +36,10 @@ const BLADDER: RGB = [212, 182, 78];
 
 interface AirPetal { x: number; y: number; z: number; vz: number; vx: number; vy: number; ph: number; col: RGB }
 interface Tree { x: number; y: number; w: number; r: number; seed: number; key: string }
+interface Puff { x: number; y: number; age: number; life: number; size: number; vx: number; vy: number }
+interface Bubble { x: number; y: number; age: number; life: number; vx: number; vy: number }
+interface Mote { x: number; y: number; age: number; life: number; col: RGB; ph: number }
+type Feat = { x: number; y: number; w: number; seed: number };
 
 /**
  * Living details of the biomes, drawn around the koi:
@@ -56,6 +61,48 @@ export class BiomeDecor {
   private trees: Tree[] = [];
   /** game quality (0-2): lower quality skips the blades' shadows */
   quality = 2;
+  private puffs: Puff[] = [];
+  private bubbles: Bubble[] = [];
+  private motes: Mote[] = [];
+  private puffAcc = 0;
+  private moteAcc = 0;
+  private vents: Feat[] = [];
+  private clusters: (Feat & { col: number })[] = [];
+  private lanterns: Feat[] = [];
+  private glowCv = new Map<string, HTMLCanvasElement>();
+
+  /** fixed features of one kind around the view, with their biome weight */
+  private collect<T extends { x: number; y: number; seed: number }>(v: View, cell: number, margin: number, fn: (hx: number, hy: number) => T | null, biome: BiomeId, tag: string): (T & { w: number })[] {
+    const out: (T & { w: number })[] = [];
+    const halfW = v.w / 2 / v.ppu + margin, halfH = v.h / 2 / v.ppu + margin;
+    const c0 = Math.floor((v.camX - halfW) / cell), c1 = Math.floor((v.camX + halfW) / cell);
+    const r0 = Math.floor((v.camY - halfH) / cell), r1 = Math.floor((v.camY + halfH) / cell);
+    for (let hy = r0; hy <= r1; hy++) for (let hx = c0; hx <= c1; hx++) {
+      const f = fn(hx, hy);
+      if (!f) continue;
+      const w = this.wc.get(biome, f.x, f.y, tag + hx + ',' + hy);
+      if (w > 0.3) out.push({ ...f, w });
+    }
+    return out;
+  }
+
+  /** a soft round glow of one colour (cached) */
+  private glowOf(col: RGB): HTMLCanvasElement {
+    const key = col.join();
+    let cv = this.glowCv.get(key);
+    if (cv) return cv;
+    cv = document.createElement('canvas');
+    cv.width = cv.height = 64;
+    const c = cv.getContext('2d')!;
+    const g = c.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, `rgba(${col[0]},${col[1]},${col[2]},1)`);
+    g.addColorStop(0.35, `rgba(${col[0]},${col[1]},${col[2]},0.45)`);
+    g.addColorStop(1, `rgba(${col[0]},${col[1]},${col[2]},0)`);
+    c.fillStyle = g;
+    c.fillRect(0, 0, 64, 64);
+    this.glowCv.set(key, cv);
+    return cv;
+  }
 
   private sampleView(v: View) {
     for (const k in this.vw) this.vw[k as BiomeId] = 0;
@@ -72,6 +119,10 @@ export class BiomeDecor {
   /** On the floor, under the water: lower kelp, kelp shadows, petal carpet. Drawn right after the floor. */
   drawFloor(ctx: CanvasRenderingContext2D, v: View, env: Environment, time: number) {
     this.sampleView(v);
+    this.vents = this.vw.onsen > 0.02 ? this.collect(v, VENT_CELL, 40, onsenVent, 'onsen', 'v') : [];
+    this.clusters = this.vw.crystal > 0.02 ? this.collect(v, CRYSTAL_CELL, 50, crystalCluster, 'crystal', 'c') : [];
+    this.lanterns = [];
+    if (this.vw.village > 0.02) for (const b of this.collect(v, VILLAGE_CELL, 40, villageBuilding, 'village', 'h')) for (const p of villageLanterns(b)) this.lanterns.push({ x: p.x, y: p.y, w: b.w, seed: b.seed + p.x * 0.001 });
     const L = this.bed;
     L.resize(v.w, v.h);
     let any = false;
@@ -146,6 +197,7 @@ export class BiomeDecor {
       this.air = this.air.filter(p => p.z > 0 && Math.abs(p.x - v.camX) < v.w && Math.abs(p.y - v.camY) < v.h);
       L.flush(ctx);
     }
+    this.hotSprings(ctx, v, env, time, dt, surface);
     // ---- light shafts slanting through the kelp
     const k = this.vw.kelp;
     if (k > 0.05 && env.daylight > 0.05) {
@@ -167,6 +219,112 @@ export class BiomeDecor {
       }
       ctx.globalCompositeOperation = 'source-over';
     }
+  }
+
+  // ------------------------------------------------------------------ hot springs, crystals, lanterns
+  /**
+   * Hot springs: bubbles stream up from every vent and pop in tiny rings at the surface, the vents
+   * boil in slow ripples, and wisps of steam rise and drift with the wind (thicker when it's cold).
+   */
+  private hotSprings(ctx: CanvasRenderingContext2D, v: View, env: Environment, time: number, dt: number, surface: Surface) {
+    for (const vt of this.vents) {
+      if (Math.random() < dt * 7 * vt.w) {
+        const a = Math.random() * TAU, sp = 2 + Math.random() * 4;
+        this.bubbles.push({ x: vt.x + (Math.random() - 0.5) * 3, y: vt.y + (Math.random() - 0.5) * 3, age: 0, life: 0.6 + Math.random() * 0.9, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp });
+      }
+      if (Math.random() < dt * 0.7 * vt.w) surface.ripple(vt.x, vt.y, 5 + Math.random() * 5, 0.55, 1.4);
+      if (Math.random() < dt * 1.3 * vt.w) this.puffs.push({ x: vt.x, y: vt.y, age: 0, life: 4 + Math.random() * 3, size: 8 + Math.random() * 6, vx: 0, vy: 0 });
+    }
+    if (this.vw.onsen > 0.05) {
+      this.puffAcc += dt * 2.5 * this.vw.onsen;
+      while (this.puffAcc > 1) {
+        this.puffAcc--;
+        const x = v.camX + (Math.random() - 0.5) * v.w / v.ppu * 1.2, y = v.camY + (Math.random() - 0.5) * v.h / v.ppu * 1.2;
+        if (biomeAt(x, y, tmpW, true).onsen > 0.5) this.puffs.push({ x, y, age: 0, life: 5 + Math.random() * 4, size: 14 + Math.random() * 10, vx: 0, vy: 0 });
+      }
+    }
+    if (this.bubbles.length) {
+      const L = this.high;
+      L.resize(v.w, v.h);
+      L.clear();
+      for (const b of this.bubbles) {
+        b.age += dt; b.x += b.vx * dt; b.y += b.vy * dt;
+        const x = this.sx(v, b.x), y = this.sy(v, b.y), u = b.age / b.life;
+        const a = 220 * Math.min(1, u * 4);
+        L.put(x, y, 232, 255, 250, a);
+        if (u > 0.55) { L.put(x + 1, y, 200, 240, 236, a * 0.6); L.put(x, y + 1, 200, 240, 236, a * 0.6); }
+        if (b.age >= b.life && Math.random() < 0.35) surface.ripple(b.x, b.y, 2 + Math.random() * 2, 0.5, 0.7);
+      }
+      this.bubbles = this.bubbles.filter(b => b.age < b.life);
+      if (this.bubbles.length > 300) this.bubbles.splice(0, this.bubbles.length - 300);
+      L.flush(ctx);
+    }
+    if (this.puffs.length) {
+      const cold = seasonal(env, [0.2, 0, 0.35, 1]);
+      const thick = 0.3 + 0.18 * cold + 0.1 * (1 - env.daylight);
+      const cv = this.glowOf([244, 250, 248]);
+      for (const p of this.puffs) {
+        p.age += dt;
+        p.vx += (surface.wind.x * 5 - p.vx) * dt * 0.5; p.vy += (surface.wind.y * 5 - 3 - p.vy) * dt * 0.5;
+        p.x += p.vx * dt; p.y += p.vy * dt;
+        const u = p.age / p.life, size = p.size * (1 + u * 3.2);
+        ctx.globalAlpha = thick * Math.sin(Math.PI * Math.min(1, u)) ** 1.5;
+        const x = this.sx(v, p.x) + Math.sin(time * 0.7 + p.life * 3) * 2, y = this.sy(v, p.y);
+        ctx.drawImage(cv, Math.round(x - size / 2), Math.round(y - size / 2), Math.round(size), Math.round(size));
+      }
+      ctx.globalAlpha = 1;
+      this.puffs = this.puffs.filter(p => p.age < p.life);
+      if (this.puffs.length > 160) this.puffs.splice(0, this.puffs.length - 160);
+    }
+  }
+
+  /**
+   * Lights that shine through the night (drawn after the night tint): crystals breathing their
+   * colour with sparkling motes rising from them, and village stone lanterns flickering warmly.
+   */
+  drawGlow(ctx: CanvasRenderingContext2D, v: View, env: Environment, time: number, dt: number) {
+    const night = 1 - env.daylight;
+    if (!this.clusters.length && !this.lanterns.length && !this.motes.length) return;
+    ctx.globalCompositeOperation = 'lighter';
+    for (const k of this.clusters) {
+      const col = CRYSTAL_COLS[k.col];
+      const a = (0.16 + 0.1 * Math.sin(time * (0.5 + k.seed) + k.seed * 9)) * (0.5 + 0.9 * night) * Math.min(1, k.w * 1.4);
+      const size = 58 + 22 * k.seed;
+      ctx.globalAlpha = a;
+      ctx.drawImage(this.glowOf(col), Math.round(this.sx(v, k.x) - size / 2), Math.round(this.sy(v, k.y) - size / 2), Math.round(size), Math.round(size));
+    }
+    if (this.clusters.length) {
+      this.moteAcc += dt * 7 * this.vw.crystal;
+      while (this.moteAcc > 1 && this.motes.length < 140) {
+        this.moteAcc--;
+        const k = this.clusters[Math.floor(Math.random() * this.clusters.length)];
+        this.motes.push({ x: k.x + (Math.random() - 0.5) * 30, y: k.y + (Math.random() - 0.5) * 30, age: 0, life: 2.5 + Math.random() * 3, col: CRYSTAL_COLS[k.col], ph: Math.random() * TAU });
+      }
+    }
+    for (const m of this.motes) {
+      m.age += dt;
+      m.x += Math.sin(time * 0.8 + m.ph) * 3 * dt; m.y -= 4 * dt;
+      const tw = 0.5 + 0.5 * Math.sin(time * 6 + m.ph * 5);
+      ctx.globalAlpha = Math.sin(Math.PI * m.age / m.life) * (0.5 + 0.5 * tw) * (0.6 + 0.4 * night);
+      ctx.fillStyle = `rgb(${m.col[0]},${m.col[1]},${m.col[2]})`;
+      ctx.fillRect(Math.round(this.sx(v, m.x)), Math.round(this.sy(v, m.y)), 1, 1);
+    }
+    this.motes = this.motes.filter(m => m.age < m.life);
+    const lit = Math.max(0, (night - 0.25) / 0.75);
+    if (lit > 0) {
+      const cv = this.glowOf([255, 182, 96]);
+      for (const p of this.lanterns) {
+        const fl = 1 + 0.08 * Math.sin(time * 7.3 + p.seed * 40) + 0.05 * Math.sin(time * 13.1 + p.seed * 17);
+        const size = 44 * fl;
+        ctx.globalAlpha = 0.55 * lit * Math.min(1, p.w * 1.4);
+        ctx.drawImage(cv, Math.round(this.sx(v, p.x) - size / 2), Math.round(this.sy(v, p.y) - size / 2), Math.round(size), Math.round(size));
+        ctx.globalAlpha = 0.9 * lit;
+        ctx.fillStyle = '#ffe2a8';
+        ctx.fillRect(Math.round(this.sx(v, p.x)) - 1, Math.round(this.sy(v, p.y)) - 1, 2, 2);
+      }
+    }
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
   }
 
   // ------------------------------------------------------------------ kelp

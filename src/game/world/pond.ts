@@ -86,7 +86,7 @@ export class PondFloor {
     for (let i = 0; i < np; i++) {
       const px = x0 + rnd() * FC, py = y0 + rnd() * FC;
       const bw = biomeAt(px, py, {} as BiomeW);
-      if (bw.stream > 0.3 || bw.reef > 0.3 || bw.beach > 0.3 || bw.zen > 0.3 || bw.kelp > 0.3 || bw.sakura > 0.3) continue; // currents, corals, sand, raked gravel, kelp and petal carpets stay clear
+      if (bw.stream > 0.3 || bw.reef > 0.3 || bw.beach > 0.3 || bw.zen > 0.3 || bw.kelp > 0.3 || bw.sakura > 0.3 || bw.onsen > 0.3 || bw.crystal > 0.3 || bw.village > 0.3) continue; // currents, corals, sand, raked gravel, kelp and petal carpets stay clear
       const kelp = bw.deep > 0.5;
       if (!kelp && fbm(px / 110, py / 110, 3, 3) > 0.5 && bw.garden > 0.5) continue; // plants grow on silt / moss
       const cl = (kelp ? 3 : 1) + Math.floor(rnd() * 3);

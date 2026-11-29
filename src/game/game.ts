@@ -1024,6 +1024,7 @@ export class Game implements ActiveHost {
     // auras glow through the night
     this.drawAuras(ctx, v, fishes, fadeOf, 1 - env.daylight);
     this.surface.drawGlow(ctx, v, this.time);
+    this.decor.drawGlow(ctx, v, env, this.time, dt);
     this.particles.draw(ctx, v);
     // far warps: a water veil hides the skipped middle of the journey
     if (this.tp?.ph === 1 && this.tp.far) {

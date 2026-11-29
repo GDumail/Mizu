@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.9.0",
+    "title": "Hot springs, crystal cave, sunken village",
+    "changes": [
+      "New biome: Hot springs, dark cracked basalt with rusty stains, vents ringed by terraces of mineral crust in cream, ochre and orange bands, milky turquoise water",
+      "Hot springs are alive: bubbles stream up from every vent and pop in tiny rings, the vents boil in slow ripples, and steam wisps rise and drift with the wind (thicker in the cold, at dawn and at night)",
+      "New biome: Crystal cave, blue-black rock glinting with mica and clusters of big hexagonal crystals (cyan, violet, pink, mint, amber) with two-toned facets and bright tips, in dark water",
+      "The crystals breathe their colour, glow through the night and release sparkling motes",
+      "New biome: Sunken village, silt and old paving with algae, tiled roofs of houses and three-tier pagodas, little red-roofed shrines, red lacquered bridges and pairs of stone lanterns",
+      "The village's stone lanterns light up at dusk and flicker warmly all night",
+      "No swaying weeds in the new biomes; the area banner never wraps while it resizes"
+    ]
+  },
+  {
     "version": "0.8.0",
     "title": "New lands: zen, cherry trees, kelp, lotus",
     "changes": [

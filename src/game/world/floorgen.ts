@@ -1,5 +1,8 @@
 import { fbm, hash2, smoothstep, vnoise, type RGB } from '../../core/math';
-import { BIOMES, biomeAt, SHADERS, type BiomeW } from './biomes';
+import { BIOMES, biomeAt, SHADERS, type BiomeId, type BiomeW, type Shader } from './biomes';
+import { LAND_SHADERS } from './lands';
+
+const ALL: Partial<Record<BiomeId, Shader>> = { ...SHADERS, ...LAND_SHADERS };
 
 /** floor chunks are smaller so one rebuild never costs more than a few milliseconds */
 export const FC = 96;
@@ -105,7 +108,7 @@ export function floorPixels(cx: number, cy: number, ppu: number): Uint8ClampedAr
       for (let bi = 1; bi < BIOMES.length; bi++) {
         const id = BIOMES[bi];
         if (id === 'stream') continue; // streams flow over the floor: overlay below
-        const sh = SHADERS[id];
+        const sh = ALL[id];
         if (!sh) continue;
         const w = wAt(id, px, py);
         if (w <= 0.01) continue;

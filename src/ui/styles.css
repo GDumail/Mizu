@@ -516,3 +516,6 @@ button { font: inherit; color: inherit; }
   background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
   animation: prism 3s linear infinite;
 }
+
+/* the area name never wraps while the banner resizes to it */
+.toast .band .big { white-space: nowrap; }
