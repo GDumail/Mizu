@@ -419,3 +419,18 @@ button { font: inherit; color: inherit; }
 .coll-tabs .cbtn.sel::after { opacity: 0; }
 .coll-tabs .cbtn.sel { transform: scale(1.08); }
 .coll-tabs .favchip.sel { color: #fff; }
+
+/* ---------- chips: smooth selection (fill layer fades in, text colour transitions) ---------- */
+.coll-tabs .cbtn { position: relative; overflow: hidden; }
+.coll-tabs .cbtn .fill { position: absolute; inset: 0; border-radius: 50%; opacity: 0; transform: scale(.4);
+  transition: opacity .32s ease, transform .45s cubic-bezier(.34,1.56,.64,1); background: var(--ink); }
+.coll-tabs .chip .fill { background: var(--rgc, var(--rg)); }
+.coll-tabs .favchip .fill { background: #f2bf2e; }
+.coll-tabs .cbtn.sel .fill { opacity: 1; transform: scale(1); }
+.coll-tabs .cbtn .lbl { position: relative; z-index: 1; display: grid; place-items: center; font-weight: 800; color: var(--ink); transition: color .32s ease, text-shadow .32s ease; }
+.coll-tabs .favchip .lbl { color: #e0a417; }
+.coll-tabs .cbtn.sel .lbl { color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.25); }
+.coll-tabs .favchip .lbl svg { transition: fill .32s ease; }
+/* backgrounds no longer change on selection: only the fill layer does */
+.coll-tabs .sel, .coll-tabs .favchip.sel, .coll-tabs .allchip.sel { background: var(--paper); color: inherit; }
+.coll-tabs .chip.sel { background: linear-gradient(var(--paper), var(--paper)) padding-box, var(--rgc, var(--rg)) border-box; text-shadow: none; }

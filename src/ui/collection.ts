@@ -75,13 +75,14 @@ export class Collection {
     if (this.chips.size) return;
     const add = (key: string, label: string, cls: string, onClick: () => void) => {
       const b = cbtn('', 'sm ' + cls);
-      b.innerHTML = label;
+      // the selected colour lives on its own layer so it can fade in (gradients can't be transitioned)
+      b.innerHTML = `<i class="fill"></i><b class="lbl">${label}</b>`;
       b.onclick = onClick;
       this.chips.set(key, b);
       this.tabs.appendChild(b);
       return b;
     };
-    add('all', '∞', '', () => this.setFilter(-1, 1));
+    add('all', '<span>∞</span>', 'allchip', () => this.setFilter(-1, 1));
     add('fav', `${STAR}<span></span>`, 'favchip', () => this.setFilter('fav', 2));
     RARITIES.forEach((_, r) => {
       const b = add('r' + r, '<span></span>', 'chip', () => this.setFilter(r, r));
@@ -109,8 +110,8 @@ export class Collection {
     const all = this.game.save.koi;
     const sel = this.filter === -1 ? 'all' : this.filter === 'fav' ? 'fav' : 'r' + this.filter;
     for (const [k, b] of this.chips) b.classList.toggle('sel', k === sel);
-    this.chips.get('fav')!.querySelector('span')!.textContent = String(all.filter(k => k.fav).length);
-    RARITIES.forEach((_, r) => { this.chips.get('r' + r)!.querySelector('span')!.textContent = String(all.filter(k => speciesById(k.uid).rarity === r).length); });
+    this.chips.get('fav')!.querySelector('.lbl span')!.textContent = String(all.filter(k => k.fav).length);
+    RARITIES.forEach((_, r) => { this.chips.get('r' + r)!.querySelector('.lbl span')!.textContent = String(all.filter(k => speciesById(k.uid).rarity === r).length); });
     this.sortBtn.textContent = t(('coll.sort.' + this.sort) as Key);
   }
 

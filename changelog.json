@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.3.7",
+    "title": "Silky filter chips",
+    "changes": [
+      "Filter chips no longer snap when selected: the selected colour (solid, gradient or circular rainbow) lives on its own layer that fades and grows in, since CSS can't animate between gradients",
+      "The number, the ∞ sign and the favourite star change colour with a smooth transition, along with a soft text shadow",
+      "The chip background itself no longer changes on selection, so nothing jumps"
+    ]
+  },
+  {
     "version": "0.3.6",
     "title": "Richer wakes, smoother collection",
     "changes": [
