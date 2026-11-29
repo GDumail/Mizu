@@ -372,22 +372,26 @@ export const reefShader: Shader = (wx, wy, inv, c) => {
 };
 
 /**
- * Beach: warm golden sand just below the surface, combed by the waves into wavy diagonal ripples
- * (darker troughs, light crests), with a fine grain and the odd shell or starfish.
+ * Beach: warm golden sand just below the surface, combed into short diagonal ripples that all run
+ * the same way (shaded lee side, lit crest), with a fine grain and the odd shell or starfish.
  */
 export const beachShader: Shader = (wx, wy, _inv, c) => {
   const n = fbm(wx / 70, wy / 70, 61, 3);
-  const warp = 9 * fbm(wx / 45, wy / 45, 62, 2) + 3 * Math.sin(wy * 0.05 + wx * 0.02);
-  const u = (wx * 0.45 + wy * 0.9 + warp * 6) / 11;
-  const f = u - Math.floor(u);
-  const streak = vnoise(wx / 18, wy / 18, 63) > 0.35;        // ripples break up into short dashes
-  let l = 1 + 0.06 * (n - 0.5);
-  if (streak && f < 0.16) l *= 0.8;                           // trough
-  else if (streak && f < 0.28) l *= 1.07;                      // lit crest just after it
+  // wind-combed ripples, all running the same way (rising to the right), broken into short tapered dashes
+  const CA = 0.89, SA = -0.45;                                 // ~ -27 degrees
+  const along = wx * CA + wy * SA, across = -wx * SA + wy * CA;
+  const SP = 10;                                                // spacing between ripple lines
+  const wav = across + 1.6 * Math.sin(along * 0.07 + Math.floor(across / SP) * 1.7);
+  const line = Math.floor(wav / SP), f = wav / SP - line;
+  const seg = vnoise(along / 16 + line * 3.1, line * 1.3, 63);  // dash mask along each line
+  const th = Math.min(0.42, (seg - 0.42) * 1.1);              // dash thickness, tapering at both ends
+  let l = 1 + 0.05 * (n - 0.5), tr = 1, tg = 1, tb = 1;
+  if (th > 0 && f < th) { tr = 0.9; tg = 0.8; tb = 0.72; }      // shaded lee side, a deeper orange
+  else if (th > 0 && f > 1 - th * 0.35) l *= 1.07;             // lit crest just above it
   const grain = hash2(Math.floor(wx), Math.floor(wy), 64);
-  if (grain > 0.965) l *= 0.9; else if (grain < 0.02) l *= 1.07;
+  if (grain > 0.975) l *= 0.86; else if (grain < 0.015) l *= 1.08;
   l = Math.round(l * 16) / 16;
-  c[0] = Math.min(255, 262 * l); c[1] = 182 * l; c[2] = 108 * l; // warm and saturated: it survives the water veil
+  c[0] = Math.min(255, 262 * l * tr); c[1] = 182 * l * tg; c[2] = 108 * l * tb; // warm and saturated: it survives the water veil
   // shells and little starfish, sparse
   const sx = Math.floor(wx / 46), sy = Math.floor(wy / 46);
   if (hash2(sx, sy, 65) < 0.35) {

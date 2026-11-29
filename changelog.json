@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.7.1",
+    "title": "Wind-combed beach sand",
+    "changes": [
+      "Beach ripples now all run the same way, rising to the right, instead of swirling",
+      "Ripples are short tapered dashes with a deeper orange shaded side and a light crest, closer to classic pixel-art sand",
+      "Finer, sparser grain between the ripples"
+    ]
+  },
+  {
     "version": "0.7.0",
     "title": "Beaches",
     "changes": [
