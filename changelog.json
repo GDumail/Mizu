@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.7.9",
+    "title": "Black launch, safer version label",
+    "changes": [
+      "Launching the app is all black: black splash, black status and navigation bars with light icons, black page behind the game (no more grey bar and white flash)",
+      "The version number on the title screen sits further from the corner, clear of rounded phone screens"
+    ]
+  },
+  {
     "version": "0.7.8",
     "title": "Teleports land in a ready zone",
     "changes": [

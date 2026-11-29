@@ -24,7 +24,7 @@
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body {
-  margin: 0; height: 100%; overflow: hidden; background: #3f7f86;
+  margin: 0; height: 100%; overflow: hidden; background: #000;
   font-family: var(--font); font-style: italic; font-weight: 550; color: var(--ink);
   user-select: none; -webkit-user-select: none; touch-action: none; overscroll-behavior: none;
 }
@@ -130,7 +130,7 @@ button { font: inherit; color: inherit; }
 }
 .title .cta .dot { width: 28px; height: 28px; border-radius: 50%; background: var(--accent); display: grid; place-items: center; }
 .title .cta .dot::after { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--paper); }
-.title .ver { position: fixed; right: calc(var(--pad) + var(--safe-r)); bottom: calc(var(--pad) + var(--safe-b)); font-size: 11px; color: rgba(247,249,248,.7); font-weight: 800; letter-spacing: .1em; }
+.title .ver { position: fixed; right: calc(var(--pad) + var(--safe-r) + 18px); bottom: calc(var(--pad) + var(--safe-b) + 14px); /* clear of rounded screen corners */ font-size: 11px; color: rgba(247,249,248,.7); font-weight: 800; letter-spacing: .1em; }
 @keyframes breathe { 0%,100% { transform: scale(1); } 50% { transform: scale(1.045); } }
 
 /* ---------- modal / settings ---------- */
