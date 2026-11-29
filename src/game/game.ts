@@ -1365,27 +1365,33 @@ export class Game implements ActiveHost {
     ctx.drawImage(this.vignette, 0, 0);
   }
 
+  /**
+   * Rare koi light up: their own silhouette, brightened in their glow colour (a drifting rainbow
+   * for mythics), pulsing softly and brighter at night. Nothing spills around the koi.
+   */
   private drawAuras(ctx: CanvasRenderingContext2D, v: View, fishes: Fish[], fadeOf: (f: Fish) => number, night: number) {
     ctx.globalCompositeOperation = 'lighter';
     for (const f of fishes) {
-      const g = f.genome;
-      if (!g.glow) continue;
+      const g = f.genome, s = f.sprite;
+      if (!g.glow || !s.w || (this.tp && f === this.player)) continue;
       const b = f.body, r = f.species.rarity;
       const pulse = 0.75 + 0.25 * Math.sin(this.time * (r === 6 ? 3 : 1.6) + b.x * 0.01);
-      // the mythics' rainbow aura: the brightest of all, but held close to the koi
-      const strength = (r === 4 ? 0.16 : r === 5 ? 0.24 : 0.3) * (1 + night * 0.8) * pulse * fadeOf(f);
-      const rad = b.length * v.ppu * 0.32 * (0.6 + 0.4 * b.aspect);
-      for (let i = 1; i < 13; i += 3) {
-        const x = (b.rx[i] - v.camX) * v.ppu + v.w / 2, y = (b.ry[i] - v.camY) * v.ppu + v.h / 2;
-        if (x < -rad || y < -rad || x > v.w + rad || y > v.h + rad) continue;
-        const c = r === 6 ? hsl(this.time * 0.15 + i * 0.06) : g.glow;
-        const grd = ctx.createRadialGradient(x, y, 0, x, y, rad);
-        grd.addColorStop(0, css(c, strength));
-        grd.addColorStop(1, css(c, 0));
-        ctx.fillStyle = grd;
-        ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
-      }
+      const strength = (r === 4 ? 0.16 : r === 5 ? 0.22 : 0.28) * (1 + night * 0.8) * pulse * fadeOf(f);
+      if (strength < 0.01) continue;
+      let paint: string | CanvasGradient;
+      if (r === 6) {
+        // the rainbow runs from head to tail, drifting
+        const n = b.rx.length - 1;
+        const hx = (b.rx[0] - v.camX) * v.ppu + v.w / 2 - s.ox, hy = (b.ry[0] - v.camY) * v.ppu + v.h / 2 - s.oy;
+        const tx = (b.rx[n] - v.camX) * v.ppu + v.w / 2 - s.ox, ty = (b.ry[n] - v.camY) * v.ppu + v.h / 2 - s.oy;
+        const grd = s.gctx.createLinearGradient(hx, hy, tx, ty);
+        for (let k = 0; k <= 4; k++) grd.addColorStop(k / 4, css(hsl(this.time * 0.15 + k * 0.2)));
+        paint = grd;
+      } else paint = css(g.glow);
+      ctx.globalAlpha = Math.min(1, strength);
+      ctx.drawImage(s.lit(paint), 0, 0, s.w, s.h, s.ox, s.oy, s.w, s.h);
     }
+    ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
   }
 

@@ -99,6 +99,26 @@ export class KoiSprite {
     return this.shadowCv;
   }
 
+  private litCv: HTMLCanvasElement | null = null;
+  /**
+   * The koi's silhouette filled with `paint` (a colour or a gradient in sprite coordinates): added
+   * over the koi, it lights the koi up without any glow spilling around it.
+   */
+  lit(paint: string | CanvasGradient): HTMLCanvasElement {
+    const cv = (this.litCv ??= document.createElement('canvas'));
+    if (cv.width < this.w || cv.height < this.h) { cv.width = this.canvas.width; cv.height = this.canvas.height; }
+    const c = cv.getContext('2d')!, w = this.w, h = this.h;
+    c.globalCompositeOperation = 'copy';
+    c.drawImage(this.canvas, 0, 0, w, h, 0, 0, w, h);
+    c.globalCompositeOperation = 'source-in';
+    c.fillStyle = paint;
+    c.fillRect(0, 0, w, h);
+    c.globalCompositeOperation = 'source-over';
+    return cv;
+  }
+  /** a 2D context to build gradients for `lit` */
+  get gctx() { return this.ctx; }
+
   /** raw RGBA buffer of the last rasterized frame (stride = pixels.width) */
   get pixels() { return this.img; }
 

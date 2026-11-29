@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.6.0",
+    "title": "Rare koi light up from within",
+    "changes": [
+      "Epic, legendary and mythic koi no longer have a glow spilling around them: the koi itself lights up, its own silhouette (body, fins, tail and outline) brightened in its glow colour",
+      "Mythic koi light up in a rainbow running from head to tail and drifting slowly; epic and legendary koi in their own glow colour",
+      "The light still pulses softly (faster for mythics) and is brighter at night"
+    ]
+  },
+  {
     "version": "1.5.1",
     "title": "Luck comes from your koi only",
     "changes": [
