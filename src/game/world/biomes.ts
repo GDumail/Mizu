@@ -167,12 +167,33 @@ function deckAt(wx: number, wy: number, inv: number): number[] | null {
   return null;
 }
 
+/** Round stone pillar stumps of the old temple, seen from above. Returns a colour, 'shadow' or null. */
+function stoneAt(wx: number, wy: number, inv: number): number[] | 'shadow' | null {
+  const T = 120;
+  const tx = Math.floor(wx / T), ty = Math.floor(wy / T);
+  if (hash2(tx, ty, 48) >= 0.3) return null;
+  const cx = (tx + 0.3 + 0.4 * hash2(tx, ty, 49)) * T, cy = (ty + 0.3 + 0.4 * hash2(tx, ty, 50)) * T;
+  const R = 7 + hash2(tx, ty, 51) * 4;
+  const dx = wx - cx, dy = wy - cy, d = Math.hypot(dx, dy);
+  if (d < R) {
+    let l = 1.05 - (dx + dy) / R * 0.18;                         // lit from the top-left
+    if (d > R - 1.2 - inv) l *= 0.62;                              // outer rim
+    else if (Math.abs(d - R * 0.62) < 0.6 + inv * 0.5) l *= 0.8;   // carved ring
+    return vnoise(wx / 4, wy / 4, 52) > 0.66 ? [108 * l, 128 * l, 84 * l] : [150 * l, 148 * l, 138 * l];
+  }
+  return d < R + 3 ? 'shadow' : null;
+}
+
 export const ruinsShader: Shader = (wx, wy, inv, c) => {
+  // stones always sit on top of the wooden planks
+  const stone = stoneAt(wx, wy, inv);
+  if (stone && stone !== 'shadow') { c[0] = stone[0]; c[1] = stone[1]; c[2] = stone[2]; return; }
+  const sh = stone === 'shadow' ? 0.75 : 1;
   // dark silt
   const n = fbm(wx / 70, wy / 70, 41, 2);
   let r = 92 + 20 * n, g = 92 + 18 * n, b = 80 + 14 * n;
   const deck = deckAt(wx, wy, inv);
-  if (deck && deck[0] >= 0) { c[0] = deck[0]; c[1] = deck[1]; c[2] = deck[2]; return; }
+  if (deck && deck[0] >= 0) { c[0] = deck[0] * sh; c[1] = deck[1] * sh; c[2] = deck[2] * sh; return; }
   if (deck) { r *= 0.78; g *= 0.78; b *= 0.8; }
   // a few loose single planks drifting on the silt
   const P = 64;
@@ -183,27 +204,12 @@ export const ruinsShader: Shader = (wx, wy, inv, c) => {
     const v = -(wx - ccx) * Math.sin(ang) + (wy - ccy) * Math.cos(ang);
     const hl = 12 + hash2(px, py, 75) * 12;
     if (Math.abs(u) < hl && Math.abs(v) < 3.2) {
-      let l = 0.85 + 0.08 * Math.sin(u * 0.9);
+      let l = (0.85 + 0.08 * Math.sin(u * 0.9)) * sh;
       if (Math.abs(v) > 2.6 - inv || Math.abs(u) > hl - 1) l *= 0.65;
       c[0] = 146 * l; c[1] = 106 * l; c[2] = 68 * l; return;
     }
   }
-  // round stone pillar stumps of the old temple, seen from above
-  const T = 120;
-  const tx = Math.floor(wx / T), ty = Math.floor(wy / T);
-  if (hash2(tx, ty, 48) < 0.3) {
-    const cx = (tx + 0.3 + 0.4 * hash2(tx, ty, 49)) * T, cy = (ty + 0.3 + 0.4 * hash2(tx, ty, 50)) * T;
-    const R = 7 + hash2(tx, ty, 51) * 4;
-    const dx = wx - cx, dy = wy - cy, d = Math.hypot(dx, dy);
-    if (d < R) {
-      let l = 1.05 - (dx + dy) / R * 0.18;                  // lit from the top-left
-      if (d > R - 1.2 - inv) l *= 0.62;                       // outer rim
-      else if (Math.abs(d - R * 0.62) < 0.6 + inv * 0.5) l *= 0.8; // carved ring
-      if (vnoise(wx / 4, wy / 4, 52) > 0.66) { r = 108 * l; g = 128 * l; b = 84 * l; } // moss
-      else { r = 150 * l; g = 148 * l; b = 138 * l; }
-    } else if (d < R + 3) { r *= 0.75; g *= 0.75; b *= 0.78; } // contact shadow
-  }
-  c[0] = r; c[1] = g; c[2] = b;
+  c[0] = r * sh; c[1] = g * sh; c[2] = b * sh;
 };
 
 export const bambooShader: Shader = (wx, wy, _inv, c) => {

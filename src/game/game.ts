@@ -18,7 +18,7 @@ import { biomeAt, dominant, LUCK_MUL, streamFlow, weighted, type BiomeId, type B
 import { Caustics, noiseTile, PondFloor } from './world/pond';
 import { LilyPads, Surface } from './world/surface';
 
-interface Fish { body: KoiBody; genome: KoiGenome; species: Species; sprite: KoiSprite; depth: number; baseDepth: number; kissT: number }
+interface Fish { body: KoiBody; genome: KoiGenome; species: Species; sprite: KoiSprite; depth: number; baseDepth: number; kissT: number; wakeAcc?: number }
 interface Npc extends Fish {
   wander: number; pace: number; seed: number; fade: number; dying: boolean;
   progress: number; ticks: number; flee: number; calmT: number; captured: boolean;
@@ -338,6 +338,7 @@ export class Game implements ActiveHost {
     this.streamFx(dt, sf);
 
     this.swimDepth(this.player, dt, 0.5);
+    this.emitWake(this.player, dt, p.speed / maxSpeed);
     this.wakeT -= dt;
     const spd = p.speed / maxSpeed;
     if (spd > 0.35 && this.wakeT <= 0) {
@@ -392,6 +393,23 @@ export class Game implements ActiveHost {
         if (this.playing && (f === this.player || Math.random() < 0.5)) sound.amb?.drop(0.04);
       }
       f.kissT = 6 + Math.random() * 14;
+    }
+  }
+
+  /** Continuous V wake from the koi's head; spacing follows distance travelled, strength follows speed and depth. */
+  private emitWake(f: Fish, dt: number, speedNorm: number, fade = 1) {
+    const b = f.body;
+    const s = Math.min(1.4, Math.max(0, speedNorm));
+    if (s < 0.08) { f.wakeAcc = 0; return; }
+    f.wakeAcc = (f.wakeAcc ?? 0) + b.speed * dt;
+    // one pair of dots every ~1.5 screen pixels travelled, whatever the zoom
+    const step = Math.max(0.6, 1.5 / this.view.ppu);
+    const strength = Math.min(1, s * 1.2) * (1 - f.depth * 0.75) * fade;
+    let guard = 0;
+    while (f.wakeAcc >= step && guard++ < 10) {
+      f.wakeAcc -= step;
+      const hx = b.rx[0] + Math.cos(b.heading) * b.length * 0.03, hy = b.ry[0] + Math.sin(b.heading) * b.length * 0.03;
+      this.surface.wake(hx, hy, b.heading, s, b.length, strength);
     }
   }
 
@@ -536,6 +554,7 @@ export class Game implements ActiveHost {
         n.ticks = Math.floor(n.progress * 5);
       }
       this.emitRarityFx(n, dt, n.fade);
+      this.emitWake(n, dt, b.speed / (64 * (b.length / BASE_LEN)), n.fade);
       this.swimDepth(n, dt, n.seed);
     }
     this.npcs = this.npcs.filter(n => !(n.dying && n.fade <= 0));

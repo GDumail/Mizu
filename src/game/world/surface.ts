@@ -42,6 +42,8 @@ interface Floater { x: number; y: number; vx: number; vy: number; rot: number; v
 interface Flake { x: number; y: number; vy: number; ph: number; land: number; s: number }
 interface Streak { x: number; y: number; life: number }
 interface Fly { x: number; y: number; ph: number; sp: number }
+/** one point of a Kelvin-style V wake: born at the koi's head, drifting sideways and back */
+interface WakeDot { x: number; y: number; vx: number; vy: number; age: number; life: number; a: number }
 
 const PETAL: RGB[] = [[252, 200, 214], [247, 184, 204], [255, 226, 234]];
 const LEAF: RGB[] = [[226, 120, 52], [204, 78, 46], [236, 178, 60], [176, 96, 50]];
@@ -53,11 +55,34 @@ export class Surface {
   flakes: Flake[] = [];
   streaks: Streak[] = [];
   flies: Fly[] = [];
+  wakes: WakeDot[] = [];
   private rainAcc = 0;
   private floatAcc = 0;
   private flakeAcc = 0;
   wind = { x: 1, y: 0.3, a: 0 };
   onDrop?: () => void;
+
+  /**
+   * Emits a pair of wake dots at the koi's head. Emitted continuously as the koi moves, the dots
+   * spread outward and backward and draw the two arms of a V that opens behind it; faster koi leave
+   * longer, brighter, wider wakes.
+   */
+  wake(x: number, y: number, heading: number, speed: number, len: number, strength: number) {
+    if (strength <= 0.02) return;
+    if (this.wakes.length > 1400) this.wakes.splice(0, 2);
+    const dx = Math.cos(heading), dy = Math.sin(heading);
+    const px = -dy, py = dx;
+    const spread = len * (0.18 + 0.55 * speed);
+    const back = len * 0.05;
+    for (const side of [-1, 1]) {
+      const ox = px * side * len * 0.07, oy = py * side * len * 0.07;
+      this.wakes.push({
+        x: x + ox, y: y + oy,
+        vx: px * side * spread - dx * back, vy: py * side * spread - dy * back,
+        age: 0, life: 1 + 1.3 * speed, a: strength,
+      });
+    }
+  }
 
   ripple(x: number, y: number, max: number, str = 1, life = 1.6) {
     if (this.ripples.length > 260) this.ripples.shift();
@@ -112,6 +137,14 @@ export class Surface {
     for (const s of this.streaks) s.life -= dt;
     this.streaks = this.streaks.filter(s => s.life > 0);
 
+    for (const w of this.wakes) {
+      w.age += dt;
+      const k = 1 - dt * 1.4; // the spreading slows down like real water
+      w.vx *= k; w.vy *= k;
+      w.x += w.vx * dt; w.y += w.vy * dt;
+    }
+    this.wakes = this.wakes.filter(w => w.age < w.life);
+
     for (const r of this.ripples) { r.age += dt; r.r = r.max * (1 - Math.pow(1 - clamp(r.age / r.life, 0, 1), 2)); }
     this.ripples = this.ripples.filter(r => r.age < r.life);
 
@@ -148,6 +181,19 @@ export class Surface {
         L.put(gx - (cx % 1), gy, 255, 255, 250, a);
         if (ph > 0.3 && ph < 0.7) { L.put(gx - 1, gy, 255, 255, 250, a * 0.45); L.put(gx + 1, gy, 255, 255, 250, a * 0.45); }
       }
+    }
+
+    // V wakes behind swimming koi
+    for (const w of this.wakes) {
+      const f = 1 - w.age / w.life;
+      const a = 200 * w.a * Math.pow(f, 1.6);
+      if (a < 3) continue;
+      const x = sx(w.x), y = sy(w.y);
+      L.put(x, y, 236, 250, 250, a);
+      // a faint second pixel along the drift makes the arms read as soft lines
+      const sp = Math.hypot(w.vx, w.vy) || 1;
+      L.put(x - (w.vx / sp), y - (w.vy / sp), 236, 250, 250, a * 0.6);
+      L.put(x - (w.vx / sp) * 2, y - (w.vy / sp) * 2, 236, 250, 250, a * 0.25);
     }
 
     // ripples

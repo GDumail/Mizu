@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.2.1",
+    "title": "Wakes & stone over wood",
+    "changes": [
+      "Every koi now leaves a light pixel-art V wake behind its head: two arms that open behind it and fade, longer, wider and brighter the faster it swims, softer when it swims deep",
+      "The wake density follows screen pixels, so it stays crisp at every zoom level",
+      "Sunken temple: stone pillar stumps are now drawn on top of the wooden planks and cast their contact shadow onto the wood"
+    ]
+  },
+  {
     "version": "0.2.0",
     "title": "Level 10 mastery & real growth",
     "changes": [
