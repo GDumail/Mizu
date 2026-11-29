@@ -41,6 +41,7 @@ collection.onClose = () => { game.paused = false; game.input.enabled = true; };
 const applySettings = () => {
   const s = save.settings;
   sound.setVolumes(s.music, s.sfx, s.ambience);
+  game.env.locks = { season: s.lockSeason ?? -1, weather: (s.lockWeather ?? '') as typeof game.env.locks.weather, time: s.lockTime ?? -1 };
   game.resize();
   persist(save);
 };

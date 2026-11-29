@@ -86,8 +86,15 @@ export function newEnv(): EnvState {
 
 const FADE = 40; // weather cross-fade (s)
 
+/** Player-chosen locks from the settings: -1 / '' = automatic. */
+export interface EnvLocks { season: number; weather: WeatherKind | ''; time: number }
+/** Locked time of day per option: dawn, day, dusk, night (fraction of the day, 0 = midnight). */
+export const LOCKED_DAY_T = [0.27, 0.5, 0.76, 0.02];
+
 export class Environment {
   s: EnvState;
+  locks: EnvLocks = { season: -1, weather: '', time: -1 };
+  private shownDayT = -1;
   palette!: Palette;
   weather!: Weather;
   season: Season = 'spring';
@@ -109,8 +116,10 @@ export class Environment {
     const s = this.s;
     s.clock += dt;
     s.weatherT += dt;
-    if (s.weatherT > s.weatherDur) this.rollWeather();
-    this.compute();
+    const lw = this.locks.weather;
+    if (lw && s.weatherTo !== lw) this.forceWeather(lw);
+    if (s.weatherT > s.weatherDur) { if (lw) s.weatherT = FADE; else this.rollWeather(); }
+    this.compute(dt);
     // lightning
     this.lightning = Math.max(0, this.lightning - dt * 3.2);
     if (this.weather.storm > 0.5) {
@@ -146,21 +155,39 @@ export class Environment {
     this.s.weatherFrom = this.s.weatherTo; this.s.weatherTo = k; this.s.weatherT = 0; this.s.weatherDur = 240;
   }
 
-  compute() {
+  /**
+   * Recomputes palette, weather and light. With `dt` the result glides toward its target
+   * (a few seconds), so changing a lock in the settings never snaps the scene.
+   */
+  compute(dt = 0) {
     const s = this.s;
+    const L = this.locks;
     const cyc = s.clock % (SEASON_LEN * 4);
-    const si = Math.floor(cyc / SEASON_LEN);
+    let si = Math.floor(cyc / SEASON_LEN);
     const into = cyc - si * SEASON_LEN;
+    let blend = into < SEASON_HOLD ? 0 : smooth((into - SEASON_HOLD) / SEASON_SHIFT);
+    if (L.season >= 0) { si = L.season; blend = 0; }
     this.season = SEASONS[si];
     this.seasonNext = SEASONS[(si + 1) % 4];
-    this.seasonBlend = into < SEASON_HOLD ? 0 : smooth((into - SEASON_HOLD) / SEASON_SHIFT);
-    this.palette = mixPalette(P[this.season], P[this.seasonNext], this.seasonBlend);
+    this.seasonBlend = blend;
+    const palTarget = mixPalette(P[this.season], P[this.seasonNext], this.seasonBlend);
+    const k = dt > 0 ? 1 - Math.exp(-dt * 1.2) : 1;
+    this.palette = this.palette && k < 1 ? mixPalette(this.palette, palTarget, k) : palTarget;
 
     const wt = smooth(clamp(s.weatherT / FADE, 0, 1));
-    this.weather = lerpW(WEATHERS[s.weatherFrom], WEATHERS[s.weatherTo], wt);
+    const wTarget = lerpW(WEATHERS[s.weatherFrom], WEATHERS[s.weatherTo], wt);
+    this.weather = this.weather && k < 1 ? lerpW(this.weather, wTarget, k) : wTarget;
 
-    // day / night
-    this.dayT = (s.clock % DAY_LEN) / DAY_LEN; // 0 = midnight
+    // day / night (a locked time of day is reached by gliding along the clock face)
+    const realT = (s.clock % DAY_LEN) / DAY_LEN; // 0 = midnight
+    const targetT = L.time >= 0 ? LOCKED_DAY_T[L.time] : realT;
+    if (this.shownDayT < 0 || dt === 0) this.shownDayT = targetT;
+    else {
+      let d = targetT - this.shownDayT;
+      d -= Math.round(d); // shortest way around the day
+      this.shownDayT = (((this.shownDayT + d * (1 - Math.exp(-dt * 1.5))) % 1) + 1) % 1;
+    }
+    this.dayT = this.shownDayT;
     const sun = Math.sin((this.dayT - 0.25) * Math.PI * 2); // -1 midnight, 1 noon
     this.daylight = smooth(clamp(sun * 1.6 + 0.45, 0, 1));
     const dusk = clamp(1 - Math.abs(sun) * 3.2, 0, 1); // warm at sunrise/sunset
@@ -175,5 +202,8 @@ export class Environment {
 
   get weatherKind(): WeatherKind { return this.s.weatherTo; }
   /** 0..1 progress through the whole year, for the HUD dial */
-  get yearT(): number { return (this.s.clock % (SEASON_LEN * 4)) / (SEASON_LEN * 4); }
+  get yearT(): number {
+    if (this.locks.season >= 0) return (this.locks.season + SEASON_HOLD / SEASON_LEN / 2) / 4;
+    return (this.s.clock % (SEASON_LEN * 4)) / (SEASON_LEN * 4);
+  }
 }

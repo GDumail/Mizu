@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.2.5",
+    "title": "Lock season, weather & time",
+    "changes": [
+      "New 'World' section in the settings with three pickers: Season (Auto, Spring, Summer, Autumn, Winter), Weather (Auto or any of the 10 weathers) and Time of day (Auto, Dawn, Day, Dusk, Night)",
+      "Locks are saved and applied instantly; the scene glides to the new season, weather and light over a few seconds instead of snapping",
+      "While the weather is locked no random weather change happens; with a locked season the HUD dial stays on that season"
+    ]
+  },
+  {
     "version": "0.2.4",
     "title": "Smooth level-ups",
     "changes": [

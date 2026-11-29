@@ -1,5 +1,6 @@
 import { sound } from '../audio/sound';
-import { getLang, onLang, setLang, t, type Lang } from '../i18n';
+import { WEATHERS, type WeatherKind } from '../game/world/environment';
+import { getLang, onLang, setLang, t, type Key, type Lang } from '../i18n';
 import { exportCode, importCode, type SaveData } from '../save/save';
 import { cbtn, el, ICONS, snack, tx } from './dom';
 
@@ -117,6 +118,32 @@ export class SettingsPanel {
       hp.appendChild(btn);
     });
     row(dp, 'settings.haptics', hp);
+
+    // world: lock season / weather / time of day
+    const wd = sec('settings.world');
+    const SEASON_KEYS = ['season.spring', 'season.summer', 'season.autumn', 'season.winter'] as const;
+    const TIME_KEYS = ['time.dawn', 'time.day', 'time.dusk', 'time.night'] as const;
+    const WEATHER_KEYS = Object.keys(WEATHERS) as WeatherKind[];
+    const picker = (count: number, get: () => number, set: (i: number) => void, label: (i: number) => string) => {
+      const box = el('div', 'stepper');
+      const prev = cbtn(ICONS.left, 'sm'), next = cbtn(ICONS.right, 'sm');
+      const val = el('div', 'val');
+      const show = () => { const i = get(); val.textContent = i < 0 ? t('settings.auto') : label(i); val.classList.toggle('auto', i < 0); };
+      const step = (d: number) => {
+        // cycle: auto → option 0 … option n-1 → auto
+        let i = get() + d;
+        if (i >= count) i = -1; if (i < -1) i = count - 1;
+        set(i); show(); this.hooks.apply(); sound.tap(d > 0 ? 3 : 1); this.haptic();
+        val.animate([{ opacity: 0.2, transform: `translateX(${d * 6}px)` }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'ease-out' });
+      };
+      prev.onclick = () => step(-1); next.onclick = () => step(1);
+      show();
+      box.append(prev, val, next);
+      return box;
+    };
+    row(wd, 'settings.lockSeason', picker(4, () => st.lockSeason ?? -1, i => { st.lockSeason = i; }, i => t(SEASON_KEYS[i])));
+    row(wd, 'settings.lockWeather', picker(WEATHER_KEYS.length, () => WEATHER_KEYS.indexOf((st.lockWeather ?? '') as WeatherKind), i => { st.lockWeather = i < 0 ? '' : WEATHER_KEYS[i]; }, i => t(('weather.' + WEATHER_KEYS[i]) as Key)));
+    row(wd, 'settings.lockTime', picker(4, () => st.lockTime ?? -1, i => { st.lockTime = i; }, i => t(TIME_KEYS[i])));
 
     // save data
     const sv = sec('settings.save');
