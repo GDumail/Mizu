@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.3.4",
+    "title": "Big heads for big koi",
+    "changes": [
+      "Long koi no longer have a pointed snout: the head keeps its round, full shape over a distance tied to the body width, and only the trunk behind it lengthens",
+      "The trunk of long koi stays full and only tapers on its last part, for a dragon-koi silhouette",
+      "Eyes and pectoral fins stay on the head / just behind it, whatever the koi's length; fins are anchored at the real body width"
+    ]
+  },
+  {
     "version": "0.3.3",
     "title": "Dragon-like koi & crisp portraits",
     "changes": [

@@ -27,6 +27,22 @@ function patternTex(g: KoiGenome): Float32Array {
 }
 
 /** Top-down half width profile of a koi body (0..1). */
+/**
+ * Profile for a koi of a given aspect (< 1 = longer than the genome's proportions). The head keeps
+ * its round, full shape over a distance tied to the body width, and only the trunk behind it gets
+ * longer — so big koi have a big head instead of a pointed snout.
+ */
+export function profileA(u: number, aspect: number): number {
+  if (aspect >= 0.999) return profile(u);
+  const PEAK = 0.29; // where the original body reaches its full width
+  const peak = PEAK * aspect;
+  if (u <= peak) return profile((u / peak) * PEAK);
+  // the trunk stays full for longer and only tapers on its last part (dragon-koi silhouette)
+  const t = (u - peak) / (1 - peak);
+  const e = 1 + (1 - aspect) * 1.4;
+  return profile(PEAK + Math.pow(t, e) * (1 - PEAK));
+}
+
 export function profile(u: number): number {
   if (u <= 0 || u >= 1) return 0;
   const p = Math.sin(Math.PI * Math.pow(u, 0.56));
@@ -110,7 +126,7 @@ export function rasterizeKoi(sp: KoiSprite, b: KoiBody, g: KoiGenome, view: View
     const tx = sx(fi) - sx(fi + 1), ty = sy(fi) - sy(fi + 1);
     const tl = Math.hypot(tx, ty) || 1;
     const back = Math.atan2(-ty / tl, -tx / tl);
-    const hw = profile(u) * g.bodyWidth * Lpx * 0.8;
+    const hw = profileA(u, b.aspect) * g.bodyWidth * Lpx * b.aspect * 0.8;
     for (const side of [-1, 1]) {
       const nx = -ty / tl * side, ny = tx / tl * side;
       const ang = back - side * (spread + flap); // symmetric outward flap
@@ -121,7 +137,7 @@ export function rasterizeKoi(sp: KoiSprite, b: KoiBody, g: KoiGenome, view: View
   // fins follow the body's width more than its length, so long slim koi keep elegant fins
   const asp = b.aspect;
   const fs = 0.35 + 0.65 * asp;
-  addFin(0.22, Lpx * 0.19 * fl * fs, Lpx * 0.062 * Math.sqrt(fl) * fs, 1.0, 0.32 * Math.sin(b.finPhase));
+  addFin(0.22 * (0.3 + 0.7 * asp), Lpx * 0.19 * fl * fs, Lpx * 0.062 * Math.sqrt(fl) * fs, 1.0, 0.32 * Math.sin(b.finPhase));
   addFin(0.5, Lpx * 0.085 * fl * fs, Lpx * 0.032 * Math.sqrt(fl) * fs, 0.75, 0.15 * Math.sin(b.finPhase + 1.3));
   // long koi grow an extra pair of small fins further back (anal fins)
   if (asp < 0.8) {
@@ -162,7 +178,7 @@ export function rasterizeKoi(sp: KoiSprite, b: KoiBody, g: KoiGenome, view: View
       const dist = Math.sqrt(best);
       let r = 0, gg = 0, bb = 0, a = 0, m = 0;
 
-      const hw = profile(bu) * halfMax;
+      const hw = profileA(bu, asp) * halfMax;
       if (bu < 1 && dist <= hw) {
         // ---------- body ----------
         const v = clamp(bd / hw, -1, 1);
@@ -179,7 +195,7 @@ export function rasterizeKoi(sp: KoiSprite, b: KoiBody, g: KoiGenome, view: View
         l = Math.round(l * 7) / 7; // pixel-art light bands
         if (fx) { const c = colorFx(g, r, gg, bb, bu, bd / Lpx, look.time); r = c[0]; gg = c[1]; bb = c[2]; }
         // eyes
-        if (bu > 0.055 && bu < 0.105 && av > 0.55 && av < 0.92) { r = g.eye[0]; gg = g.eye[1]; bb = g.eye[2]; l = 1; }
+        if (bu > 0.055 * asp && bu < 0.105 * asp && av > 0.55 && av < 0.92) { r = g.eye[0]; gg = g.eye[1]; bb = g.eye[2]; l = 1; }
         r *= l; gg *= l; bb *= l;
         a = 255; m = 2;
       } else {
