@@ -1,19 +1,12 @@
-import { fbm, hash2, mulberry32, smoothstep, TAU, vnoise, type RGB } from '../../core/math';
+import { fbm, mulberry32, smoothstep, TAU, type RGB } from '../../core/math';
 import type { View } from '../koi/render';
-import { BIOMES, biomeAt, SHADERS, type BiomeW } from './biomes';
+import { biomeAt, type BiomeW } from './biomes';
+import { FC, floorPixels } from './floorgen';
 import { PixelLayer } from './surface';
 
 export const CHUNK = 192;
-/** floor chunks are smaller so one rebuild never costs more than a few milliseconds */
-const FC = 96;
 /** 1 = the floor stays aligned with the world (biomes, currents and visuals always match) */
 export const FLOOR_PARALLAX = 1;
-
-const SAND: RGB = [196, 188, 154];
-const SILT: RGB = [150, 142, 112];
-const MOSS: RGB = [118, 140, 88];
-const PEBBLES: RGB[] = [[170, 166, 156], [140, 132, 120], [196, 184, 160], [120, 118, 116], [178, 150, 120]];
-const ROCK: RGB = [128, 128, 124];
 
 interface Chunk { canvas: HTMLCanvasElement; plants: Plant[]; q: number }
 interface Plant { x: number; y: number; h: number; blades: number; seed: number; hue: number }
@@ -24,110 +17,44 @@ export class PondFloor {
 
   private quant(ppu: number) { return Math.pow(1.08, Math.round(Math.log(ppu) / Math.log(1.08))); }
 
+  // chunk pixels are built by a small pool of workers, nearest-to-needed first, and the pool also
+  // prefetches a margin around the view that stretches ahead of the camera, so a fast koi never
+  // outruns the floor. Without workers it falls back to budgeted builds on the main thread.
+  private workers: Worker[] = [];
+  private idle: Worker[] = [];
+  private pending = new Set<string>();
+  private lastCam: { x: number; y: number } | null = null;
+  private vel = { x: 0, y: 0 };
+
+  constructor() {
+    try {
+      const n = Math.max(2, Math.min(4, (navigator.hardwareConcurrency || 4) - 1));
+      for (let i = 0; i < n; i++) {
+        const w = new Worker(new URL('./floor.worker.ts', import.meta.url), { type: 'module' });
+        w.onmessage = (e: MessageEvent<{ cx: number; cy: number; q: number; px: Uint8ClampedArray }>) => {
+          const { cx, cy, q, px } = e.data;
+          const key = cx + ',' + cy;
+          this.pending.delete(key);
+          this.idle.push(w);
+          const have = this.cache.get(key);
+          if (!have || have.q !== q) this.cache.set(key, this.finish(cx, cy, q, px));
+        };
+        w.onerror = () => { this.workers = []; this.idle = []; this.pending.clear(); };
+        this.workers.push(w); this.idle.push(w);
+      }
+    } catch { this.workers = []; this.idle = []; }
+  }
+
   private build(cx: number, cy: number, ppu: number): Chunk {
+    return this.finish(cx, cy, ppu, floorPixels(cx, cy, ppu));
+  }
+
+  private finish(cx: number, cy: number, ppu: number, px: Uint8ClampedArray): Chunk {
     const size = Math.ceil(FC * ppu);
     const cv = document.createElement('canvas');
     cv.width = cv.height = size;
-    const ctx = cv.getContext('2d')!;
-    const img = ctx.createImageData(size, size);
-    const d = img.data;
+    cv.getContext('2d')!.putImageData(new ImageData(px as Uint8ClampedArray<ArrayBuffer>, size, size), 0, 0);
     const x0 = cx * FC, y0 = cy * FC;
-    const inv = 1 / ppu;
-    const PEB = 7;   // pebble cell size
-    const RCK = 64;  // rock cell size
-    // biome weights on a coarse grid, bilinearly interpolated per pixel
-    const G = 6, GN = Math.ceil(size / G) + 2;
-    const grid: Record<string, Float32Array> = {};
-    for (const bi of BIOMES) grid[bi] = new Float32Array(GN * GN);
-    const tmp = {} as BiomeW;
-    for (let gy = 0; gy < GN; gy++) for (let gx = 0; gx < GN; gx++) {
-      biomeAt(x0 + gx * G * inv, y0 + gy * G * inv, tmp);
-      for (const bi of BIOMES) grid[bi][gy * GN + gx] = tmp[bi];
-    }
-    const wAt = (bi: string, px: number, py: number) => {
-      const fx = px / G, fy = py / G, ix = Math.floor(fx), iy = Math.floor(fy), tx = fx - ix, ty = fy - iy;
-      const a = grid[bi], i = iy * GN + ix;
-      return (a[i] * (1 - tx) + a[i + 1] * tx) * (1 - ty) + (a[i + GN] * (1 - tx) + a[i + GN + 1] * tx) * ty;
-    };
-    const sc = [0, 0, 0];
-    for (let py = 0; py < size; py++) {
-      for (let px = 0; px < size; px++) {
-        const wx = x0 + (px + 0.5) * inv, wy = y0 + (py + 0.5) * inv;
-        let r = 0, g = 0, b = 0;
-        const wG = wAt('garden', px, py);
-        if (wG > 0.01) {
-        const n = fbm(wx / 110, wy / 110, 3, 3);
-        const m = fbm(wx / 47 + 40, wy / 47, 9, 2);
-        // soft blend sand → silt → moss
-        const ts = smoothstep(0.5, 0.62, n), tm = smoothstep(0.46, 0.36, n);
-        const shadeM = 0.9 + 0.1 * m;
-        r = (SILT[0] + (SAND[0] - SILT[0]) * ts + (MOSS[0] - SILT[0]) * tm) * shadeM;
-        g = (SILT[1] + (SAND[1] - SILT[1]) * ts + (MOSS[1] - SILT[1]) * tm) * shadeM;
-        b = (SILT[2] + (SAND[2] - SILT[2]) * ts + (MOSS[2] - SILT[2]) * tm) * shadeM;
-        // posterise lightly for a pixel-art feel
-        r = Math.round(r / 6) * 6; g = Math.round(g / 6) * 6; b = Math.round(b / 6) * 6;
-        // grain
-        const gr = hash2(Math.floor(wx), Math.floor(wy), 5);
-        if (gr > 0.93) { r += 14; g += 14; b += 12; } else if (gr < 0.05) { r -= 14; g -= 14; b -= 12; }
-
-        // big rocks
-        const rcx = Math.floor(wx / RCK), rcy = Math.floor(wy / RCK);
-        let rocked = false;
-        for (let oy = -1; oy <= 1 && !rocked; oy++) for (let ox = -1; ox <= 1; ox++) {
-          const hx = rcx + ox, hy = rcy + oy;
-          if (hash2(hx, hy, 77) > 0.22) continue;
-          const ccx = (hx + 0.2 + hash2(hx, hy, 78) * 0.6) * RCK, ccy = (hy + 0.2 + hash2(hx, hy, 79) * 0.6) * RCK;
-          const rad = 7 + hash2(hx, hy, 80) * 13;
-          const dx = wx - ccx, dy = wy - ccy;
-          const ang = Math.atan2(dy, dx);
-          const rr = rad * (0.82 + 0.3 * vnoise(Math.cos(ang) * 2 + hx, Math.sin(ang) * 2 + hy, 81));
-          const dist = Math.hypot(dx, dy);
-          if (dist < rr) {
-            const nx = dx / rr, ny = dy / rr;
-            let l = 0.82 - (nx + ny) * 0.28 + (1 - dist / rr) * 0.12;
-            l = Math.round(l * 5) / 5;
-            const tone = 0.9 + 0.2 * hash2(hx, hy, 82);
-            const moss = vnoise(wx / 5, wy / 5, 83) > 0.62 && ny < 0;
-            r = (moss ? 110 : ROCK[0] * tone) * l; g = (moss ? 140 : ROCK[1] * tone) * l; b = (moss ? 92 : ROCK[2] * tone) * l;
-            if (dist > rr - inv * 1.2) { r *= 0.55; g *= 0.58; b *= 0.6; }
-            rocked = true; break;
-          } else if (dist < rr + 3) { // contact shadow
-            r *= 0.82; g *= 0.84; b *= 0.86;
-          }
-        }
-
-        // pebbles
-        if (!rocked && m > 0.42) {
-          const pcx = Math.floor(wx / PEB), pcy = Math.floor(wy / PEB);
-          for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
-            const hx = pcx + ox, hy = pcy + oy;
-            const hh = hash2(hx, hy, 11);
-            if (hh > (m - 0.42) * 1.4) continue;
-            const ccx = (hx + hash2(hx, hy, 12)) * PEB, ccy = (hy + hash2(hx, hy, 13)) * PEB;
-            const rad = 1.2 + hash2(hx, hy, 14) * 2.4;
-            const dx = (wx - ccx) / rad, dy = (wy - ccy) / (rad * (0.75 + 0.3 * hash2(hx, hy, 15)));
-            const q = dx * dx + dy * dy;
-            if (q < 1) {
-              const pc = PEBBLES[(hash2(hx, hy, 16) * PEBBLES.length) | 0];
-              const l = q > 0.6 ? 0.72 : dx + dy < -0.5 ? 1.16 : 0.95;
-              r = pc[0] * l; g = pc[1] * l; b = pc[2] * l;
-            }
-          }
-        }
-        r *= wG; g *= wG; b *= wG;
-        }
-        for (let bi = 1; bi < BIOMES.length; bi++) {
-          const id = BIOMES[bi];
-          const w = wAt(id, px, py);
-          if (w <= 0.01) continue;
-          SHADERS[id]!(wx, wy, inv, sc);
-          r += sc[0] * w; g += sc[1] * w; b += sc[2] * w;
-        }
-        const k = (py * size + px) * 4;
-        d[k] = r; d[k + 1] = g; d[k + 2] = b; d[k + 3] = 255;
-      }
-    }
-    ctx.putImageData(img, 0, 0);
 
     // swaying plants anchored in this chunk
     const rnd = mulberry32((cx * 73856093) ^ (cy * 19349663));
@@ -157,23 +84,57 @@ export class PondFloor {
     const halfW = v.w / 2 / P, halfH = v.h / 2 / P;
     const c0 = Math.floor((camX - halfW) / FC), c1 = Math.floor((camX + halfW) / FC);
     const r0 = Math.floor((camY - halfH) / FC), r1 = Math.floor((camY + halfH) / FC);
+    // camera speed (world units per frame, smoothed) decides how far ahead to prefetch
+    if (this.lastCam) {
+      const dx = camX - this.lastCam.x, dy = camY - this.lastCam.y;
+      if (Math.abs(dx) + Math.abs(dy) < FC * 3) { this.vel.x += (dx - this.vel.x) * 0.2; this.vel.y += (dy - this.vel.y) * 0.2; }
+    }
+    this.lastCam = { x: camX, y: camY };
+    const pooled = this.workers.length > 0;
     const plants: Plant[] = [];
+    const want: { cx: number; cy: number; d: number }[] = [];
+    const ask = (cx: number, cy: number, d: number) => {
+      const key = cx + ',' + cy;
+      const ch = this.cache.get(key);
+      if ((!ch || ch.q !== q) && !this.pending.has(key)) want.push({ cx, cy, d });
+    };
     for (let cy = r0; cy <= r1; cy++) for (let cx = c0; cx <= c1; cx++) {
       const key = cx + ',' + cy;
       let ch = this.cache.get(key);
       const elapsed = performance.now() - t0;
-      if (!ch && (elapsed < 6 || this.cache.size === 0)) { ch = this.build(cx, cy, q); this.cache.set(key, ch); }
-      else if (ch && ch.q !== q && staleRebuilds > 0 && elapsed < 3) { staleRebuilds--; ch = this.build(cx, cy, q); this.cache.set(key, ch); }
+      if (!pooled || this.cache.size === 0) {
+        if (!ch && (elapsed < 6 || this.cache.size === 0)) { ch = this.build(cx, cy, q); this.cache.set(key, ch); }
+        else if (ch && ch.q !== q && staleRebuilds > 0 && elapsed < 3) { staleRebuilds--; ch = this.build(cx, cy, q); this.cache.set(key, ch); }
+      } else if (!ch && !this.pending.has(key) && elapsed < 3) { ch = this.build(cx, cy, q); this.cache.set(key, ch); } // e.g. right after a warp
+      else ask(cx, cy, 0);
       const sx = Math.round((cx * FC - camX) * P + v.w / 2), sy = Math.round((cy * FC - camY) * P + v.h / 2);
       const ex = Math.round(((cx + 1) * FC - camX) * P + v.w / 2), ey = Math.round(((cy + 1) * FC - camY) * P + v.h / 2);
       if (ch) { ctx.drawImage(ch.canvas, sx, sy, ex - sx, ey - sy); plants.push(...ch.plants); }
       else { ctx.fillStyle = '#9c9878'; ctx.fillRect(sx, sy, ex - sx, ey - sy); }
     }
+    if (pooled) {
+      // prefetch: one chunk all around, plus up to ~1.2 s of travel ahead
+      const ax = Math.max(-8, Math.min(8, this.vel.x * 72 / FC)), ay = Math.max(-8, Math.min(8, this.vel.y * 72 / FC));
+      const pc0 = c0 - 1 + Math.min(0, Math.floor(ax)), pc1 = c1 + 1 + Math.max(0, Math.ceil(ax));
+      const pr0 = r0 - 1 + Math.min(0, Math.floor(ay)), pr1 = r1 + 1 + Math.max(0, Math.ceil(ay));
+      const mx = (c0 + c1) / 2, my = (r0 + r1) / 2;
+      for (let cy = pr0; cy <= pr1; cy++) for (let cx = pc0; cx <= pc1; cx++) {
+        if (cx >= c0 && cx <= c1 && cy >= r0 && cy <= r1) continue;
+        ask(cx, cy, 1 + Math.hypot(cx - mx - ax, cy - my - ay) * 0.2);
+      }
+      want.sort((a, b) => a.d - b.d);
+      for (const w of want) {
+        const worker = this.idle.pop();
+        if (!worker) break;
+        this.pending.add(w.cx + ',' + w.cy);
+        worker.postMessage({ cx: w.cx, cy: w.cy, q });
+      }
+    }
     // evict far chunks
-    if (this.cache.size > 160) {
+    if (this.cache.size > 320) {
       for (const k of this.cache.keys()) {
         const [x, y] = k.split(',').map(Number);
-        if (x < c0 - 3 || x > c1 + 3 || y < r0 - 3 || y > r1 + 3) this.cache.delete(k);
+        if (x < c0 - 10 || x > c1 + 10 || y < r0 - 10 || y > r1 + 10) this.cache.delete(k);
       }
     }
     // plants

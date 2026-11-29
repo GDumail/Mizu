@@ -726,12 +726,17 @@ export class Game implements ActiveHost {
     if (!g.sparkle || fade < 0.3) return;
     const rate = f.species.rarity === 6 ? 30 : 7;
     if (Math.random() < dt * rate) {
-      const i = Math.floor(Math.random() * 12);
-      this.particles.add(b.rx[i] + (Math.random() - 0.5) * 4, b.ry[i] + (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 6, -4 - Math.random() * 6, 0.9 + Math.random() * 0.8, g.sparkle, 1);
+      // anywhere around the body (both flanks, head and tail), drifting outwards in every direction
+      const i = Math.floor(Math.random() * b.rx.length);
+      const a = Math.random() * Math.PI * 2, rr = b.length * b.aspect * 0.5 + 1 + Math.random() * 4;
+      const sp = 3 + Math.random() * 5;
+      this.particles.add(b.rx[i] + Math.cos(a) * rr, b.ry[i] + Math.sin(a) * rr, Math.cos(a) * sp, Math.sin(a) * sp, 0.9 + Math.random() * 0.8, g.sparkle, 1);
     }
     if (f.species.rarity === 6 && Math.random() < dt * 8) {
       const hue: RGB[] = [[255, 180, 220], [180, 220, 255], [255, 240, 170], [190, 255, 210]];
-      this.particles.add(b.x + (Math.random() - 0.5) * b.length, b.y - b.length * 1.4, (Math.random() - 0.5) * 8, 30 + Math.random() * 20, 1.3, hue[(Math.random() * 4) | 0], 1);
+      // star dust in a halo all around the koi, slowly drifting outwards
+      const a = Math.random() * Math.PI * 2, rr = b.length * (0.55 + Math.random() * 0.5);
+      this.particles.add(b.x + Math.cos(a) * rr, b.y + Math.sin(a) * rr, Math.cos(a) * 6, Math.sin(a) * 6, 1.3, hue[(Math.random() * 4) | 0], 1);
     }
   }
 
