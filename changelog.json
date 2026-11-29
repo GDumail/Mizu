@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.19.0",
+    "title": "Haptics, zen statistics, GPU",
+    "changes": [
+      "Vibrations go through the phone's native haptics engine (Capacitor Haptics): crisp, short taps tuned by the system, instead of the web vibration API that Android often ignores",
+      "Gentle haptics on the moments that matter: each befriending step (a tick), a koi befriended (heavier and in a little cascade for rare ones), a level gained, abilities, teleports (leaving and arriving), entering a carrier current, a secret place, a birth in the garden, a heron passing over, each breath of a meditation, menu choices; all off with the Vibration setting",
+      "Zen statistics in the settings: time in the pond, distance swum, koi befriended, collection size, koi born in the garden, meditation time and the longest one, secret places found, carrier currents ridden, areas discovered, and koi befriended by area",
+      "Android: hardware acceleration requested explicitly for the app and its window (the game canvas is drawn by the GPU), and a larger memory budget for the world's caches"
+    ]
+  },
+  {
     "version": "0.18.0",
     "title": "Real sounds of the seasons",
     "changes": [

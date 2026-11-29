@@ -20,6 +20,8 @@ import { Sky } from './world/sky';
 import { NightLife } from './world/nightlife';
 import { Fauna, type FaunaCtx } from './world/fauna';
 import { Places, secretsNear } from './world/places';
+import { haptic, type Feel } from '../core/haptics';
+import type { Stats } from '../save/save';
 
 interface Fish { body: KoiBody; genome: KoiGenome; species: Species; sprite: KoiSprite; depth: number; baseDepth: number; kissT: number; wakeAcc?: number; crestAcc?: number }
 interface Npc extends Fish {
@@ -62,6 +64,10 @@ export class Game implements ActiveHost {
   onJet?: () => void;
   onSecret?: (kind: number, first: boolean) => void;
   private blessedAt = new Map<string, number>();
+  private medRun = 0;
+  /** a gentle vibration, if the player wants them */
+  buzz(f: Feel) { if (this.save.settings.haptics) haptic(f); }
+  get stats(): Stats { return (this.save.stats ??= { dist: 0, caught: 0, born: 0, med: 0, medBest: 0, jets: 0, biomes: [], byBiome: {} }); }
   particles = new Particles();
   clouds = noiseTile(128, 5, 3, [18, 44, 52], 0.5, 0.72);
   fogTex = noiseTile(128, 9, 2.5, [236, 242, 242], 0.3, 0.78);
@@ -263,7 +269,7 @@ export class Game implements ActiveHost {
     if (!a || a.cd > 0 || !this.playing || this.paused || this.tp) return false;
     a.effect.active!.use(this, a.power);
     a.cd = a.effect.active!.cd;
-    if (this.save.settings.haptics) navigator.vibrate?.(12);
+    this.buzz('light');
     return true;
   }
 
@@ -316,6 +322,7 @@ export class Game implements ActiveHost {
     this.floor.preload([{ x: nx, y: ny }, { x: nx - Math.cos(ang) * seg, y: ny - Math.sin(ang) * seg }], this.view);
     this.surface.ripple(p.x, p.y, p.length * 0.5, 1, 1);
     sound.chime(true);
+    this.buzz('medium');
   }
 
   private updateTeleport(dt: number) {
@@ -375,6 +382,7 @@ export class Game implements ActiveHost {
       // arrive: reassemble
       tp.ph = 2; tp.t = 0; tp.last = 0;
       this.floor.preload([], this.view); // arrived: back to ordinary chunks
+      this.buzz('light');
       this.cam.x = tp.tx; this.cam.y = tp.ty;
       const mid = Math.floor(BODY_MID);
       for (let i = 0; i < 36; i++) {
@@ -639,13 +647,20 @@ export class Game implements ActiveHost {
       biomeAt(p.x, p.y, this.biomeW);
       biomeAt(p.x, p.y, this.floorW, true);
       const d = dominant(this.biomeW);
-      if (d !== this.biome && this.biomeW[d] > 0.6) { this.biome = d; if (this.playing) this.onBiome?.(d); }
+      if (d !== this.biome && this.biomeW[d] > 0.6) {
+        this.biome = d;
+        if (this.playing) { this.onBiome?.(d); if (!this.stats.biomes.includes(d)) this.stats.biomes.push(d); }
+      }
     }
     this.applyCurrent(p, this.biomeW.stream, dt, sf);
     this.streamFx(dt, sf);
     this.applyJet(p, dt);
     this.jetFx(dt);
     this.meditation(dt, dx, dy);
+    if (this.playing && !this.paused) {
+      this.stats.dist += Math.abs(p.speed) * dt;
+      if (this.med > 0.5) { this.stats.med += dt; this.medRun += dt; this.stats.medBest = Math.max(this.stats.medBest, this.medRun); } else this.medRun = 0;
+    }
     this.visitSecrets();
     this.hatch();
 
@@ -744,7 +759,7 @@ export class Game implements ActiveHost {
     const w = jetAt(b.x, b.y);
     if (b === this.player.body) {
       const inside = w > 0.5;
-      if (inside && !this.inJet && this.playing) this.onJet?.();
+      if (inside && !this.inJet && this.playing) { this.onJet?.(); this.stats.jets++; this.buzz('medium'); }
       this.inJet = inside;
     }
     if (w < 0.02) return;
@@ -784,7 +799,7 @@ export class Game implements ActiveHost {
       const prev = this.breathT % 10;
       this.breathT += dt;
       const ph = this.breathT % 10;               // breathe in for 4 s, out for 6 s
-      if (ph < prev && this.med > 0.5) sound.bowl();
+      if (ph < prev && this.med > 0.5) { sound.bowl(); this.buzz('tick'); }
       this.hud.breath(this.med, ph < 4);
     } else { this.breathT = 0; this.hud.breath(0, true); }
   }
@@ -800,6 +815,8 @@ export class Game implements ActiveHost {
     this.save.koi.push({ uid: child.id, level: 1, exp: 0, stars: 0, caught: Date.now() });
     if (gd.koi.length < 6) gd.koi.push(child.id);
     sound.captureDone(child.rarity);
+    this.buzz('rare');
+    this.stats.born++;
     this.persist();
     this.onCapture?.({ species: child, isNew: true, stars: 0, exp: 0, levelsGained: 0, level: this.owned.level, born: true });
   }
@@ -825,6 +842,7 @@ export class Game implements ActiveHost {
         const a = Math.random() * TAU, d = Math.random() * 26;
         this.particles.add(s.x + Math.cos(a) * d, s.y + Math.sin(a) * d, Math.cos(a) * 10, Math.sin(a) * 10 - 6, 1.4 + Math.random(), [255, 226, 160], 1);
       }
+      this.buzz('rare');
       this.onSecret?.(s.kind, first);
     }
   }
@@ -995,7 +1013,7 @@ export class Game implements ActiveHost {
           this.onHint?.('capture.hint');
         }
         const step = Math.floor(n.progress * 5);
-        if (step > n.ticks && step < 5) { n.ticks = step; sound.captureTick(step, r); this.surface.ripple(b.px[mid], b.py[mid], b.length * 0.35, 0.8, 0.9); }
+        if (step > n.ticks && step < 5) { n.ticks = step; sound.captureTick(step, r); this.buzz('tick'); this.surface.ripple(b.px[mid], b.py[mid], b.length * 0.35, 0.8, 0.9); }
         if (n.progress >= 1) this.capture(n);
       } else if (!n.dying) {
         n.progress = Math.max(0, n.progress - dt * 0.3);
@@ -1050,7 +1068,9 @@ export class Game implements ActiveHost {
     }
     for (let i = 0; i < 2 + Math.min(3, r); i++) setTimeout(() => this.surface.ripple(b.px[mid], b.py[mid], b.length * (0.5 + i * 0.4), 1, 1.6), i * 140);
     sound.captureDone(r);
-    if (this.save.settings.haptics) navigator.vibrate?.(r >= 4 ? [20, 40, 20, 40, 60] : [18]);
+    this.buzz(r >= 4 ? 'rare' : r >= 2 ? 'success' : 'medium');
+    this.stats.caught++;
+    this.stats.byBiome[this.biome] = (this.stats.byBiome[this.biome] ?? 0) + 1;
 
     let owned = this.save.koi.find(k => k.uid === s.id);
     const isNew = !owned;
@@ -1061,6 +1081,7 @@ export class Game implements ActiveHost {
     this.fx.surgeT = 3;
     const before = this.owned.level;
     const levelsGained = this.gainExp(exp);
+    if (levelsGained) setTimeout(() => this.buzz('success'), 450);
     this.persist();
     this.onCapture?.({ species: s, isNew, stars: owned.stars, exp, levelsGained, level: before + levelsGained });
   }
@@ -1094,7 +1115,7 @@ export class Game implements ActiveHost {
           this.surface.ripple(n.body.x, n.body.y, n.body.length * 0.4, 0.8, 1);
         }
       },
-      swish: () => { if (this.playing) sound.swish(0.35); },
+      swish: () => { if (this.playing) { sound.swish(0.35); this.buzz('light'); } },
     };
     this.fauna.drawFloor(ctx, fc);
 

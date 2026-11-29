@@ -3,6 +3,8 @@ import { WEATHERS, type WeatherKind } from '../game/world/environment';
 import { getLang, onLang, setLang, t, type Key, type Lang } from '../i18n';
 import { exportCode, importCode, type SaveData } from '../save/save';
 import { cbtn, el, ICONS, snack, tx } from './dom';
+import { haptic } from '../core/haptics';
+import { BIOMES } from '../game/world/biomes';
 
 declare const __APP_VERSION__: string;
 
@@ -55,7 +57,7 @@ export class SettingsPanel {
     this.modal.classList.remove('on'); sound.menu(false); this.hooks.close();
   }
 
-  private haptic() { if (this.hooks.save().settings.haptics) navigator.vibrate?.(8); }
+  private haptic() { if (this.hooks.save().settings.haptics) haptic('tick'); }
 
   /**
    * Rebuilds the panel without any snap: the sheet height glides from the old layout to the new one
@@ -144,6 +146,39 @@ export class SettingsPanel {
     row(wd, 'settings.lockSeason', picker(4, () => st.lockSeason ?? -1, i => { st.lockSeason = i; }, i => t(SEASON_KEYS[i])));
     row(wd, 'settings.lockWeather', picker(WEATHER_KEYS.length, () => WEATHER_KEYS.indexOf((st.lockWeather ?? '') as WeatherKind), i => { st.lockWeather = i < 0 ? '' : WEATHER_KEYS[i]; }, i => t(('weather.' + WEATHER_KEYS[i]) as Key)));
     row(wd, 'settings.lockTime', picker(4, () => st.lockTime ?? -1, i => { st.lockTime = i; }, i => t(TIME_KEYS[i])));
+
+    // zen statistics
+    const ss = sec('settings.stats');
+    const S = d.stats ?? { dist: 0, caught: 0, born: 0, med: 0, medBest: 0, jets: 0, biomes: [], byBiome: {} };
+    const dur = (sec: number) => { const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60); return h ? `${h} h ${String(m).padStart(2, '0')}` : `${m} min`; };
+    const metres = S.dist / 40;
+    const tiles: [Key, string][] = [
+      ['stats.time', dur(d.playTime)],
+      ['stats.dist', metres >= 1000 ? `${(metres / 1000).toFixed(1)} km` : `${Math.round(metres)} m`],
+      ['stats.caught', String(S.caught)],
+      ['stats.collection', String(d.koi.length)],
+      ['stats.born', String(S.born)],
+      ['stats.med', dur(S.med)],
+      ['stats.medBest', S.medBest >= 60 ? dur(S.medBest) : `${Math.round(S.medBest)} s`],
+      ['stats.secrets', String(d.secrets?.length ?? 0)],
+      ['stats.jets', String(S.jets)],
+      ['stats.biomes', `${S.biomes.length} / ${BIOMES.length}`],
+    ];
+    const grid = el('div', 'stats');
+    for (const [k, v] of tiles) { const tl = el('div', 'stat'); tl.append(el('b', '', v), tx(k, 'span')); grid.appendChild(tl); }
+    ss.appendChild(grid);
+    const by = Object.entries(S.byBiome).sort((a, b) => b[1] - a[1]).slice(0, 6);
+    if (by.length) {
+      const top = by[0][1];
+      const bars = el('div', 'stat-bars');
+      bars.appendChild(tx('stats.byBiome', 'div', 'stat-sub'));
+      for (const [b, n] of by) {
+        const r = el('div', 'stat-bar');
+        r.append(el('span', '', t(('biome.' + b) as Key)), el('i', '', `<em style="transform:scaleX(${(n / top).toFixed(3)})"></em>`), el('b', '', String(n)));
+        bars.appendChild(r);
+      }
+      ss.appendChild(bars);
+    }
 
     // save data
     const sv = sec('settings.save');

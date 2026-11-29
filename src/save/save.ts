@@ -4,6 +4,17 @@ import type { Lang } from '../i18n';
 /** One entry per befriended species. `uid` is the species id (see catalog). */
 export interface OwnedKoi { uid: string; level: number; exp: number; stars: number; caught: number; fav?: boolean; bonus?: string /* level-10 effect id */ }
 
+export interface Stats {
+  dist: number;       // world units swum
+  caught: number;     // koi befriended
+  born: number;       // koi born in the garden
+  med: number;        // seconds of meditation
+  medBest: number;    // longest meditation, seconds
+  jets: number;       // carrier currents ridden
+  biomes: string[];   // areas discovered
+  byBiome: Record<string, number>; // koi befriended per area
+}
+
 export interface Settings {
   lang: Lang | null;
   music: number; sfx: number; ambience: number;
@@ -29,6 +40,8 @@ export interface SaveData {
   garden?: { koi: string[]; eggs?: { pair: [string, string]; at: number; seed: number } };
   /** koi born in the garden, with their parents (their look is inherited) */
   bred?: Record<string, [string, string]>;
+  /** zen statistics */
+  stats?: Stats;
 }
 
 const KEY = 'mizu.save.v1';
