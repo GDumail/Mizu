@@ -244,7 +244,8 @@ export function rasterizeKoi(sp: KoiSprite, b: KoiBody, g: KoiGenome, view: View
   const fc = g.finColor, fe = g.finEdge ?? g.finColor;
   const tailW = Lpx * (0.05 + 0.03 * fl) * (0.4 + 0.6 * asp);
   const tailFan = Lpx * 0.16 * Math.sqrt(fl) * scale * (0.45 + 0.55 * asp);
-  const fx = !!(g.prism || g.animHue);
+  // the rarest koi keep their own colours: their rainbow is an outline (see below)
+  const fx = !!g.prism;
 
   // A big koi's box is mostly empty water. The body and the tail fan are never further than
   // `reach` from the spine; the fins stay inside their own small boxes. So each row only shades
@@ -454,7 +455,53 @@ export function rasterizeKoi(sp: KoiSprite, b: KoiBody, g: KoiGenome, view: View
       }
     }
   }
+  // legendary and mythic koi: an opaque rainbow outline drifting along the body (two pixels and
+  // fully saturated for mythics, one pixel and softer for legendaries)
+  if (g.animHue) {
+    const mythic = (g.shine ?? 0) > 0, rings = mythic ? 2 : 1;
+    const sat = mythic ? 1 : 0.72, val = mythic ? 255 : 240;
+    // the body's axis, head to tail, to run the colours along it
+    const hx = segBuf[0], hy = segBuf[1], k = (ns - 1) * 8;
+    const ax = segBuf[k] + segBuf[k + 2] - hx, ay = segBuf[k + 1] + segBuf[k + 3] - hy, al = 1 / (ax * ax + ay * ay || 1);
+    const shift = look.time * g.animHue * 2.5;
+    const lt = light, ti = tint * 0.5;
+    for (let ring = 0; ring < rings; ring++) {
+      // ring 0 hugs the koi (body, fins and tail: mask 1 or 2), ring 1 hugs ring 0 (mask 3)
+      const mark = 3 + ring;
+      for (let py = 1; py < h - 1; py++) {
+        const e0 = Math.max(1, Math.min(rowX0[py - 1], rowX0[py], rowX0[py + 1]) - 1 - ring);
+        const e1 = Math.min(w - 1, Math.max(rowX1[py - 1], rowX1[py], rowX1[py + 1]) + 1 + ring);
+        for (let px = e0; px < e1; px++) {
+          const idx = py * IW + px;
+          if (mask[idx]) continue;
+          const l = mask[idx - 1], r = mask[idx + 1], u = mask[idx - IW], d = mask[idx + IW];
+          const near = ring === 0 ? (l === 1 || l === 2 || r === 1 || r === 2 || u === 1 || u === 2 || d === 1 || d === 2) : (l === 3 || r === 3 || u === 3 || d === 3);
+          if (!near) continue;
+          mask[idx] = mark;
+          const hu = ((((px + 0.5 - hx) * ax + (py + 0.5 - hy) * ay) * al * 1.4 + shift) % 1 + 1) % 1;
+          hsv(hu, sat, val);
+          const p4 = idx * 4;
+          data[p4] = (hsvOut[0] + (wr - hsvOut[0]) * ti) * lt; data[p4 + 1] = (hsvOut[1] + (wg - hsvOut[1]) * ti) * lt; data[p4 + 2] = (hsvOut[2] + (wb - hsvOut[2]) * ti) * lt;
+          data[p4 + 3] = 255;
+        }
+      }
+    }
+  }
   sp.commit();
+}
+
+const hsvOut: RGB = [0, 0, 0];
+/** hue (0..1), saturation, value (0..255) to RGB, into `hsvOut` */
+function hsv(h: number, s: number, v: number) {
+  const i = Math.floor(h * 6), f = h * 6 - i, p = v * (1 - s), q = v * (1 - s * f), t = v * (1 - s * (1 - f));
+  switch (i % 6) {
+    case 0: hsvOut[0] = v; hsvOut[1] = t; hsvOut[2] = p; break;
+    case 1: hsvOut[0] = q; hsvOut[1] = v; hsvOut[2] = p; break;
+    case 2: hsvOut[0] = p; hsvOut[1] = v; hsvOut[2] = t; break;
+    case 3: hsvOut[0] = p; hsvOut[1] = q; hsvOut[2] = v; break;
+    case 4: hsvOut[0] = t; hsvOut[1] = p; hsvOut[2] = v; break;
+    default: hsvOut[0] = v; hsvOut[1] = p; hsvOut[2] = q;
+  }
 }
 
 const fxOut: RGB = [0, 0, 0];

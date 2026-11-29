@@ -28,7 +28,7 @@ export interface KoiGenome {
   eye: RGB;
   // ---- rarity traits ----
   ginrin?: boolean;      // sparkling scales
-  animHue?: number;      // animated hue drift speed (legendary)
+  animHue?: number;      // rainbow outline drift speed (legendary, mythic)
   prism?: boolean;       // prismatic rainbow body (mythic)
   glow?: RGB;            // soft aura
   sparkle?: RGB;         // particle color

@@ -1,5 +1,15 @@
 [
   {
+    "version": "1.3.0",
+    "title": "Rainbow outlines for the rarest koi",
+    "changes": [
+      "Legendary and mythic koi no longer have their whole body drifting through the rainbow: they keep their own colours and patterns, and wear an opaque rainbow outline instead",
+      "The outline hugs the whole koi (body, fins and tail), its colours run from head to tail and drift slowly along it, in the koi's own direction and speed",
+      "Mythic koi have a thicker outline (two pixels) in fully saturated colours; legendary koi a one-pixel outline in softer colours",
+      "The outline is opaque, dims at night and in deep water like the rest of the koi, and shows everywhere koi are drawn (pond, garden, portraits)"
+    ]
+  },
+  {
     "version": "1.2.1",
     "title": "Lighter koi and kelp",
     "changes": [
