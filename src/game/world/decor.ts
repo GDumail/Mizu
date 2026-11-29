@@ -1,9 +1,9 @@
-import { hash2, mix, smoothstep, TAU, vnoise, type RGB } from '../../core/math';
+import { fbm, hash2, mix, smoothstep, TAU, vnoise, type RGB } from '../../core/math';
 import type { View } from '../koi/render';
 import { biomeAt, KC, kelpAnchor, SAKURA_CELL, sakuraTree, type BiomeId, type BiomeW } from './biomes';
 import type { Environment } from './environment';
 import { PixelLayer, type Surface } from './surface';
-import { CRYSTAL_CELL, CRYSTAL_COLS, crystalCluster, onsenVent, VENT_CELL, VILLAGE_CELL, villageBuilding, villageLanterns } from './lands';
+import { CRYSTAL_CELL, CRYSTAL_COLS, crystalCluster, MANGROVE_CELL, mangroveTree, onsenVent, VENT_CELL, VILLAGE_CELL, villageBuilding, villageLanterns } from './lands';
 
 const SEASONS = ['spring', 'summer', 'autumn', 'winter'];
 /** a per-season value, blended through the season change */
@@ -70,6 +70,8 @@ export class BiomeDecor {
   private clusters: (Feat & { col: number })[] = [];
   private lanterns: Feat[] = [];
   private glowCv = new Map<string, HTMLCanvasElement>();
+  private mangroves: Tree[] = [];
+  private ice = new Map<string, HTMLCanvasElement | null>();
 
   /** fixed features of one kind around the view, with their biome weight */
   private collect<T extends { x: number; y: number; seed: number }>(v: View, cell: number, margin: number, fn: (hx: number, hy: number) => T | null, biome: BiomeId, tag: string): (T & { w: number })[] {
@@ -123,6 +125,9 @@ export class BiomeDecor {
     this.clusters = this.vw.crystal > 0.02 ? this.collect(v, CRYSTAL_CELL, 50, crystalCluster, 'crystal', 'c') : [];
     this.lanterns = [];
     if (this.vw.village > 0.02) for (const b of this.collect(v, VILLAGE_CELL, 40, villageBuilding, 'village', 'h')) for (const p of villageLanterns(b)) this.lanterns.push({ x: p.x, y: p.y, w: b.w, seed: b.seed + p.x * 0.001 });
+    this.mangroves = this.vw.mangrove > 0.02
+      ? this.collect(v, MANGROVE_CELL, 60, mangroveTree, 'mangrove', 'm').map(t => ({ x: t.x, y: t.y, w: t.w, r: 34 + t.seed * 18, seed: t.seed, key: 'm' + t.x.toFixed(0) + ',' + t.y.toFixed(0) }))
+      : [];
     const L = this.bed;
     L.resize(v.w, v.h);
     let any = false;
@@ -148,6 +153,20 @@ export class BiomeDecor {
       L.clear();
       this.kelp(L, v, time, 'high');
       L.flush(ctx);
+    }
+    // winter ice over the frozen lake (over the koi, who swim on beneath it)
+    const iceK = seasonal(env, [0, 0, 0, 1]);
+    if (this.vw.frost > 0.02 && iceK > 0.05) this.drawIce(ctx, v, iceK);
+    // mangrove crowns: evergreen
+    if (this.mangroves.length) {
+      const sun = (0.35 + 0.65 * env.daylight) * (1 - env.weather.cloud * 0.6);
+      for (const t of this.mangroves) {
+        const cv = this.canopyOf(t);
+        const sw = Math.sin(time * 0.45 + t.seed * 9) * 1.5;
+        ctx.globalAlpha = 0.22 * sun * Math.min(1, t.w * 1.5);
+        ctx.drawImage(cv, Math.round(this.sx(v, t.x + 4 + sw) - cv.width / 2), Math.round(this.sy(v, t.y + 6) - cv.height / 2));
+      }
+      ctx.globalAlpha = 1;
     }
     if (this.trees.length) {
       const leaf = seasonal(env, [1, 1, 0.75, 0.3]);
@@ -198,6 +217,11 @@ export class BiomeDecor {
       L.flush(ctx);
     }
     this.hotSprings(ctx, v, env, time, dt, surface);
+    // mangrove leaves now and then drop onto the water
+    for (const t of this.mangroves) if (Math.random() < dt * 0.12 * t.w) {
+      const a = Math.random() * TAU, d = Math.random() * t.r;
+      surface.addFloater(t.x + Math.cos(a) * d, t.y + Math.sin(a) * d, 1, Math.random() < 0.5 ? [150, 172, 72] : [196, 178, 74]);
+    }
     // ---- light shafts slanting through the kelp
     const k = this.vw.kelp;
     if (k > 0.05 && env.daylight > 0.05) {
@@ -325,6 +349,76 @@ export class BiomeDecor {
     }
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
+  }
+
+  // ------------------------------------------------------------------ ice
+  /**
+   * Winter ice over the frozen lake: translucent blue-white (the koi stay visible under it), long
+   * white cracks and finer ones, air bubbles caught in it, snow drifts, a frosty rim around the
+   * holes of open water. Fixed in the world, so pre-rendered per tile and per ice level.
+   */
+  private drawIce(ctx: CanvasRenderingContext2D, v: View, iceK: number) {
+    const T = 96, lq = Math.round(iceK * 6);
+    if (!lq) return;
+    const halfW = v.w / 2 / v.ppu, halfH = v.h / 2 / v.ppu;
+    const c0 = Math.floor((v.camX - halfW) / T), c1 = Math.floor((v.camX + halfW) / T);
+    const r0 = Math.floor((v.camY - halfH) / T), r1 = Math.floor((v.camY + halfH) / T);
+    let built = 0;
+    for (let ty = r0; ty <= r1; ty++) for (let tx = c0; tx <= c1; tx++) {
+      const key = tx + ',' + ty + ',' + lq;
+      let cv = this.ice.get(key);
+      if (cv === undefined) {
+        if (built >= 2) continue;
+        built++;
+        cv = this.iceTile(tx, ty, T, lq / 6);
+        if (this.ice.size > 160) this.ice.clear();
+        this.ice.set(key, cv);
+      }
+      if (cv) ctx.drawImage(cv, Math.round(this.sx(v, tx * T)), Math.round(this.sy(v, ty * T)));
+    }
+  }
+
+  private iceTile(tx: number, ty: number, T: number, k: number): HTMLCanvasElement | null {
+    const x0 = tx * T, y0 = ty * T;
+    // region strength on a fine world grid (24 units), so the ice edge follows the lake smoothly
+    const G = 24, N = T / G + 1, gw = new Float32Array(N * N);
+    let sum = 0;
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const gx = tx * (N - 1) + i, gy = ty * (N - 1) + j;
+      sum += gw[j * N + i] = this.wc.get('frost', gx * G, gy * G, 'f' + gx + ',' + gy);
+    }
+    if (sum < 0.2) return null;
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = T;
+    const c = cv.getContext('2d')!;
+    const img = c.createImageData(T, T), d = img.data;
+    for (let py = 0; py < T; py++) for (let px = 0; px < T; px++) {
+      const X = x0 + px, Y = y0 + py, fx = px / G, fy = py / G, ix = Math.floor(fx), iy = Math.floor(fy), ux = fx - ix, uy = fy - iy;
+      const i0 = iy * N + ix;
+      const reg = (gw[i0] * (1 - ux) + gw[i0 + 1] * ux) * (1 - uy) + (gw[i0 + N] * (1 - ux) + gw[i0 + N + 1] * ux) * uy;
+      const edge = reg * k - 0.55 - 0.18 * (vnoise(X / 26, Y / 26, 401) - 0.5);
+      if (edge < 0) continue;
+      const hole = vnoise(X / 64, Y / 64, 400) - 0.3;
+      if (hole < 0) continue;                                         // open water
+      let r = 214, g = 232, b = 246, a = 74 + 40 * fbm(X / 40, Y / 40, 405, 2);
+      if (hole < 0.035 || edge < 0.04) { r = 240; g = 248; b = 252; a = 190; }           // frosty rim
+      const sn = fbm(X / 42, Y / 42, 404, 2);
+      if (sn > 0.6) { const t = Math.min(1, (sn - 0.6) / 0.06); r += (248 - r) * t; g += (251 - g) * t; b += (253 - b) * t; a += (226 - a) * t; } // snow drifts
+      if (Math.abs(vnoise(X / 24, Y / 24, 402) - 0.5) < 0.016) { r = 250; g = 253; b = 255; a = Math.max(a, 205); }   // long cracks
+      else if (Math.abs(vnoise(X / 9, Y / 9, 403) - 0.5) < 0.011) { r = 244; g = 250; b = 255; a = Math.max(a, 140); }
+      if (Math.sin((X + Y) * 0.06) > 0.985) a += 40;                                   // sheen
+      // air bubbles caught in the ice
+      const B = 7, bx = Math.floor(X / B), by = Math.floor(Y / B);
+      if (hash2(bx, by, 406) < 0.14) {
+        const cx = (bx + 0.3 + 0.4 * hash2(bx, by, 407)) * B, cy = (by + 0.3 + 0.4 * hash2(bx, by, 408)) * B;
+        const rr = 0.9 + hash2(bx, by, 409) * 1.4, dd = Math.hypot(X + 0.5 - cx, Y + 0.5 - cy);
+        if (dd < rr) { const rim = dd > rr - 0.8; r = 250; g = 253; b = 255; a = rim ? 200 : 120; }
+      }
+      const kk = (py * T + px) * 4;
+      d[kk] = r; d[kk + 1] = g; d[kk + 2] = b; d[kk + 3] = Math.min(255, a);
+    }
+    c.putImageData(img, 0, 0);
+    return cv;
   }
 
   // ------------------------------------------------------------------ kelp

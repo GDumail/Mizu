@@ -34,7 +34,8 @@ function tip(id: string, k: Parameters<typeof t>[0], delay = 0) {
 }
 game.onHint = k => hint(t(k));
 game.onMaxBonus = e => setTimeout(() => hud.toast(t('capture.maxBonus'), effectName(e)), 1800);
-game.onBiome = b => hud.toast(t('biome.zone'), t(('biome.' + b) as Parameters<typeof t>[0]));
+// the frozen lake only freezes in winter: the rest of the year it is a clear mountain lake
+game.onBiome = b => hud.toast(t('biome.zone'), t(('biome.' + (b === 'frost' && game.env.season !== 'winter' ? 'frostThaw' : b)) as Parameters<typeof t>[0]));
 const actions = new ActionBar(ui, game);
 const collection = new Collection(ui, game);
 collection.onClose = () => { game.paused = false; game.input.enabled = true; };

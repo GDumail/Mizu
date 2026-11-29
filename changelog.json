@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.10.0",
+    "title": "Mangrove, frozen lake, giant water lilies",
+    "changes": [
+      "New biome: Mangrove, golden mud under amber water, trees standing on arching prop roots that cross their neighbours' and plunge into the mud, breathing roots and fallen leaves; leafy crowns cast dappled shadows and drop leaves on the water",
+      "New biome: Frozen lake, a bed of rounded pebbles under very clear cold water; in winter it freezes over with translucent ice (the koi swim on beneath it), long white cracks, trapped air bubbles, snow drifts and frosty holes of open water",
+      "Out of winter the frozen lake thaws and is announced as a Clear lake",
+      "New biome: Giant water lilies, huge flat pads quilted by raised ribs, their rims turned up in a red band, some with a big white flower blushing pink at the heart; the koi glide in their shade underneath",
+      "Ice edges follow the lake's shape smoothly"
+    ]
+  },
+  {
     "version": "0.9.0",
     "title": "Hot springs, crystal cave, sunken village",
     "changes": [

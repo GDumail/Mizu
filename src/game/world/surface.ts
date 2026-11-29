@@ -376,7 +376,7 @@ export class Surface {
 
 // ---------------- lily pads ----------------
 
-/** kind 0: lily pad, 1: lotus leaf (round, raised, glaucous, big flowers) */
+/** kind 0: lily pad, 1: lotus leaf (round, raised, glaucous, big flowers), 2: giant water lily */
 interface Pad { id: number; x: number; y: number; r: number; notch: number; h: number; flower: number; tone: number; vis: number; mul: number; kind: number }
 
 export class LilyPads {
@@ -393,6 +393,7 @@ export class LilyPads {
     const rnd = mulberry32((cx * 92837111) ^ (cy * 689287499) ^ 0x5bd1e995);
     const centre = biomeAt((cx + 0.5) * CHUNK, (cy + 0.5) * CHUNK, {} as BiomeW);
     const lotusChunk = centre.lotus > 0.45;
+    const giantChunk = centre.victoria > 0.45;
     // lotus gardens: many big clusters of leaves
     const clusters = Math.floor(rnd() * 3.2 + (weighted(centre, PAD_MUL) > 1.1 ? 1.5 : 0) + (lotusChunk ? 4 : 0));
     // pads grow as clusters that touch each other but never overlap; every pad stays fully
@@ -407,6 +408,19 @@ export class LilyPads {
       const bw = biomeAt(x, y, {} as BiomeW);
       p!.push({ id: Math.floor(rnd() * 1e9), x, y, r, notch: rnd() * TAU, h: rnd(), flower: rnd(), tone: rnd(), vis: 1, mul: weighted(bw, PAD_MUL), kind: bw.lotus > 0.5 ? 1 : 0 });
     };
+    if (giantChunk) {
+      // giant water lilies: a few huge pads, touching but never overlapping
+      const n = 2 + Math.floor(rnd() * 3);
+      for (let i = 0; i < n; i++) for (let tries = 0; tries < 12; tries++) {
+        const r = 24 + rnd() * 26;
+        const x = x0 + r + rnd() * (CHUNK - 2 * r), y = y0 + r + rnd() * (CHUNK - 2 * r);
+        if (biomeAt(x, y, {} as BiomeW).victoria < 0.5 || !fits(x, y, r * 1.25)) continue;
+        p.push({ id: Math.floor(rnd() * 1e9), x, y, r, notch: rnd() * TAU, h: rnd() * 0.5, flower: rnd(), tone: rnd(), vis: 1, mul: 1, kind: 2 });
+        break;
+      }
+      this.chunkPads.set(key, p);
+      return p;
+    }
     for (let c = 0; c < clusters; c++) {
       const count = (lotusChunk ? 4 : 2) + Math.floor(rnd() * 6);
       // seed pad of the cluster
@@ -491,12 +505,77 @@ export class LilyPads {
     return cv;
   }
 
+  /**
+   * Giant water lily: a huge flat pad quilted by raised ribs (radial veins crossed by rings), its
+   * rim turned up in a red band that shades the pad's edge; some have a big white flower blushing
+   * pink at the heart, opening at the rim.
+   */
+  private giantSprite(p: Pad, R: number, pad: RGB, key: string, bloom: boolean): HTMLCanvasElement {
+    const size = Math.ceil(R * 2.6 + 6);
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = size;
+    const ctx = cv.getContext('2d')!;
+    const img = ctx.createImageData(size, size);
+    const d8 = img.data, c = size / 2;
+    const leaf = mix(pad, [80, 132, 56], 0.5);
+    const rimW = Math.max(2, R * 0.075), tone = 0.94 + p.tone * 0.1;
+    const put = (x: number, y: number, col: RGB, l: number, a = 255) => {
+      const k = (y * size + x) * 4; d8[k] = Math.min(255, col[0] * l); d8[k + 1] = Math.min(255, col[1] * l); d8[k + 2] = Math.min(255, col[2] * l); d8[k + 3] = a;
+    };
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      const dx = x + 0.5 - c, dy = y + 0.5 - c, d = Math.hypot(dx, dy), ang = Math.atan2(dy, dx);
+      if (d <= R) {
+        if (d > R - rimW) {                                  // the upturned rim
+          const t = (d - (R - rimW)) / rimW;
+          const lit = dx + dy < 0 ? 0.86 + 0.3 * t : 1.08 - 0.3 * t;  // inside face vs outside face
+          put(x, y, mix([150, 58, 46], [204, 98, 72], t), d > R - 0.8 ? lit * 0.7 : lit);
+          continue;
+        }
+        let l = tone;
+        if (Math.abs(Math.sin(ang * 13 + p.id)) < 0.07 && d > 3) l *= 1.13;            // radial ribs
+        const ring = d / 6 - Math.floor(d / 6);
+        if (ring < 0.14 && d > 4) l *= 1.1;                                           // ring ribs
+        else l *= 0.96 + 0.06 * Math.sin(ring * Math.PI);                             // quilted cells
+        if (d > R - rimW - 2.2) l *= 0.8;                                             // shade of the rim
+        if (dx + dy < -R * 0.7) l *= 1.06;
+        let da = ang - p.notch; da = Math.atan2(Math.sin(da), Math.cos(da));
+        if (Math.abs(da) * d < 0.6 && d > R * 0.15) l *= 0.6;                         // the seam
+        if (d < 2) l *= 0.8;
+        put(x, y, leaf, Math.round(l * 14) / 14);
+      } else if (d <= R + 1.6) put(x, y, [20, 40, 34], 1, 170);
+    }
+    if (bloom) {
+      const fx = c + Math.cos(p.notch + Math.PI) * R * 0.92, fy = c + Math.sin(p.notch + Math.PI) * R * 0.92;
+      const fr = Math.max(4, R * 0.27), rot = p.id * 0.37;
+      const x0 = Math.max(0, Math.floor(fx - fr - 2)), x1 = Math.min(size - 1, Math.ceil(fx + fr + 2));
+      const y0 = Math.max(0, Math.floor(fy - fr - 2)), y1 = Math.min(size - 1, Math.ceil(fy + fr + 2));
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+        const dx = x + 0.5 - fx, dy = y + 0.5 - fy, d = Math.hypot(dx, dy), a = Math.atan2(dy, dx);
+        const lit = 1.05 - (dx + dy) / fr * 0.08;
+        if (d < fr * 0.18) { put(x, y, hash2(x, y, p.id) > 0.6 ? [250, 214, 90] : [226, 120, 150], lit); continue; }
+        const inner = Math.pow(Math.abs(Math.cos(4 * (a - rot - 0.4))), 0.5), rin = fr * 0.55 * (0.6 + 0.4 * inner);
+        if (d < rin) { put(x, y, mix([236, 120, 160], [252, 226, 236], d / rin), lit * (inner < 0.2 ? 0.86 : 1)); continue; }
+        const outer = Math.pow(Math.abs(Math.cos(6 * (a - rot))), 0.5), rout = fr * (0.55 + 0.45 * outer);
+        if (d < rout) { put(x, y, mix([252, 242, 240], [255, 252, 250], d / rout), lit * (outer < 0.16 ? 0.84 : 1)); continue; }
+        if (d < rout + 1.2) put(x, y, [30, 50, 40], 1, 90);
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    this.cache.set(key, cv);
+    if (this.cache.size > 500) this.cache.clear();
+    return cv;
+  }
+
   private sprite(p: Pad, ppu: number, pad: RGB, dark: RGB, flowerCol: RGB | null): HTMLCanvasElement {
     // whole-pixel radius: a zoom change only re-rasterises a pad when its size really changes
     const R = Math.max(2, Math.round(p.r * ppu));
     if (p.kind === 1) {
       const key = `L${p.id}|${R}|${pad.map(c => c | 0).join()}|${flowerCol ? 1 : 0}`;
       return this.cache.get(key) ?? this.lotusSprite(p, R, pad, dark, key, !!flowerCol);
+    }
+    if (p.kind === 2) {
+      const key = `V${p.id}|${R}|${pad.map(c => c | 0).join()}|${flowerCol ? 1 : 0}`;
+      return this.cache.get(key) ?? this.giantSprite(p, R, pad, key, !!flowerCol);
     }
     const key = `${p.id}|${R}|${pad.map(c => c | 0).join()}|${flowerCol ? flowerCol.map(c => c | 0).join() : '-'}`;
     let cv = this.cache.get(key);
@@ -582,7 +661,7 @@ export class LilyPads {
       for (const p of this.padsFor(cx, cy)) {
         const vis = clamp((pal.padDensity * Math.min(1, p.mul) - p.h) * 8, 0, 1);
         if (vis <= 0) continue;
-        const bob = Math.sin(time * 0.35 + p.id) * 1.2;
+        const bob = Math.sin(time * 0.35 + p.id) * (p.kind === 2 ? 0.4 : 1.2);
         const x = (p.x + bob - v.camX) * v.ppu + v.w / 2, y = (p.y + Math.cos(time * 0.3 + p.id) - v.camY) * v.ppu + v.h / 2;
         const R = p.r * v.ppu;
         if (x < -R - 4 || y < -R - 4 || x > v.w + R + 4 || y > v.h + R + 4) continue;
@@ -592,10 +671,10 @@ export class LilyPads {
         const f = f0 + (target - f0) * (1 - Math.exp(-6 * dt));
         this.fade.set(p.id, f);
         // most lotus flowers are a vivid pink, the others take the season's colour
-        const chance = p.kind === 1 ? Math.min(0.6, pal.flowerChance * 2.2 + 0.12) : pal.flowerChance;
+        const chance = p.kind === 1 ? Math.min(0.6, pal.flowerChance * 2.2 + 0.12) : p.kind === 2 ? Math.min(0.45, pal.flowerChance * 1.6 + 0.1) : pal.flowerChance;
         const flower = p.flower < chance ? (p.id % 3 !== 0 ? PINK_LOTUS : qFlower) : null;
         const s = this.sprite(p, v.ppu, qPad, qDark, flower);
-        draws.push({ s, x: Math.round(x - s.width / 2), y: Math.round(y - s.height / 2), so: Math.max(1, Math.round(R * (p.kind === 1 ? 0.4 : 0.22))), a: f * vis, vis });
+        draws.push({ s, x: Math.round(x - s.width / 2), y: Math.round(y - s.height / 2), so: Math.max(1, Math.round(R * (p.kind === 1 ? 0.4 : p.kind === 2 ? 0.09 : 0.22))), a: f * vis, vis });
       }
     }
     for (const d of draws) { ctx.globalAlpha = d.vis; ctx.drawImage(this.shadowOf(d.s), d.x + d.so, d.y + Math.round(d.so * 1.3)); }

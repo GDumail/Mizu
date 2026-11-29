@@ -210,4 +210,129 @@ export const villageShader: Shader = (wx, wy, _inv, c) => {
   c[0] = r * l; c[1] = g * l; c[2] = b * l;
 };
 
-export const LAND_SHADERS = { onsen: onsenShader, crystal: crystalShader, village: villageShader };
+// ================================================================ mangrove
+export const MANGROVE_CELL = 86;
+export function mangroveTree(hx: number, hy: number) {
+  if (hash2(hx, hy, 360) > 0.72) return null;
+  return { x: (hx + 0.25 + 0.5 * hash2(hx, hy, 361)) * MANGROVE_CELL, y: (hy + 0.25 + 0.5 * hash2(hx, hy, 362)) * MANGROVE_CELL, r: 5 + hash2(hx, hy, 363) * 4, seed: hash2(hx, hy, 364) };
+}
+/**
+ * Mangrove: golden-brown mud under amber water, every tree standing on a tangle of arching prop
+ * roots (thick at the trunk, thinning as they plunge into the mud, crossing their neighbours'),
+ * with breathing roots poking up from the mud and fallen leaves.
+ */
+export const mangroveShader: Shader = (wx, wy, inv, c) => {
+  const n = fbm(wx / 44, wy / 44, 365, 3);
+  const r = 156, g = 126, b = 74;
+  let l = 0.86 + 0.26 * n;
+  if (fbm(wx / 18, wy / 18, 366, 2) > 0.6) l *= 1.08;                          // wet sheen
+  const gx = Math.floor(wx / MANGROVE_CELL), gy = Math.floor(wy / MANGROVE_CELL);
+  let rootL = 0, near = 1e9, shadow = 0;
+  for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
+    const hx = gx + ox, hy = gy + oy;
+    const t = mangroveTree(hx, hy);
+    if (!t) continue;
+    const dx = wx - t.x, dy = wy - t.y, d = Math.hypot(dx, dy);
+    near = Math.min(near, d);
+    if (d < t.r) {                                                          // the trunk
+      let tl = 0.95 - (dx + dy) / t.r * 0.2;
+      if (d > t.r - 1 - inv) tl *= 0.6;
+      c[0] = 92 * tl; c[1] = 70 * tl; c[2] = 52 * tl;
+      return;
+    }
+    const N = 6 + Math.floor(t.seed * 4), L = 40 + t.seed * 22;
+    if (d > L + 2) continue;
+    const ang = Math.atan2(dy, dx);
+    for (let i = 0; i < N; i++) {
+      const Li = L * (0.65 + 0.35 * hash2(hx + i, hy, 367));
+      if (d > Li + 2.5) continue;
+      // each prop root arches out sideways: a strong, steady bend
+      const bend = (hash2(hx, hy + i, 368) < 0.5 ? -1 : 1) * (0.5 + 0.5 * hash2(hx - i, hy, 375));
+      const ra = t.seed * 6.28 + i * 6.283 / N + bend * Math.pow(Math.min(d, Li) / Li, 1.4);
+      let da = ang - ra; da = Math.atan2(Math.sin(da), Math.cos(da));
+      const lat = d * Math.abs(da);
+      if (d <= Li) {
+        const w = 1.5 + 1.2 * (1 - d / Li);
+        // lit along its top, a highlight where the arch is highest (a third of the way)
+        if (lat < w) rootL = Math.max(rootL, (da < 0 ? 1.1 : 0.84) * (1.02 - 0.3 * (lat / w)) * (1 + 0.14 * Math.exp(-Math.pow((d / Li - 0.35) * 5, 2))));
+        else if (lat < w + 1.3) shadow = Math.max(shadow, 0.22);
+      }
+      if (Math.abs(d - Li) < 2.6 && lat < 3) shadow = Math.max(shadow, 0.32);      // where it plunges into the mud
+    }
+  }
+  if (rootL) { const q = Math.round(rootL * 6) / 6; c[0] = 128 * q; c[1] = 96 * q; c[2] = 62 * q; return; }
+  // breathing roots poking out of the mud near the trees
+  if (near < 60) {
+    const S = 5, sx = Math.floor(wx / S), sy = Math.floor(wy / S);
+    if (hash2(sx, sy, 369) < 0.3 * (1 - near / 60)) {
+      const px = (sx + 0.5) * S, py = (sy + 0.5) * S, d = Math.hypot(wx - px, wy - py);
+      if (d < 0.9) { c[0] = 150; c[1] = 126; c[2] = 86; return; }
+      if (d < 1.8) l *= 0.78;
+    }
+  }
+  // fallen leaves
+  const F = 16, fx = Math.floor(wx / F), fy = Math.floor(wy / F);
+  if (hash2(fx, fy, 370) < 0.3) {
+    const cx = (fx + 0.2 + 0.6 * hash2(fx, fy, 371)) * F, cy = (fy + 0.2 + 0.6 * hash2(fx, fy, 372)) * F;
+    const a = hash2(fx, fy, 373) * 3.14, ca = Math.cos(a), sa = Math.sin(a);
+    const u = ((wx - cx) * ca + (wy - cy) * sa) / 2.6, v = (-(wx - cx) * sa + (wy - cy) * ca) / 1.2;
+    if (u * u + v * v < 1) { const y = hash2(fx, fy, 374) < 0.5; c[0] = y ? 176 : 120; c[1] = y ? 150 : 128; c[2] = y ? 60 : 56; return; }
+  }
+  l *= 1 - shadow;
+  c[0] = r * l; c[1] = g * l; c[2] = b * l;
+};
+
+// ================================================================ frozen lake (a clear mountain lake out of winter)
+/**
+ * Clear, cold lake: a bed of rounded pebbles in pale blue-grey, white and slate, fine sand between
+ * them (in winter the ice is laid over it, live).
+ */
+export const frostShader: Shader = (wx, wy, inv, c) => {
+  const n = fbm(wx / 60, wy / 60, 380, 2);
+  const r = 186, g = 192, b = 190;
+  let l = 0.9 + 0.18 * n;
+  const S = 9, sx = Math.floor(wx / S), sy = Math.floor(wy / S);
+  for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
+    const hx = sx + ox, hy = sy + oy;
+    if (hash2(hx, hy, 381) > 0.75) continue;
+    const cx = (hx + 0.2 + 0.6 * hash2(hx, hy, 382)) * S, cy = (hy + 0.2 + 0.6 * hash2(hx, hy, 383)) * S;
+    const R = 2.4 + hash2(hx, hy, 384) * 3.4, e = 0.7 + 0.3 * hash2(hx, hy, 385);
+    const dx = (wx - cx) / R, dy = (wy - cy) / (R * e), q = dx * dx + dy * dy;
+    if (q < 1) {
+      const t = hash2(hx, hy, 386);
+      const col: RGB = t < 0.3 ? [214, 220, 224] : t < 0.6 ? [150, 164, 176] : t < 0.85 ? [118, 126, 136] : [196, 184, 168];
+      let s = dx + dy < -0.5 ? 1.14 : q > 0.62 ? 0.78 : 0.98;
+      if (q > 1 - 0.9 * inv / R) s *= 0.8;
+      c[0] = col[0] * s; c[1] = col[1] * s; c[2] = col[2] * s;
+      return;
+    }
+    if (q < 1.5) l *= 0.86;
+  }
+  const gr = hash2(Math.floor(wx), Math.floor(wy), 387);
+  if (gr > 0.94) l *= 0.92; else if (gr < 0.04) l *= 1.04;
+  c[0] = r * l; c[1] = g * l; c[2] = b * l;
+};
+
+// ================================================================ giant water lilies
+/** Dark rich mud under the giant pads, with their thick reddish stalks rising and fallen petals. */
+export const victoriaShader: Shader = (wx, wy, _inv, c) => {
+  const n = fbm(wx / 56, wy / 56, 390, 3);
+  const r = 74, g = 80, b = 54;
+  let l = 0.86 + 0.28 * n;
+  const S = 22, sx = Math.floor(wx / S), sy = Math.floor(wy / S);
+  if (hash2(sx, sy, 391) < 0.4) {
+    const cx = (sx + 0.2 + 0.6 * hash2(sx, sy, 392)) * S, cy = (sy + 0.2 + 0.6 * hash2(sx, sy, 393)) * S;
+    const d = Math.hypot(wx - cx, wy - cy);
+    if (d < 2.2) { const q = d < 1 ? 1.1 : 0.9; c[0] = 120 * q; c[1] = 72 * q; c[2] = 56 * q; return; }
+    if (d < 3.4) l *= 0.78;
+  }
+  const P = 13, px = Math.floor(wx / P), py = Math.floor(wy / P);
+  if (hash2(px, py, 394) < 0.12) {
+    const cx = (px + 0.3 + 0.4 * hash2(px, py, 395)) * P, cy = (py + 0.3 + 0.4 * hash2(px, py, 396)) * P;
+    if (Math.hypot(wx - cx, (wy - cy) * 1.6) < 1.6) { c[0] = 214; c[1] = 200; c[2] = 196; return; }
+  }
+  if (hash2(Math.floor(wx), Math.floor(wy), 397) > 0.95) l *= 0.88;
+  c[0] = r * l; c[1] = g * l; c[2] = b * l;
+};
+
+export const LAND_SHADERS = { onsen: onsenShader, crystal: crystalShader, village: villageShader, mangrove: mangroveShader, frost: frostShader, victoria: victoriaShader };
