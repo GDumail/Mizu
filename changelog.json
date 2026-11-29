@@ -1,5 +1,20 @@
 [
   {
+    "version": "0.1.2",
+    "title": "Fuller music, storms & slimmer UI",
+    "changes": [
+      "Music mix rebuilt so every instrument is heard, even on phone speakers: bowed strings an octave higher and louder, shō clusters in the mid range, a koto ostinato on most bars, louder rin and percussion, softer shakuhachi",
+      "Every musical layer appears more often (strings, shō, koto and percussion), and the taiko gained an audible mid-range body tone",
+      "Ambience volume now defaults to the maximum (older saves on the old default are raised too)",
+      "Many more birds by day: five kinds of songbird calls, more frequent, sometimes answered from the other side",
+      "Thunder now rumbles at the same moment as the lightning flash, with a bright crack (audible on phones) and rolling after-rumbles",
+      "Storms strike at irregular intervals: sometimes two or three bolts in a row, sometimes a long calm",
+      "Capture notification redesigned as a slim card (about 60 px tall): small portrait, rarity, name and EXP on two lines; on phones it sits centred just under the HUD",
+      "Opening and closing menus now plays a short, muted wooden tap instead of the bright chime",
+      "Season HUD redesigned: no panel and no text, just a season pictogram (sakura, sun, maple leaf, snowflake), the year ring and the progress marker, with a soft drop shadow"
+    ]
+  },
+  {
     "version": "0.1.1",
     "title": "A Japanese soundtrack",
     "changes": [

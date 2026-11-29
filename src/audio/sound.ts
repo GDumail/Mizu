@@ -47,6 +47,25 @@ export class Sound {
     seq.forEach((m, i) => this.bell!.play(m, t + i * 0.07, 0.12, this.eng!.out(this.eng!.sfx, 1, 0, 0.5), 1.4));
   }
 
+  /** opening / closing a panel: a short, muted wooden tap (much softer than the chime) */
+  menu(open: boolean) {
+    if (!this.eng) return;
+    const c = this.eng.ctx, t = this.eng.now + 0.005;
+    const out = this.eng.out(this.eng.sfx, 0.09, 0, 0.12);
+    const o = c.createOscillator();
+    o.type = 'sine';
+    const f = open ? 520 : 400;
+    o.frequency.setValueAtTime(f, t);
+    o.frequency.exponentialRampToValueAtTime(open ? f * 1.25 : f * 0.8, t + 0.06);
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1200;
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(1, t + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+    o.connect(lp).connect(g).connect(out);
+    o.start(t); o.stop(t + 0.1);
+  }
+
   /** water swish when the koi turns or accelerates hard */
   swish(intensity: number, pan = 0) {
     if (!this.eng || this.swishCd > 0) return;

@@ -80,12 +80,12 @@ export class Music {
     const dark = m.night > 0.5 || m.season >= 2;
     this.sec = {
       scale: dark && r() < 0.6 ? MIYAKO : YO,
-      drone: r() < 0.8,
-      sho: r() < 0.55 || m.night > 0.6,
-      koto: r() < 0.25 ? 0 : 0.35 + r() * 0.4 + m.rain * 0.2,
-      flute: r() < 0.15 ? 0 : 0.6 + r() * 0.4,
-      celloLine: r() < 0.45,
-      perc: m.night > 0.7 ? r() * 0.3 : r() < 0.3 ? 0 : 0.4 + r() * 0.6 + m.storm * 0.4,
+      drone: r() < 0.9,
+      sho: r() < 0.7 || m.night > 0.6,
+      koto: r() < 0.1 ? 0 : 0.45 + r() * 0.4 + m.rain * 0.2,
+      flute: r() < 0.2 ? 0 : 0.55 + r() * 0.35,
+      celloLine: r() < 0.7,
+      perc: m.night > 0.7 ? 0.25 + r() * 0.3 : r() < 0.2 ? 0 : 0.5 + r() * 0.5 + m.storm * 0.4,
       phrase: this.makePhrase(),
     };
   }
@@ -124,16 +124,16 @@ export class Music {
 
     // bowed low strings: a deep drone (root + fifth) every 2 bars
     if (s.drone && this.bar % 2 === 0) {
-      cello(this.eng, key - 24, t, B * 8, 0.11, out);
-      if (Math.random() < 0.6) cello(this.eng, key - 17, t + B * 0.5, B * 7, 0.07, out);
+      cello(this.eng, key - 12, t, B * 8, 0.2, out);
+      if (Math.random() < 0.7) cello(this.eng, key - 5, t + B * 0.5, B * 7, 0.13, out);
     }
     // cello counter-line: slow notes in the low register
-    if (s.celloLine && this.bar % 2 === 1 && Math.random() < 0.8) {
-      const st = [0, 1, 2, 3][Math.floor(Math.random() * 4)];
-      cello(this.eng, n(st, -2), t + B * (Math.random() < 0.5 ? 0 : 1), B * 3, 0.09, out);
+    if (s.celloLine && Math.random() < 0.85) {
+      const st = [0, 1, 2, 3, 4][Math.floor(Math.random() * 5)];
+      cello(this.eng, n(st, -1), t + B * (Math.random() < 0.5 ? 0 : 1), B * 3, 0.18, out);
     }
     // shō: airy cluster held for 4 bars
-    if (s.sho && this.bar % 4 === 0) sho(this.eng, [n(0, -1), n(1, -1), n(3, -1), n(5, -1)], t, B * 16, 0.12 + m.night * 0.06, out);
+    if (s.sho && this.bar % 4 === 0) sho(this.eng, [n(0), n(1), n(3), n(5)], t, B * 16, 0.26 + m.night * 0.08, out);
 
     // shakuhachi phrase (4 bars), stated on bars 0-3 and varied on 4-7, with rests
     if (s.flute > 0 && !(this.bar % 8 >= 6 && Math.random() < 0.5)) {
@@ -142,33 +142,35 @@ export class Music {
         if (ob < barInPhrase * 4 || ob >= barInPhrase * 4 + 4) continue;
         if (Math.random() > s.flute) continue;
         const st = vary && Math.random() < 0.35 ? step + (Math.random() < 0.5 ? 1 : -1) : step;
-        shakuhachi(this.eng, n(st), t + (ob - barInPhrase * 4) * B, len * B * 0.95, 0.12, out);
+        shakuhachi(this.eng, n(st), t + (ob - barInPhrase * 4) * B, len * B * 0.95, 0.09, out);
       }
     }
 
     // koto: answers in the gaps with short plucks and the occasional upward sweep
     if (s.koto > 0) {
-      if (Math.random() < 0.18) {
+      if (Math.random() < 0.25) {
         const start = Math.floor(Math.random() * 3);
-        for (let i = 0; i < 4; i++) this.koto.play(n(start + i), t + B * 2 + i * 0.09, 0.16, out, 2);
+        for (let i = 0; i < 5; i++) this.koto.play(n(start + i), t + B * 2 + i * 0.09, 0.3, out, 2);
       } else {
+        // gentle ostinato: plucks on most beats, low and high register alternating
         for (let bt = 0; bt < 4; bt++) {
-          if (Math.random() > s.koto * 0.45) continue;
-          this.koto.play(n(Math.floor(Math.random() * 7)), t + bt * B + (Math.random() < 0.3 ? B * 0.5 : 0), 0.15 + Math.random() * 0.06, out, 2.2);
+          if (Math.random() > 0.35 + s.koto * 0.5) continue;
+          const low = bt % 2 === 0;
+          this.koto.play(n(Math.floor(Math.random() * 5) + (low ? -2 : 2)), t + bt * B + (Math.random() < 0.3 ? B * 0.5 : 0), 0.26 + Math.random() * 0.08, out, 2.2);
         }
       }
     }
 
     // rin bowl at the start of each 8-bar section, sometimes mid-section
-    if (this.bar % 8 === 0 || (this.bar % 8 === 4 && Math.random() < 0.35)) this.rin.play(n(0, -1), t, 0.2, out, 6);
+    if (this.bar % 8 === 0 || (this.bar % 8 === 4 && Math.random() < 0.5)) this.rin.play(n(0), t, 0.4, out, 6);
 
     // percussion: sparse, soft, never a drum kit
     if (s.perc > 0) {
       const pv = s.perc;
-      if (barInPhrase === 0 || Math.random() < 0.25 * pv) taiko(this.eng, t, 0.22 * pv, this.perc);
-      if (Math.random() < 0.6 * pv) tsuzumi(this.eng, t + B * 1.5, 0.12 * pv, this.perc);
-      if (Math.random() < 0.4 * pv) tsuzumi(this.eng, t + B * 2.5, 0.09 * pv, this.perc, true);
-      if (barInPhrase === 3 && Math.random() < 0.6 * pv) { hyoshigi(this.eng, t + B * 3, 0.1 * pv, this.perc); hyoshigi(this.eng, t + B * 3.5, 0.08 * pv, this.perc); }
+      if (barInPhrase === 0 || Math.random() < 0.3 * pv) taiko(this.eng, t, 0.4 * pv, this.perc);
+      if (Math.random() < 0.7 * pv) tsuzumi(this.eng, t + B * 1.5, 0.26 * pv, this.perc);
+      if (Math.random() < 0.5 * pv) tsuzumi(this.eng, t + B * 2.5, 0.2 * pv, this.perc, true);
+      if (barInPhrase === 3 && Math.random() < 0.7 * pv) { hyoshigi(this.eng, t + B * 3, 0.2 * pv, this.perc); hyoshigi(this.eng, t + B * 3.5, 0.16 * pv, this.perc); }
     }
 
     // a mythic koi nearby: glittering high koto and a bright rin shimmer

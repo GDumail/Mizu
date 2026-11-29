@@ -28,7 +28,7 @@ const STARTER = 's000'; // plain Kohaku, see catalog STARTER_ID
 export function defaultSave(): SaveData {
   return {
     v: 1,
-    settings: { lang: null, music: 0.7, sfx: 0.8, ambience: 0.7, pixel: 0, haptics: true },
+    settings: { lang: null, music: 0.7, sfx: 0.8, ambience: 1, pixel: 0, haptics: true },
     koi: [{ uid: STARTER, level: 1, exp: 0, stars: 0, caught: 0 }],
     active: STARTER,
     env: null,
@@ -54,6 +54,8 @@ function migrate(d: Partial<SaveData>): SaveData {
     if (k.uid === 'starter') { if (out.active === 'starter') out.active = STARTER; k.uid = STARTER; }
     k.caught ??= 0; k.stars ??= 0;
   }
+  // ambience now defaults to the maximum; bump saves that still had the old untouched default
+  if (out.settings.ambience === 0.7) out.settings.ambience = 1;
   if (!out.koi.some(k => k.uid === out.active)) out.active = out.koi[0].uid;
   return out;
 }

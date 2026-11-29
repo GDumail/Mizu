@@ -98,7 +98,8 @@ export class Environment {
   daylight = 1;
   tint: RGB = [255, 255, 255];
   lightning = 0;
-  private nextBolt = 8;
+  private nextBolt = 3;
+  private burst = 0;
   onThunder?: (strength: number) => void;
   onWeather?: (k: WeatherKind) => void;
 
@@ -116,9 +117,13 @@ export class Environment {
       this.nextBolt -= dt;
       if (this.nextBolt <= 0) {
         this.lightning = 1;
-        this.nextBolt = 9 + Math.random() * 22;
         const str = 0.6 + Math.random() * 0.4;
-        setTimeout(() => this.onThunder?.(str), 600 + Math.random() * 2200);
+        this.onThunder?.(str);
+        // irregular storm rhythm: sometimes a quick double or triple strike, sometimes a long calm
+        const r = Math.random();
+        if (this.burst > 0) { this.burst--; this.nextBolt = 0.35 + Math.random() * 1.3; }
+        else if (r < 0.3) { this.burst = Math.random() < 0.35 ? 2 : 1; this.nextBolt = 0.35 + Math.random() * 1.1; }
+        else this.nextBolt = r < 0.7 ? 4 + Math.random() * 12 : 14 + Math.random() * 30;
       }
     }
   }

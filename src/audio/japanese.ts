@@ -141,9 +141,19 @@ export function taiko(eng: AudioEngine, when: number, vel: number, dest: AudioNo
   g.gain.exponentialRampToValueAtTime(vel, when + 0.012);
   g.gain.exponentialRampToValueAtTime(0.0001, when + 1.1);
   o.connect(g).connect(dest);
+  // body tone in the mid range so the drum is still heard on phone speakers
+  const o2 = c.createOscillator();
+  o2.frequency.setValueAtTime(190, when);
+  o2.frequency.exponentialRampToValueAtTime(140, when + 0.25);
+  const g2 = c.createGain();
+  g2.gain.setValueAtTime(0.0001, when);
+  g2.gain.exponentialRampToValueAtTime(vel * 0.5, when + 0.01);
+  g2.gain.exponentialRampToValueAtTime(0.0001, when + 0.5);
+  o2.connect(g2).connect(dest);
+  o2.start(when); o2.stop(when + 0.55);
   // skin slap
   const n = c.createBufferSource(); n.buffer = eng.noise();
-  const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 600;
+  const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1400;
   const ng = c.createGain();
   ng.gain.setValueAtTime(vel * 0.4, when); ng.gain.exponentialRampToValueAtTime(0.0001, when + 0.12);
   n.connect(lp).connect(ng).connect(dest);

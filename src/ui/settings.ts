@@ -48,10 +48,10 @@ export class SettingsPanel {
   }
 
   get isOpen() { return this.modal.classList.contains('on'); }
-  open() { this.build(); this.modal.classList.add('on'); sound.chime(true); }
+  open() { this.build(); this.modal.classList.add('on'); sound.menu(true); }
   close() {
     if (!this.isOpen) return;
-    this.modal.classList.remove('on'); sound.chime(false); this.hooks.close();
+    this.modal.classList.remove('on'); sound.menu(false); this.hooks.close();
   }
 
   private haptic() { if (this.hooks.save().settings.haptics) navigator.vibrate?.(8); }

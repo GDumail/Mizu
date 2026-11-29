@@ -58,10 +58,10 @@ export class Collection {
 
   get isOpen() { return this.modal.classList.contains('on'); }
 
-  open() { this.build(); this.modal.classList.add('on'); sound.chime(true); }
+  open() { this.build(); this.modal.classList.add('on'); sound.menu(true); }
   close() {
     if (!this.isOpen) return;
-    this.modal.classList.remove('on'); this.detail.classList.remove('on'); sound.chime(false); this.onClose?.();
+    this.modal.classList.remove('on'); this.detail.classList.remove('on'); sound.menu(false); this.onClose?.();
   }
 
   private chip(label: string, sel: boolean, onClick: () => void, cls = '') {

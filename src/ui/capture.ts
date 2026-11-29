@@ -13,7 +13,7 @@ export class CaptureCard {
   private raf = 0;
 
   constructor(parent: HTMLElement) {
-    this.portrait.width = this.portrait.height = 64;
+    this.portrait.width = this.portrait.height = 48;
     parent.appendChild(this.root);
   }
 
@@ -31,20 +31,16 @@ export class CaptureCard {
     r.innerHTML = '';
     r.dataset.rarity = String(s.rarity);
     r.style.setProperty('--rc', RARITY_COLOR[s.rarity]);
-    const band = el('div', 'cap-band');
-    band.append(el('span', 'cap-rarity', rarityName(s.rarity)), el('span', 'cap-head', e.isNew ? t('capture.new') : t('capture.dupe')));
-    const body = el('div', 'cap-body');
     const pic = el('div', 'cap-pic');
     pic.appendChild(this.portrait);
     const info = el('div', 'cap-info');
-    info.append(el('div', 'cap-name', speciesName(s)));
-    if (!e.isNew) info.append(el('div', 'cap-stars', '★'.repeat(e.stars) + '<i>' + '★'.repeat(5 - e.stars) + '</i>'));
+    const top = el('div', 'cap-top');
+    top.append(el('span', 'cap-rarity', rarityName(s.rarity)), el('span', 'cap-head', e.isNew ? t('capture.new') : t('capture.dupe')));
     const tags = el('div', 'cap-tags');
-    tags.append(el('span', 'cap-pill', `+${e.exp} EXP`));
-    if (e.levelsGained) tags.append(el('span', 'cap-pill up', `${t('capture.levelUp')} ${t('hud.level')} ${e.level}`));
-    info.append(tags);
-    body.append(pic, info);
-    r.append(band, body);
+    tags.append(el('span', '', `+${e.exp} EXP`));
+    if (e.levelsGained) tags.append(el('span', 'up', `${t('capture.levelUp')} ${t('hud.level')} ${e.level}`));
+    info.append(top, el('div', 'cap-name', speciesName(s)), tags);
+    r.append(pic, info);
 
     const g = genomeOf(s);
     const t0 = performance.now();
@@ -56,7 +52,7 @@ export class CaptureCard {
     anim();
 
     requestAnimationFrame(() => r.classList.add('on'));
-    const dur = 3200 + s.rarity * 400;
+    const dur = 2600 + s.rarity * 300;
     setTimeout(() => {
       r.classList.remove('on');
       setTimeout(() => { cancelAnimationFrame(this.raf); this.next(); }, 550);

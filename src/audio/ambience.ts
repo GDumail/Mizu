@@ -81,8 +81,12 @@ export class Ambience {
     const cold = m.season === 3 ? 0.25 : 1;
     this.nextBird -= dt;
     if (this.nextBird <= 0) {
-      this.nextBird = 4 + Math.random() * 10;
-      if (m.daylight > 0.5 && Math.random() < dryness * cold) this.bird();
+      this.nextBird = 1.2 + Math.random() * 4.5;
+      if (m.daylight > 0.35 && Math.random() < (0.25 + 0.75 * dryness) * cold) {
+        this.bird();
+        // another bird sometimes answers from the other side
+        if (Math.random() < 0.4) setTimeout(() => this.bird(), 500 + Math.random() * 1400);
+      }
     }
     this.nextCricket -= dt;
     if (this.nextCricket <= 0) {
@@ -105,17 +109,19 @@ export class Ambience {
     const c = this.eng.ctx;
     const t0 = this.eng.now + 0.05;
     const pan = Math.random() * 1.6 - 0.8;
-    const out = this.eng.out(this.eng.amb, 0.05 + Math.random() * 0.04, pan, 0.35);
-    const species = Math.floor(Math.random() * 3);
-    const notes = 2 + Math.floor(Math.random() * 5);
-    const base = 2600 + Math.random() * 1600;
+    const out = this.eng.out(this.eng.amb, 0.07 + Math.random() * 0.05, pan, 0.35);
+    // five songbirds: quick chirps, slow whistles, rising trill, warbler, two-tone cuckoo-like call
+    const species = Math.floor(Math.random() * 5);
+    const notes = species === 4 ? 2 : species === 3 ? 6 + Math.floor(Math.random() * 6) : 2 + Math.floor(Math.random() * 5);
+    const base = species === 4 ? 1100 + Math.random() * 300 : species === 1 ? 2000 + Math.random() * 900 : 2600 + Math.random() * 1700;
+    const gap = [0.11, 0.24, 0.08, 0.055, 0.32][species];
     for (let i = 0; i < notes; i++) {
-      const t = t0 + i * (species === 0 ? 0.11 : species === 1 ? 0.22 : 0.08);
+      const t = t0 + i * gap;
       const o = c.createOscillator();
       o.type = 'sine';
-      const f = base * (species === 2 ? 1 + i * 0.08 : 1 + Math.random() * 0.15);
+      const f = species === 4 ? base * (i === 0 ? 1.26 : 1) : base * (species === 2 ? 1 + i * 0.08 : species === 3 ? 1 + Math.sin(i * 1.7) * 0.18 : 1 + Math.random() * 0.15);
       o.frequency.setValueAtTime(f, t);
-      o.frequency.exponentialRampToValueAtTime(f * (species === 1 ? 0.7 : 1.35), t + 0.07);
+      o.frequency.exponentialRampToValueAtTime(f * (species === 1 ? 0.7 : species === 4 ? 0.97 : 1.35), t + (species === 4 ? 0.2 : 0.07));
       const g = c.createGain();
       g.gain.setValueAtTime(0, t);
       g.gain.linearRampToValueAtTime(1, t + 0.01);
@@ -173,17 +179,35 @@ export class Ambience {
     o.start(t); o.stop(t + 0.08);
   }
 
-  thunder(strength: number) {
+  private thunderBuf?: AudioBuffer;
+
+  /** Thunder heard together with the flash: a bright crack, then a long rolling rumble. */
+  thunder(strength: number, near = 1) {
     const c = this.eng.ctx;
-    const t = this.eng.now + 0.02;
-    const out = this.eng.out(this.eng.amb, 0.55 * strength, Math.random() - 0.5, 0.6);
-    const n = c.createBufferSource(); n.buffer = this.eng.brown();
+    const t = this.eng.now + 0.01;
+    const out = this.eng.out(this.eng.amb, 0.9 * strength, Math.random() - 0.5, 0.6);
+    this.thunderBuf ??= this.eng.brown();
+    // crack: bright noise burst (audible even on phone speakers)
+    const cr = c.createBufferSource(); cr.buffer = this.eng.noise();
+    const hp = c.createBiquadFilter(); hp.type = 'bandpass'; hp.frequency.value = 1800 + 1200 * near; hp.Q.value = 0.6;
+    const cg = c.createGain();
+    cg.gain.setValueAtTime(0, t); cg.gain.linearRampToValueAtTime(0.5 * near, t + 0.01);
+    cg.gain.setTargetAtTime(0.12, t + 0.05, 0.08); cg.gain.setTargetAtTime(0, t + 0.35, 0.3);
+    cr.connect(hp).connect(cg).connect(out);
+    cr.start(t, Math.random() * 3); cr.stop(t + 1.6);
+    // rumble: mid-range roll (phones) + deep body (headphones), with a few after-rolls
+    const n = c.createBufferSource(); n.buffer = this.thunderBuf;
     const lp = c.createBiquadFilter(); lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(900, t); lp.frequency.exponentialRampToValueAtTime(120, t + 3.5);
+    lp.frequency.setValueAtTime(1400, t); lp.frequency.exponentialRampToValueAtTime(160, t + 4);
     const g = c.createGain();
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1, t + 0.08);
-    g.gain.setTargetAtTime(0.4, t + 0.3, 0.4); g.gain.setTargetAtTime(0, t + 1.6, 1.2);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1, t + 0.06);
+    let k = t + 0.4;
+    for (let i = 0; i < 2 + Math.floor(Math.random() * 3); i++) {
+      g.gain.setTargetAtTime(0.35 + Math.random() * 0.4, k, 0.15);
+      k += 0.4 + Math.random() * 0.7;
+    }
+    g.gain.setTargetAtTime(0, k, 1.2);
     n.connect(lp).connect(g).connect(out);
-    n.start(t, Math.random() * 2); n.stop(t + 7);
+    n.start(t, Math.random() * 2); n.stop(t + 8);
   }
 }
