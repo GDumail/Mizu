@@ -14,7 +14,6 @@ export class Ambience {
   private nextFrog = 6;
   private nextDrop = 0;
   mood: AmbMood = { daylight: 1, rain: 0, storm: 0, wind: 0, season: 0, snow: 0, stream: 0 };
-  private streamG: GainNode;
   private started = false;
 
   constructor(private eng: AudioEngine) {
@@ -24,7 +23,6 @@ export class Ambience {
     this.rainHiG = c.createGain(); this.rainHiG.gain.value = 0;
     this.windG = c.createGain(); this.windG.gain.value = 0;
     this.windF = c.createBiquadFilter(); this.windF.type = 'bandpass'; this.windF.frequency.value = 500; this.windF.Q.value = 0.8;
-    this.streamG = c.createGain(); this.streamG.gain.value = 0;
   }
 
   start() {
@@ -56,22 +54,12 @@ export class Ambience {
     const wn = c.createBufferSource(); wn.buffer = brown; wn.loop = true;
     wn.connect(this.windF).connect(this.windG).connect(this.eng.amb);
     wn.start(0, 2);
-
-    // babbling stream: two bandpassed noise layers with a fast flutter
-    const sn = c.createBufferSource(); sn.buffer = this.eng.noise(); sn.loop = true;
-    const sb = c.createBiquadFilter(); sb.type = 'bandpass'; sb.frequency.value = 900; sb.Q.value = 0.9;
-    const flutter = c.createOscillator(); flutter.frequency.value = 7.3;
-    const fg = c.createGain(); fg.gain.value = 350;
-    flutter.connect(fg).connect(sb.frequency);
-    sn.connect(sb).connect(this.streamG).connect(this.eng.amb);
-    sn.start(0, 1); flutter.start();
   }
 
   update(dt: number) {
     if (!this.started) return;
     const m = this.mood, t = this.eng.now;
     this.rainG.gain.setTargetAtTime(m.rain * 0.09, t, 0.8);
-    this.streamG.gain.setTargetAtTime(m.stream * 0.12, t, 1.2);
     this.rainHiG.gain.setTargetAtTime(m.rain * 0.35 + m.storm * 0.25, t, 0.8);
     const windAmt = 0.04 + m.wind * 0.22 + m.snow * 0.12 + m.storm * 0.15;
     this.windG.gain.setTargetAtTime(windAmt * (0.6 + 0.4 * Math.sin(t * 0.21) * Math.sin(t * 0.07)), t, 1.2);

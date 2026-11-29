@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.1.3",
+    "title": "Quiet streams",
+    "changes": [
+      "Removed the running-water sound of streams; the current is still shown by its flow particles"
+    ]
+  },
+  {
     "version": "0.1.2",
     "title": "Fuller music, storms & slimmer UI",
     "changes": [
