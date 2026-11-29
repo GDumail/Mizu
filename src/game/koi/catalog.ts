@@ -8,7 +8,18 @@ export type Rarity = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 const PER_RARITY = 50; // size of the legacy catalogue per rarity
 
 /** Distinct, readable rarity colors (mythic is drawn as a prism). */
-export const RARITY_COLOR: string[] = ['#98a3a8', '#4fb36a', '#3b8fe2', '#9a5ce6', '#f2872a', '#f2bf2e', '#ff5fa2'];
+export const RARITY_COLOR: string[] = ['#98a3a8', '#4fb36a', '#3b8fe2', '#f3a3c6', '#9a5ce6', '#f5a623', '#ff7ab0'];
+/** CSS paint for rarity bars: solid colours, a yellow→orange gradient for legendary, a rainbow for mythic. */
+export const RARITY_PAINT: string[] = [
+  '#98a3a8', '#4fb36a', '#3b8fe2', '#f3a3c6', '#9a5ce6',
+  'linear-gradient(90deg, #ffd84a, #f5a623, #f2741f)',
+  'linear-gradient(90deg, #ff5fa2, #ffb347, #f6e35a, #6fe3a0, #5ad0ff, #a07bff, #ff5fa2)',
+];
+/** Sets both --rc (solid accent) and --rg (bar paint) on an element. */
+export function setRarityVars(el: HTMLElement, r: number) {
+  el.style.setProperty('--rc', RARITY_COLOR[r]);
+  el.style.setProperty('--rg', RARITY_PAINT[r]);
+}
 /** Per-spawn base weights in percent. Legendary & mythic are deliberately tiny. */
 export const RARITY_WEIGHT = [58.34, 26, 10, 4, 1.5, 0.15, 0.01];
 /** Seconds of harmonious swimming needed to befriend a koi. */

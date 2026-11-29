@@ -1,7 +1,7 @@
 import { sound } from '../audio/sound';
 import { EFFECT_BY_ID, effectDesc, effectName, effectsOf } from '../game/effects';
 import { renderPortrait, type Game } from '../game/game';
-import { genomeOf, RARITIES, RARITY_COLOR, rarityName, speciesById, speciesName, type Species } from '../game/koi/catalog';
+import { genomeOf, RARITIES, setRarityVars, rarityName, speciesById, speciesName, type Species } from '../game/koi/catalog';
 import { expToNext } from '../game/progression';
 import type { OwnedKoi } from '../save/save';
 import { onLang, t, type Key } from '../i18n';
@@ -48,6 +48,9 @@ export class Collection {
         if (!en.isIntersecting) continue;
         const cv = en.target as HTMLCanvasElement;
         this.io.unobserve(cv);
+        // same pixel size as the game at level 1: never more pixelated than the pond
+        const n = Math.max(32, Math.round(cv.clientWidth / this.game.artPx));
+        cv.width = cv.height = n;
         renderPortrait(cv, genomeOf(speciesById(cv.dataset.id!)));
       }
     }, { root: body, rootMargin: '160px' });
@@ -82,7 +85,7 @@ export class Collection {
     RARITIES.forEach((_, r) => {
       const n = all.filter(k => speciesById(k.uid).rarity === r).length;
       const b = this.chip(`<span>${n}</span>`, this.filter === r, () => { this.filter = r; sound.tap(r); this.build(); }, 'chip');
-      b.style.setProperty('--rc', RARITY_COLOR[r]);
+      setRarityVars(b, r);
       b.dataset.rarity = String(r);
       b.title = rarityName(r as Species['rarity']);
       this.tabs.appendChild(b);
@@ -124,16 +127,17 @@ export class Collection {
     if (this.shown < this.list.length) { this.grid.appendChild(this.sentinel); this.more.observe(this.sentinel); }
   }
 
+  /** Card = the koi itself: rarity bar on top, favourite star top-left, level badge top-right. */
   private card(o: OwnedKoi): HTMLElement {
     const s = speciesById(o.uid);
     const c = el('div', 'kcard' + (this.game.save.active === s.id ? ' active' : ''));
-    c.style.setProperty('--rc', RARITY_COLOR[s.rarity]);
+    setRarityVars(c, s.rarity);
     c.dataset.rarity = String(s.rarity);
+    c.title = speciesName(s);
     const cv = el('canvas');
-    cv.width = cv.height = 48;
+    cv.width = cv.height = 40;
     cv.dataset.id = s.id;
     this.io.observe(cv);
-    const pic = el('div', 'kpic'); pic.appendChild(cv);
     const fav = el('button', 'kfav' + (o.fav ? ' on' : ''), STAR);
     fav.setAttribute('aria-label', t(o.fav ? 'coll.unfav' : 'coll.fav'));
     fav.onclick = e => {
@@ -147,7 +151,7 @@ export class Collection {
       const favCount = this.tabs.querySelector('.favchip span');
       if (favCount) favCount.textContent = String(this.game.save.koi.filter(k => k.fav).length);
     };
-    c.append(fav, pic, el('div', 'kname', speciesName(s)), el('div', 'kmeta', `${rarityName(s.rarity)} · ${t('hud.level')} ${o.level}`));
+    c.append(cv, fav, el('span', 'klvl', String(o.level)));
     c.onclick = () => { sound.tap(2); this.showDetail(s); };
     return c;
   }
@@ -156,13 +160,13 @@ export class Collection {
     const o = this.game.save.koi.find(k => k.uid === s.id)!;
     const d = this.detail;
     d.innerHTML = '';
-    d.style.setProperty('--rc', RARITY_COLOR[s.rarity]);
+    setRarityVars(d, s.rarity);
     d.dataset.rarity = String(s.rarity);
     const back = cbtn(ICONS.close, 'sm', 'back');
     back.classList.add('dclose');
     back.onclick = () => { d.classList.remove('on'); sound.tap(1); };
     const pic = el('div', 'dpic');
-    const cv = el('canvas'); cv.width = cv.height = 72;
+    const cv = el('canvas'); cv.width = cv.height = Math.max(48, Math.round(96 / this.game.artPx));
     pic.appendChild(cv);
     const g = genomeOf(s);
     const t0 = performance.now();

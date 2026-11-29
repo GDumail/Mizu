@@ -1,5 +1,20 @@
 [
   {
+    "version": "0.3.2",
+    "title": "Long koi, new cards, audible thunder",
+    "changes": [
+      "Thunder is now clearly audible on phone speakers: its energy used to sit almost entirely below 120 Hz; the rumble is rebuilt from mid-length N-waves with a presence boost around 260 Hz and a louder mix (measured about 9 dB above music and ambience)",
+      "Koi now grow in length while keeping their width: a level-10 koi is 2.5x longer than at level 1 and much slimmer; fins scale with the body width and long koi grow an extra pair of fins further back",
+      "Wild koi follow the same rule (same width, longer when bigger)",
+      "Gravity Well only draws in the koi visible on screen, about four times more gently",
+      "New rarity colours: pale pink for Very rare, violet for Epic, a yellow-to-orange gradient for Legendary and a rainbow for Mythic",
+      "Rarity bars follow rounded corners everywhere (collection cards, filter chips, koi sheet, HUD card, capture card), including the rainbow mythic bar; mythic cards now have the same shadow as the others",
+      "Collection cards rebuilt: no more names or rarity text, the koi fills the whole card at the game's own pixel size, with the favourite star top-left and a small level badge top-right",
+      "Title screen: dark veil instead of the white one, and the music now starts on the title screen at the player's saved volumes (immediately in the app, on the first interaction in browsers that block autoplay)",
+      "More breathing room around the season dial, matching the ability buttons on the other side"
+    ]
+  },
+  {
     "version": "0.3.1",
     "title": "Real-sounding thunder",
     "changes": [

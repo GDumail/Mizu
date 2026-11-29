@@ -191,16 +191,17 @@ export class Ambience {
       }
     };
     // tearing crackle (close strikes): accelerating then thinning burst of sharp impulses
-    if (near > 0.45) {
+    if (near > 0.3) {
       let t = 0.01;
       const n = 20 + Math.floor(Math.random() * 30);
       for (let i = 0; i < n && t < 0.5; i++) {
-        nwave(t, 1.2 + Math.random() * 4, (0.35 + Math.random() * 0.65) * near);
+        nwave(t, 0.8 + Math.random() * 3, 0.5 + Math.random() * 0.5);
         t += Math.random() * Math.random() * 0.035;
       }
     }
     // the main clap
-    nwave(0.02 + Math.random() * 0.03, 22 + Math.random() * 25, 1);
+    nwave(0.02 + Math.random() * 0.03, 9 + Math.random() * 8, 1);
+    nwave(0.05 + Math.random() * 0.04, 24 + Math.random() * 18, 0.8); // deep body under the clap
     // rolling rumble: a few rolls, each a cluster of longer N-waves
     const rolls = 3 + Math.floor(Math.random() * 3);
     for (let r = 0; r < rolls; r++) {
@@ -211,7 +212,9 @@ export class Ambience {
         const g = (Math.random() + Math.random() + Math.random() - 1.5) * 0.45; // ~gaussian spread
         const at = Math.max(0.03, centre + g * (0.6 + r * 0.25));
         if (at > dur - 0.2) continue;
-        nwave(at, 12 + Math.random() * 55, rollAmp * (0.25 + Math.random() * 0.75) * Math.exp(-at / dur));
+        // mostly mid-length waves (audible on phone speakers), some long ones for the deep roll
+        const ms = Math.random() < 0.7 ? 3 + Math.random() * 12 : 15 + Math.random() * 35;
+        nwave(at, ms, rollAmp * (0.25 + Math.random() * 0.75) * Math.exp(-at / dur));
       }
     }
     let peak = 0;
@@ -224,11 +227,12 @@ export class Ambience {
     src.playbackRate.value = 0.82 + Math.random() * 0.36; // a different pitch for every strike
     // distance: far strikes are duller and quieter, the rumble darkens as it rolls away
     const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.5;
-    const top = 500 + near * 3500;
+    const top = 1400 + near * 4000;
     lp.frequency.setValueAtTime(top, t0);
-    lp.frequency.exponentialRampToValueAtTime(140 + near * 160, t0 + dur * 0.8);
-    const body = c.createBiquadFilter(); body.type = 'lowshelf'; body.frequency.value = 160; body.gain.value = 6;
-    const out = this.eng.out(this.eng.amb, (0.55 + 0.5 * near) * strength, Math.random() * 1.2 - 0.6, 0.55);
+    lp.frequency.exponentialRampToValueAtTime(320 + near * 300, t0 + dur * 0.85);
+    // presence around 200-500 Hz so the roll is heard on phone speakers, not only felt on headphones
+    const body = c.createBiquadFilter(); body.type = 'peaking'; body.frequency.value = 260; body.Q.value = 0.7; body.gain.value = 9;
+    const out = this.eng.out(this.eng.amb, (1.1 + 0.6 * near) * strength, Math.random() * 1.2 - 0.6, 0.55);
     src.connect(lp).connect(body).connect(out);
     // echoes off the ground and distant hills
     for (let e = 0; e < 3; e++) {

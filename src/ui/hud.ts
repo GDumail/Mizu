@@ -1,6 +1,6 @@
 import { TAU } from '../core/math';
 import type { Environment } from '../game/world/environment';
-import { rarityName, RARITY_COLOR, speciesName, type Species } from '../game/koi/catalog';
+import { rarityName, setRarityVars, speciesName, type Species } from '../game/koi/catalog';
 import { t, onLang, type Key } from '../i18n';
 import { cbtn, el, ICONS, tx } from './dom';
 
@@ -71,7 +71,7 @@ export class Hud {
     this.name.textContent = speciesName(s);
     this.rarityEl.textContent = rarityName(s.rarity);
     this.card.dataset.rarity = String(s.rarity);
-    this.card.style.setProperty('--rc', RARITY_COLOR[s.rarity]);
+    setRarityVars(this.card, s.rarity);
   }
 
   toast(small: string, big: string) {

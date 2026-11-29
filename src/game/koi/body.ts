@@ -19,6 +19,8 @@ export class KoiBody {
   finPhase = Math.random() * TAU;
   length: number;
   depth = 0.45;        // 0 = surface, 1 = floor
+  /** width multiplier relative to the genome's proportions (< 1 = longer, slimmer koi) */
+  aspect = 1;
   /** spine positions (world), head first */
   px: Float32Array; py: Float32Array;
   /** render spine with wave applied */

@@ -6,8 +6,11 @@ export const expToNext = (level: number) => Math.round(40 + 30 * Math.pow(level,
 
 const lv = (level: number) => Math.min(Math.max(level, 1), MAX_LEVEL) - 1;
 
-/** Body scale: +12 % per level, so a level-10 koi is about twice its level-1 size. */
-export const sizeFactor = (level: number) => 1 + 0.12 * lv(level);
+/**
+ * Body length: grows to 2.5x at level 10. The body width stays the same, so koi become longer and
+ * slimmer as they level up (see KoiBody.aspect).
+ */
+export const sizeFactor = (level: number) => 1 + (1.5 / 9) * lv(level);
 
 /** Extra swimming speed on top of the size scaling: +5 % per level (×1.45 at level 10). */
 export const speedFactor = (level: number) => 1 + 0.05 * lv(level);

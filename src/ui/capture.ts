@@ -1,6 +1,6 @@
 import type { CaptureEvent } from '../game/game';
 import { renderPortrait } from '../game/game';
-import { genomeOf, RARITY_COLOR, rarityName, speciesName } from '../game/koi/catalog';
+import { genomeOf, setRarityVars, rarityName, speciesName } from '../game/koi/catalog';
 import { t } from '../i18n';
 import { el } from './dom';
 
@@ -30,7 +30,7 @@ export class CaptureCard {
     const r = this.root;
     r.innerHTML = '';
     r.dataset.rarity = String(s.rarity);
-    r.style.setProperty('--rc', RARITY_COLOR[s.rarity]);
+    setRarityVars(r, s.rarity);
     const pic = el('div', 'cap-pic');
     pic.appendChild(this.portrait);
     const info = el('div', 'cap-info');

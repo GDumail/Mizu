@@ -105,6 +105,7 @@ export class Game implements ActiveHost {
     const genome = genomeOf(species);
     const prev = this.player?.body;
     const body = new KoiBody(prev?.x ?? this.save.pos.x, prev?.y ?? this.save.pos.y, prev?.heading ?? -Math.PI / 2, this.playerLength(o.level, genome));
+    body.aspect = 1 / sizeFactor(o.level);
     this.player = { body, genome, species, sprite: new KoiSprite(), depth: 0.32, baseDepth: 0.3, kissT: 3 };
     this.zoom = 1 / sizeFactor(o.level);
     const bonus = o.bonus ? EFFECT_BY_ID.get(o.bonus) : undefined;
@@ -254,6 +255,7 @@ export class Game implements ActiveHost {
     if (o.level >= MAX_LEVEL) { o.exp = 0; if (!o.bonus) this.grantMaxBonus(o); }
     if (up) {
       this.player.body.setLength(this.playerLength(o.level, this.player.genome));
+      this.player.body.aspect = 1 / sizeFactor(o.level);
       const p = this.player.body;
       this.particles.burst(p.px[6], p.py[6], 26, p.length * 2.2, [255, 236, 170], 1);
       for (let i = 0; i < 3; i++) setTimeout(() => this.surface.ripple(p.x, p.y, p.length * (0.6 + i * 0.35), 1, 1.8), i * 180);
@@ -287,6 +289,7 @@ export class Game implements ActiveHost {
 
   /** CSS pixels per art pixel at level 1 (the game's reference pixel size). */
   private baseCss = 4;
+  get artPx() { return this.baseCss; }
   /** device pixels per art pixel currently used (shrinks as the camera zooms out). */
   private dpp = 0;
   /** effective zoom actually displayed (dpp-quantised), 1 at level 1 */
@@ -572,11 +575,13 @@ export class Game implements ActiveHost {
       b.update(dt, (tx / tl) * pace, (ty / tl) * pace, 64 * (b.length / BASE_LEN) * (n.flee > 0 ? 1.1 : 1), this.time);
       if (this.biomeW.stream > 0.02) this.applyCurrent(b, biomeAt(b.x, b.y, {} as BiomeW).stream, dt, sf);
       // Gravity Well: a real pull that glides the koi toward you, faster the further it is
-      if (this.fx.gravT > 0 && !n.dying) {
+      // only koi visible on screen are drawn in, gently
+      const onScreen = Math.abs(b.x - v.camX) < v.w / (2 * v.ppu) && Math.abs(b.y - v.camY) < v.h / (2 * v.ppu);
+      if (this.fx.gravT > 0 && !n.dying && onScreen) {
         const d = Math.hypot(p.x - b.x, p.y - b.y);
         const close = (p.length + b.length) * 0.65;
         if (d > close) {
-          const stepLen = Math.min(d - close, (60 + d * 1.6) * this.fx.gravK * realDt);
+          const stepLen = Math.min(d - close, (14 + d * 0.42) * this.fx.gravK * realDt);
           b.place(b.x + (p.x - b.x) / d * stepLen, b.y + (p.y - b.y) / d * stepLen);
           n.wander = Math.atan2(p.y - b.y, p.x - b.x);
           if (Math.random() < realDt * 6) this.particles.add(b.x, b.y, (p.x - b.x) / d * 40, (p.y - b.y) / d * 40, 0.9, [200, 190, 255], 2, () => [p.x, p.y]);
@@ -622,6 +627,7 @@ export class Game implements ActiveHost {
     const genome = genomeOf(species);
     const len = BASE_LEN * (WILD_SIZE[0] + this.rng() * (WILD_SIZE[1] - WILD_SIZE[0])) * (genome.scale ?? 1);
     const body = new KoiBody(x, y, this.rng() * TAU, len);
+    body.aspect = (BASE_LEN * (genome.scale ?? 1)) / len; // same body width as every koi, longer = slimmer
     const npc: Npc = {
       body, genome, species, sprite: new KoiSprite(), depth: 0.5, baseDepth: 0.22 + this.rng() * 0.55, kissT: 2 + this.rng() * 8,
       wander: this.rng() * TAU, pace: 0.22 + this.rng() * 0.3, seed: this.rng() * 1000, fade: 0, dying: false,

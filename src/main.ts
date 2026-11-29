@@ -126,6 +126,13 @@ if (cap?.isNativePlatform?.()) {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
 
+// music starts on the title screen, at the player's saved volumes. Browsers may block audio until
+// the first touch / key / click: in that case it starts on that first interaction.
+sound.setVolumes(save.settings.music, save.settings.sfx, save.settings.ambience);
+sound.unlock().catch(() => {});
+const wake = () => { sound.unlock().catch(() => {}); };
+for (const ev of ['pointerdown', 'keydown', 'touchstart'] as const) addEventListener(ev, wake, { once: true, capture: true });
+
 showTitle(ui).then(() => {
   sound.unlock().then(applySettings);
   applySettings();

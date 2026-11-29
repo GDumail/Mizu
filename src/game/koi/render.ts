@@ -118,17 +118,25 @@ export function rasterizeKoi(sp: KoiSprite, b: KoiBody, g: KoiGenome, view: View
     }
   };
   const fl = g.finLength;
-  addFin(0.22, Lpx * 0.19 * fl, Lpx * 0.062 * Math.sqrt(fl), 1.0, 0.32 * Math.sin(b.finPhase));
-  addFin(0.5, Lpx * 0.085 * fl, Lpx * 0.032 * Math.sqrt(fl), 0.75, 0.15 * Math.sin(b.finPhase + 1.3));
+  // fins follow the body's width more than its length, so long slim koi keep elegant fins
+  const asp = b.aspect;
+  const fs = 0.35 + 0.65 * asp;
+  addFin(0.22, Lpx * 0.19 * fl * fs, Lpx * 0.062 * Math.sqrt(fl) * fs, 1.0, 0.32 * Math.sin(b.finPhase));
+  addFin(0.5, Lpx * 0.085 * fl * fs, Lpx * 0.032 * Math.sqrt(fl) * fs, 0.75, 0.15 * Math.sin(b.finPhase + 1.3));
+  // long koi grow an extra pair of small fins further back (anal fins)
+  if (asp < 0.8) {
+    const k = (0.8 - asp) / 0.4;
+    addFin(0.7, Lpx * 0.07 * fl * fs * Math.min(1, k + 0.4), Lpx * 0.026 * Math.sqrt(fl) * fs, 0.6, 0.12 * Math.sin(b.finPhase + 2.4));
+  }
   const tex = patternTex(g);
-  const halfMax = g.bodyWidth * Lpx;
+  const halfMax = g.bodyWidth * Lpx * asp;
   const light = look.light;
   const tint = clamp(look.depthTint, 0, 0.9);
   const wr = look.water[0], wg = look.water[1], wb = look.water[2];
   const sheenPos = Math.sin(b.heading * 1.7 + look.time * 0.6) * 0.55;
   const fc = g.finColor, fe = g.finEdge ?? g.finColor;
-  const tailW = Lpx * (0.05 + 0.03 * fl);
-  const tailFan = Lpx * 0.16 * Math.sqrt(fl) * scale;
+  const tailW = Lpx * (0.05 + 0.03 * fl) * (0.4 + 0.6 * asp);
+  const tailFan = Lpx * 0.16 * Math.sqrt(fl) * scale * (0.45 + 0.55 * asp);
   const fx = !!(g.prism || g.animHue);
 
   for (let py = 0; py < h; py++) {
