@@ -125,7 +125,7 @@ export class Surface {
     this.rainAcc += rainRate * dt;
     while (this.rainAcc > 1) {
       this.rainAcc--;
-      this.ripple(x0 + Math.random() * viewW, y0 + Math.random() * viewH, 2.5 + Math.random() * 4, 0.7 + Math.random() * 0.3, 0.7 + Math.random() * 0.5);
+      this.ripple(x0 + Math.random() * viewW, y0 + Math.random() * viewH, 5 + Math.random() * 8, 0.7 + Math.random() * 0.3, 0.9 + Math.random() * 0.6);
       if (Math.random() < 0.08) this.onDrop?.();
       if (Math.random() < 0.6) this.streaks.push({ x: Math.random() * v.w, y: Math.random() * v.h, life: 0.12 });
     }

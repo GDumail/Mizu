@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.4.1",
+    "title": "Smoother captures, rolling sort, bigger raindrops",
+    "changes": [
+      "Capture notification no longer blurs the moving pond behind it live (costly on phones): slightly more opaque card, composited and contained",
+      "EXP bar now grows with a GPU transform instead of animating its width",
+      "Sort pill rebuilt: fixed width (widest label in the current language), labels roll up/down and the arrows icon spins with a spring",
+      "The grid reorder starts on the next frame so the pill animation stays smooth",
+      "Rain ripples on the water are twice as large and last a little longer"
+    ]
+  },
+  {
     "version": "0.4.0",
     "title": "Auto play",
     "changes": [

@@ -91,13 +91,34 @@ export class Collection {
       b.dataset.rarity = String(r);
       b.title = rarityName(r as Species['rarity']);
     });
+    // sort pill: rotating arrows + a label window where labels roll up; its width is the widest label's,
+    // so the pill never resizes and only transform/opacity animate
+    this.sortBtn.innerHTML = '<svg viewBox="0 0 24 24" class="sort-ico"><path d="M8 4v16M8 4 4.5 7.5M8 4l3.5 3.5M16 20V4M16 20l-3.5-3.5M16 20l3.5-3.5"/></svg><span class="sort-win"><span class="sort-size"></span><span class="sort-lbl"></span></span>';
     this.sortBtn.onclick = () => {
       this.sort = SORTS[(SORTS.indexOf(this.sort) + 1) % SORTS.length];
       sound.tap(3);
-      this.sortBtn.animate([{ transform: 'translateY(0)', opacity: 1 }, { transform: 'translateY(-4px)', opacity: 0.3 }, { transform: 'translateY(0)', opacity: 1 }], { duration: 260, easing: 'ease-out' });
-      this.build(true);
+      this.rollSort();
+      // let the pill animation start on a clean frame before the grid reflows
+      requestAnimationFrame(() => this.build(true));
     };
     this.tabs.appendChild(this.sortBtn);
+  }
+
+  private sortSpin = 0;
+  private rollSort() {
+    const win = this.sortBtn.querySelector('.sort-win')!;
+    const old = win.querySelector<HTMLElement>('.sort-lbl:not(.out)');
+    const lbl = el('span', 'sort-lbl', t(('coll.sort.' + this.sort) as Key));
+    win.appendChild(lbl);
+    const ease = 'cubic-bezier(.22,1,.36,1)';
+    if (old) {
+      old.classList.add('out');
+      old.animate([{ transform: 'translateY(0)', opacity: 1 }, { transform: 'translateY(-110%)', opacity: 0 }], { duration: 340, easing: ease, fill: 'forwards' }).onfinish = () => old.remove();
+    }
+    lbl.animate([{ transform: 'translateY(110%)', opacity: 0 }, { transform: 'translateY(0)', opacity: 1 }], { duration: 380, easing: ease, fill: 'backwards' });
+    const ico = this.sortBtn.querySelector<SVGElement>('.sort-ico')!;
+    const from = this.sortSpin; this.sortSpin += 180;
+    ico.animate([{ transform: `rotate(${from}deg)` }, { transform: `rotate(${this.sortSpin}deg)` }], { duration: 420, easing: 'cubic-bezier(.34,1.56,.64,1)', fill: 'forwards' });
   }
 
   private setFilter(f: number | 'fav', tap: number) {
@@ -114,7 +135,10 @@ export class Collection {
     const favN = String(all.filter(k => k.fav).length);
     this.chips.get('fav')!.querySelectorAll('.lbl span').forEach(s => { s.textContent = favN; });
     RARITIES.forEach((_, r) => { const n = String(all.filter(k => speciesById(k.uid).rarity === r).length); this.chips.get('r' + r)!.querySelectorAll('.lbl span').forEach(s => { s.textContent = n; }); });
-    this.sortBtn.textContent = t(('coll.sort.' + this.sort) as Key);
+    const size = this.sortBtn.querySelector('.sort-size')!;
+    size.innerHTML = SORTS.map(k => `<span>${t(('coll.sort.' + k) as Key)}</span>`).join('');
+    const cur = this.sortBtn.querySelector('.sort-lbl:not(.out)');
+    if (cur) cur.textContent = t(('coll.sort.' + this.sort) as Key);
   }
 
   /**

@@ -311,7 +311,6 @@ button { font: inherit; color: inherit; }
 .coll-tabs .favchip span { display: none; }
 .coll-tabs .favchip.sel { background: #f2bf2e; color: #fff; }
 .coll-tabs .pill.sort { margin-left: auto; padding: 8px 14px; font-size: 12px; }
-.coll-tabs .pill.sort::before { content: '⇅ '; }
 .kfav { position: absolute; top: 6px; left: 6px; width: 26px; height: 26px; border: 0; border-radius: 50%; padding: 4px;
   background: transparent; color: var(--ink-3); cursor: pointer; display: grid; place-items: center; z-index: 1;
   transition: color .2s, transform .35s cubic-bezier(.34,1.56,.64,1); }
@@ -448,3 +447,16 @@ button { font: inherit; color: inherit; }
 .cbtn.autobtn.on::after { border-color: rgba(255,255,255,.18); }
 .cbtn.autobtn.on::before { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid var(--accent); opacity: .7; animation: autoPulse 1.8s ease-out infinite; }
 @keyframes autoPulse { 0% { transform: scale(.92); opacity: .8; } 100% { transform: scale(1.25); opacity: 0; } }
+
+/* ---------- perf: capture notification is composited, no live blur over the moving pond ---------- */
+.cap { backdrop-filter: none; -webkit-backdrop-filter: none; background: rgba(247, 249, 248, 0.93); will-change: transform, opacity; contain: layout style paint; }
+.exp > div { width: 100%; transform-origin: left center; transform: scaleX(0); transition: transform .6s cubic-bezier(.22,1,.36,1); }
+
+/* ---------- sort pill ---------- */
+.coll-tabs .pill.sort { display: inline-flex; align-items: center; gap: 6px; transition: transform .3s cubic-bezier(.34,1.56,.64,1); }
+.sort-ico { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.sort-win { display: grid; overflow: hidden; }
+.sort-win > * { grid-area: 1 / 1; }
+.sort-size { display: grid; visibility: hidden; }
+.sort-size > span { grid-area: 1 / 1; }
+.sort-lbl { will-change: transform, opacity; }
