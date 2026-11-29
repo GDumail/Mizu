@@ -1,7 +1,7 @@
 import { sound } from '../audio/sound';
 import { EFFECT_BY_ID, effectDesc, effectName, effectsOf } from '../game/effects';
 import { renderPortrait, type Game } from '../game/game';
-import { genomeOf, RARITIES, setRarityVars, rarityName, speciesById, speciesName, type Species } from '../game/koi/catalog';
+import { genomeOf, RARITIES, setRarityVars, rarityName, speciesById, type Species } from '../game/koi/catalog';
 import { expToNext } from '../game/progression';
 import type { OwnedKoi } from '../save/save';
 import { onLang, t, type Key } from '../i18n';
@@ -229,7 +229,7 @@ export class Collection {
     setRarityVars(c, s.rarity);
     c.dataset.rarity = String(s.rarity);
     c.dataset.uid = s.id;
-    c.title = speciesName(s);
+    c.title = rarityName(s.rarity);
     const cv = el('canvas');
     cv.width = cv.height = 40;
     cv.dataset.id = s.id;
@@ -273,8 +273,7 @@ export class Collection {
     };
     const info = el('div', 'dinfo');
     info.append(
-      el('div', 'drarity', rarityName(s.rarity)),
-      el('div', 'dname', speciesName(s)),
+      el('div', 'dname', rarityName(s.rarity)),
       el('div', 'dlvl', o.level >= 10 ? `${t('hud.level')} 10 · MAX` : `${t('hud.level')} ${o.level} · ${Math.round((o.exp / expToNext(o.level)) * 100)}% ${t('hud.exp')}`),
     );
     const fx = el('div', 'dfx');

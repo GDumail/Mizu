@@ -1,6 +1,6 @@
 import { TAU } from '../core/math';
 import type { Environment } from '../game/world/environment';
-import { rarityName, setRarityVars, speciesName, type Species } from '../game/koi/catalog';
+import { rarityName, setRarityVars, type Species } from '../game/koi/catalog';
 import { t, onLang, type Key } from '../i18n';
 import { cbtn, el, ICONS, tx } from './dom';
 
@@ -19,7 +19,6 @@ export class Hud {
   private toastEl = el('div', 'toast');
   private toastTimer = 0;
   private species: Species | null = null;
-  private rarityEl = el('span', 'rarity');
   private starsEl = el('span', 'stars');
   card!: HTMLElement;
 
@@ -31,7 +30,7 @@ export class Hud {
     portrait.appendChild(this.portrait);
     const meta = el('div', 'meta');
     const tag = el('div', 'tag');
-    tag.append(el('i'), this.rarityEl, this.starsEl);
+    tag.append(this.starsEl);
     const row = el('div', 'lvl-row');
     const lv = el('div', 'lvl');
     lv.append(tx('hud.level'), this.lvl);
@@ -69,8 +68,8 @@ export class Hud {
   private renderKoi() {
     const s = this.species;
     if (!s) return;
-    this.name.textContent = speciesName(s);
-    this.rarityEl.textContent = rarityName(s.rarity);
+    // no koi names: the rarity is the title
+    this.name.textContent = rarityName(s.rarity);
     this.card.dataset.rarity = String(s.rarity);
     setRarityVars(this.card, s.rarity);
   }

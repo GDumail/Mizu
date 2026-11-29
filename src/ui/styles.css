@@ -505,3 +505,7 @@ button { font: inherit; color: inherit; }
   .capt .band { transform: translateX(130%); }
   .capt.on .band { transform: none; }
 }
+
+/* ---------- no koi names: the rarity is the title, painted in its colour or gradient ---------- */
+.koi-card .koi-name, .coll-detail .dname { background: var(--rg); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.koi-card .tag:not(:has(.stars:not(:empty))) { display: none; }

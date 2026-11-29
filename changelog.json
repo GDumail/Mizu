@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.5.2",
+    "title": "No more koi names",
+    "changes": [
+      "Koi names removed everywhere: HUD card, collection detail and card tooltips",
+      "The rarity is now the title, painted in its colour or gradient (rainbow for mythic)",
+      "HUD star line only shows when the koi has stars"
+    ]
+  },
+  {
     "version": "0.5.1",
     "title": "Capture banner",
     "changes": [
