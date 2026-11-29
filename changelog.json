@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.7.2",
+    "title": "Gulls on the beach",
+    "changes": [
+      "Beach ripples are gently wavy now: a short wobble plus a slow bend, different on every stroke, all still running the same way",
+      "Scattered orange specks between the ripples, like the reference sand",
+      "Real gull cries in the background on beaches: CC0 recording \"Gulls on the Harbor\" by Joseph Sardin (BigSoundBank), loaded the first time a beach is near",
+      "The gull loop has a baked-in crossfade so it never clicks, fades in and out with the beach, is quieter at night and hushed by rain and storms"
+    ]
+  },
+  {
     "version": "0.7.1",
     "title": "Wind-combed beach sand",
     "changes": [

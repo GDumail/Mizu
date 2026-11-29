@@ -1,6 +1,6 @@
 import type { AudioEngine } from './engine';
 
-export interface AmbMood { daylight: number; rain: number; storm: number; wind: number; season: number; snow: number; stream: number }
+export interface AmbMood { daylight: number; rain: number; storm: number; wind: number; season: number; snow: number; stream: number; beach: number }
 
 /** Living soundscape: water bed, rain, birds by day, crickets & frogs by night, wind gusts. */
 export class Ambience {
@@ -13,8 +13,12 @@ export class Ambience {
   private nextCricket = 1;
   private nextFrog = 6;
   private nextDrop = 0;
-  mood: AmbMood = { daylight: 1, rain: 0, storm: 0, wind: 0, season: 0, snow: 0, stream: 0 };
+  mood: AmbMood = { daylight: 1, rain: 0, storm: 0, wind: 0, season: 0, snow: 0, stream: 0, beach: 0 };
   private started = false;
+  // beaches: a real recording of gulls (CC0, "Gulls on the Harbor" by Joseph Sardin, BigSoundBank),
+  // fetched the first time a beach is near and looped with a baked-in crossfade
+  private gullG: GainNode | null = null;
+  private gullLoading = false;
 
   constructor(private eng: AudioEngine) {
     const c = eng.ctx;
@@ -56,9 +60,33 @@ export class Ambience {
     wn.start(0, 2);
   }
 
+  private async loadGulls() {
+    this.gullLoading = true;
+    try {
+      const c = this.eng.ctx;
+      const res = await fetch(`${import.meta.env.BASE_URL}sfx/gulls.mp3`);
+      const buf = await c.decodeAudioData(await res.arrayBuffer());
+      // fold the last seconds onto the start so the loop has no seam
+      const X = Math.floor(buf.sampleRate * 2.5), L = buf.length - X;
+      for (let ch = 0; ch < buf.numberOfChannels; ch++) {
+        const d = buf.getChannelData(ch);
+        for (let i = 0; i < X; i++) { const k = i / X; d[i] = d[i] * k + d[L + i] * (1 - k); }
+      }
+      const src = c.createBufferSource(); src.buffer = buf; src.loop = true;
+      src.loopStart = 0; src.loopEnd = L / buf.sampleRate;
+      const g = c.createGain(); g.gain.value = 0;
+      src.connect(g).connect(this.eng.amb);
+      src.start(0, Math.random() * src.loopEnd);
+      this.gullG = g;
+    } catch { /* offline or decode failure: beaches just stay quieter */ }
+  }
+
   update(dt: number) {
     if (!this.started) return;
     const m = this.mood, t = this.eng.now;
+    if (m.beach > 0.02 && !this.gullLoading) void this.loadGulls();
+    // gulls mostly by day, hushed by rain and storms
+    if (this.gullG) this.gullG.gain.setTargetAtTime(m.beach * 0.55 * (0.25 + 0.75 * m.daylight) * (1 - m.rain * 0.6) * (1 - m.storm * 0.5), t, 1.5);
     this.rainG.gain.setTargetAtTime(m.rain * 0.09, t, 0.8);
     this.rainHiG.gain.setTargetAtTime(m.rain * 0.35 + m.storm * 0.25, t, 0.8);
     const windAmt = 0.04 + m.wind * 0.22 + m.snow * 0.12 + m.storm * 0.15;

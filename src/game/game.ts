@@ -629,7 +629,7 @@ export class Game implements ActiveHost {
     const w = this.env.weather;
     const seasonIdx = ['spring', 'summer', 'autumn', 'winter'].indexOf(this.env.seasonBlend > 0.5 ? this.env.seasonNext : this.env.season);
     if (sound.music) sound.music.mood = { night: 1 - this.env.daylight, rain: w.rain, storm: w.storm, season: seasonIdx, mythic: this.mythicNear };
-    if (sound.amb) sound.amb.mood = { daylight: this.env.daylight, rain: w.rain, storm: w.storm, wind: w.cloud * 0.4 + w.leaves * 0.5, season: seasonIdx, snow: w.snow, stream: this.biomeW.stream };
+    if (sound.amb) sound.amb.mood = { daylight: this.env.daylight, rain: w.rain, storm: w.storm, wind: w.cloud * 0.4 + w.leaves * 0.5, season: seasonIdx, snow: w.snow, stream: this.biomeW.stream, beach: this.biomeW.beach };
     sound.update(dt);
 
     this.envT -= dt;

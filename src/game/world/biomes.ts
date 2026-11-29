@@ -381,7 +381,9 @@ export const beachShader: Shader = (wx, wy, _inv, c) => {
   const CA = 0.89, SA = -0.45;                                 // ~ -27 degrees
   const along = wx * CA + wy * SA, across = -wx * SA + wy * CA;
   const SP = 10;                                                // spacing between ripple lines
-  const wav = across + 1.6 * Math.sin(along * 0.07 + Math.floor(across / SP) * 1.7);
+  const li = Math.floor(across / SP);
+  // gently wavy strokes: a short wobble plus a slow bend, different on every line
+  const wav = across + 1.5 * Math.sin(along * 0.19 + li * 1.7) + 2.2 * Math.sin(along * 0.045 + li * 2.3);
   const line = Math.floor(wav / SP), f = wav / SP - line;
   const seg = vnoise(along / 16 + line * 3.1, line * 1.3, 63);  // dash mask along each line
   const th = Math.min(0.42, (seg - 0.42) * 1.1);              // dash thickness, tapering at both ends
@@ -389,7 +391,7 @@ export const beachShader: Shader = (wx, wy, _inv, c) => {
   if (th > 0 && f < th) { tr = 0.9; tg = 0.8; tb = 0.72; }      // shaded lee side, a deeper orange
   else if (th > 0 && f > 1 - th * 0.35) l *= 1.07;             // lit crest just above it
   const grain = hash2(Math.floor(wx), Math.floor(wy), 64);
-  if (grain > 0.975) l *= 0.86; else if (grain < 0.015) l *= 1.08;
+  if (grain > 0.972 && tr === 1) { tr = 0.9; tg = 0.8; tb = 0.72; } else if (grain < 0.012) l *= 1.08; // scattered orange specks
   l = Math.round(l * 16) / 16;
   c[0] = Math.min(255, 262 * l * tr); c[1] = 182 * l * tg; c[2] = 108 * l * tb; // warm and saturated: it survives the water veil
   // shells and little starfish, sparse
