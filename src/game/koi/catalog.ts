@@ -260,8 +260,14 @@ function breedGenome(A: KoiGenome, B: KoiGenome, s: Species): KoiGenome {
 }
 
 /** Weighted rarity roll; `luck` > 1 shifts odds toward rarer koi. */
+/**
+ * How strongly luck lifts each rarity: luck^k. Gentle on purpose: even at the luckiest (about 2.5:
+ * every luck skill, far from home, in a generous area) a legendary stays a few in a thousand and a
+ * mythic a few in ten thousand.
+ */
+const LUCK_POW = [0, 0, 0.6, 0.8, 1, 1.1, 1.2];
 export function rollRarity(rng: Rng, luck = 1): Rarity {
-  const w = RARITY_WEIGHT.map((x, i) => (i >= 2 ? x * Math.pow(luck, (i - 1) * 0.75) : x));
+  const w = RARITY_WEIGHT.map((x, i) => x * Math.pow(Math.max(1, luck), LUCK_POW[i]));
   const total = w.reduce((a, b) => a + b, 0);
   let v = rng() * total;
   for (let i = 0; i < w.length; i++) if ((v -= w[i]) <= 0) return i as Rarity;

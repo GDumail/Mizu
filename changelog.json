@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.5.0",
+    "title": "Rare koi are rare again",
+    "changes": [
+      "Luck was far too strong: the koi's luck was multiplied by the distance from home (up to x2.5) and the area (up to x1.6), then raised to a power up to 3.75 for mythics. A mythic koi with Lucky Star and Fortune far from home met about 12% legendaries and 3% mythics instead of 0.15% and 0.01%",
+      "Distance from home (up to +0.5) and the area (up to +0.3) now add to the luck instead of multiplying it, and luck lifts each rarity gently (luck^0.6 for rare up to luck^1.2 for mythic)",
+      "At the luckiest (every luck skill, far from home, in a generous area) a legendary is now about 3 to 4 in a thousand koi and a mythic about 2 to 3 in ten thousand (base: 1.5 and 1 in ten thousand)",
+      "Luck skills halved: Four-leaf +5%, Nocturne +6% at night, Blossom Heart +12% in spring, Fortune +10%, Lucky Star +10%, Miracle +16% (before rarity and star bonuses)",
+      "EXP skills lowered: Curious +5%, Sunbather +10% by day, Old Sage +15%, Golden Touch +20% (was +50%), Twin Joy 8% chance of double EXP (was 15%)"
+    ]
+  },
+  {
     "version": "1.4.1",
     "title": "Mythic koi shine again",
     "changes": [
