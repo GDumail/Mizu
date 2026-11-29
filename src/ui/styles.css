@@ -218,11 +218,6 @@ button { font: inherit; color: inherit; }
 }
 @keyframes prism { to { background-position: 200% 0; } }
 
-/* ---------- capture card ---------- */
-  display: flex; justify-content: space-between; align-items: center; gap: 10px;
-  background: var(--rc); color: #fff; padding: 8px 18px 8px 16px; font-weight: 800; font-size: 13px; letter-spacing: .06em; text-transform: uppercase;
-  border-radius: 18px 18px 0 0; clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%);
-}
 @keyframes pulse { 50% { transform: scale(1.05); } }
 
 /* ---------- one-time hint ---------- */
