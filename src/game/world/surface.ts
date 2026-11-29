@@ -22,6 +22,8 @@ export class PixelLayer {
   put(x: number, y: number, r: number, g: number, b: number, a: number) {
     x |= 0; y |= 0;
     if (x < 0 || y < 0 || x >= this.w || y >= this.h || a <= 0) return;
+    // over-bright colours clamp instead of wrapping around (300 & 255 would turn red into green)
+    if (r > 255) r = 255; if (g > 255) g = 255; if (b > 255) b = 255; if (a > 255) a = 255;
     const i = y * this.w + x;
     const old = this.buf[i];
     const oa = old >>> 24;
@@ -467,7 +469,7 @@ export class LilyPads {
   private chunkPads = new Map<string, Pad[]>();
   private fade = new Map<number, number>();
   /** pads drawn last frame (sprite and position), so reflections can avoid them */
-  lastDraws: { s: HTMLCanvasElement; x: number; y: number; r: number }[] = [];
+  lastDraws: { s: HTMLCanvasElement; x: number; y: number; r: number; id: number; kind: number }[] = [];
 
   private padsFor(cx: number, cy: number): Pad[] {
     const key = cx + ',' + cy;
@@ -740,7 +742,7 @@ export class LilyPads {
     const qPad = pal.pad.map(c => Math.round(c / 6) * 6) as RGB;
     const qDark = pal.padDark.map(c => Math.round(c / 6) * 6) as RGB;
     const qFlower = pal.flower.map(c => Math.round(c / 8) * 8) as RGB;
-    const draws: { s: HTMLCanvasElement; x: number; y: number; so: number; a: number; vis: number; r: number }[] = [];
+    const draws: { s: HTMLCanvasElement; x: number; y: number; so: number; a: number; vis: number; r: number; id: number; kind: number }[] = [];
     for (let cy = r0; cy <= r1; cy++) for (let cx = c0; cx <= c1; cx++) {
       for (const p of this.padsFor(cx, cy)) {
         const vis = clamp((pal.padDensity * Math.min(1, p.mul) - p.h) * 8, 0, 1);
@@ -758,7 +760,7 @@ export class LilyPads {
         const chance = p.kind === 1 ? Math.min(0.6, pal.flowerChance * 2.2 + 0.12) : p.kind === 2 ? Math.min(0.45, pal.flowerChance * 1.6 + 0.1) : pal.flowerChance;
         const flower = p.flower < chance ? (p.id % 3 !== 0 ? PINK_LOTUS : qFlower) : null;
         const s = this.sprite(p, v.ppu, qPad, qDark, flower);
-        draws.push({ s, x: Math.round(x - s.width / 2), y: Math.round(y - s.height / 2), so: Math.max(1, Math.round(R * (p.kind === 1 ? 0.4 : p.kind === 2 ? 0.09 : 0.22))), a: f * vis, vis, r: R });
+        draws.push({ s, x: Math.round(x - s.width / 2), y: Math.round(y - s.height / 2), so: Math.max(1, Math.round(R * (p.kind === 1 ? 0.4 : p.kind === 2 ? 0.09 : 0.22))), a: f * vis, vis, r: R, id: p.id, kind: p.kind });
       }
     }
     for (const d of draws) { ctx.globalAlpha = d.vis; ctx.drawImage(this.shadowOf(d.s), d.x + d.so, d.y + Math.round(d.so * 1.3)); }

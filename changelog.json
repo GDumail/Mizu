@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.14.0",
+    "title": "Pond life: turtles, frogs, medaka, crabs, seahorses",
+    "changes": [
+      "Turtles paddle slowly near the surface in the gardens, lotus, mangrove, temples, ruins and bamboo (spring to autumn): a domed shell of scutes, a little head, flippers paddling in turn, a shadow below; they stop and rest when the koi lingers beside them",
+      "Frogs sit on some lily pads (darker backs with a pale stripe and spots, bulging eyes); when the koi comes near, they leap into the water with a plop, a ring and a few bubbles, and come back later",
+      "Shoals of tiny medaka (golden or silver) swim as one in clear waters by day, drift away from big koi, part around a koi that swims through them, then regroup",
+      "Crabs scuttle sideways on beaches, reefs and in the mangrove (jointed legs, claws, eyes on stalks) and bury themselves in the sand when the koi comes near",
+      "Seahorses bob gently among the corals",
+      "Fixed over-bright colours turning into the wrong colour in pixel effects"
+    ]
+  },
+  {
     "version": "0.13.0",
     "title": "Living water",
     "changes": [

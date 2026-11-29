@@ -20,6 +20,7 @@ import { LilyPads, Surface } from './world/surface';
 import { BiomeDecor } from './world/decor';
 import { Sky } from './world/sky';
 import { NightLife } from './world/nightlife';
+import { Fauna, type FaunaCtx } from './world/fauna';
 
 interface Fish { body: KoiBody; genome: KoiGenome; species: Species; sprite: KoiSprite; depth: number; baseDepth: number; kissT: number; wakeAcc?: number; crestAcc?: number }
 interface Npc extends Fish {
@@ -48,6 +49,7 @@ export class Game implements ActiveHost {
   decor = new BiomeDecor();
   sky = new Sky();
   nightlife = new NightLife();
+  fauna = new Fauna();
   particles = new Particles();
   clouds = noiseTile(128, 5, 3, [18, 44, 52], 0.5, 0.72);
   fogTex = noiseTile(128, 9, 2.5, [236, 242, 242], 0.3, 0.78);
@@ -951,6 +953,13 @@ export class Game implements ActiveHost {
     this.floor.draw(ctx, v, this.time);
     this.decor.quality = this.quality;
     this.decor.drawFloor(ctx, v, env, this.time);
+    const fc: FaunaCtx = {
+      v, env, time: this.time, dt, player: this.player.body, surface: this.surface,
+      koi: [this.player.body, ...this.npcs.filter(n => !n.dying).map(n => n.body)],
+      pads: this.lilies.lastDraws.map(d => ({ x: d.x + d.s.width / 2, y: d.y + d.s.height / 2, r: d.r, id: d.id, kind: d.kind })),
+      plop: () => { if (this.playing) sound.amb?.drop(0.05); },
+    };
+    this.fauna.drawFloor(ctx, fc);
 
     // every biome has its own water: clearer over shallows, milky, golden, dark... (see WATER)
     const wl = waterLook(this.floorW);
@@ -996,6 +1005,7 @@ export class Game implements ActiveHost {
     }
     ctx.globalAlpha = 1;
     this.decor.drawHigh(ctx, v, env, this.time);
+    this.fauna.drawWater(ctx, fc);
 
     this.surface.pads = this.lilies.lastDraws.map(d => ({ x: d.x + d.s.width / 2, y: d.y + d.s.height / 2, r: d.r }));
     this.surface.update(dt, v, env, this.time);
@@ -1009,6 +1019,7 @@ export class Game implements ActiveHost {
     const msx = (pb.px[mid] - v.camX) * v.ppu + v.w / 2, msy = (pb.py[mid] - v.camY) * v.ppu + v.h / 2;
     const pr = pb.length * v.ppu * 0.3;
     this.lilies.draw(ctx, v, env, this.time, dt, [{ x: psx, y: psy, r: pr }, { x: msx, y: msy, r: pr }]);
+    this.fauna.drawPads(ctx, fc);
     this.decor.drawAir(ctx, v, env, this.time, dt, this.surface);
     this.sky.drawCloudShadows(ctx, v, env, this.time);
 
