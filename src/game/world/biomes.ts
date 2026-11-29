@@ -14,8 +14,11 @@ const out: BiomeW = { garden: 1, stream: 0, temple: 0, ruins: 0, bamboo: 0, deep
  * Smooth biome weights at a world position (they sum to 1).
  * Large noise fields carve regions; a ridged noise line draws streams across them.
  * The area around the start is always a calm koi garden.
+ * `floor`: weights for drawing the floor. Streams are a current flowing *over* the floor, so they
+ * don't take any share there: the other biomes keep their full weights (they sum to 1 without the
+ * stream) and `o.stream` holds the raw current strength, used as an overlay.
  */
-export function biomeAt(x: number, y: number, o: BiomeW = out): BiomeW {
+export function biomeAt(x: number, y: number, o: BiomeW = out, floor = false): BiomeW {
   const depth = fbm(x / 1700, y / 1700, 101, 2);
   const style = fbm(x / 2300 + 50, y / 2300, 202, 2);
   const riv = Math.abs(fbm(x / 1200, y / 1200, 303, 2) - 0.5);
@@ -30,7 +33,8 @@ export function biomeAt(x: number, y: number, o: BiomeW = out): BiomeW {
   // beaches: shallow sandy flats, only where the lake is far from deep
   const beachN = fbm(x / 1600 + 90, y / 1600 - 40, 505, 2);
   let beach = smoothstep(0.6, 0.67, beachN) * smoothstep(0.45, 0.55, depth) * (1 - reef) * home;
-  const stream = smoothstep(0.03, 0.017, riv) * (1 - deep) * home;
+  const streamW = smoothstep(0.03, 0.017, riv) * (1 - deep) * home;
+  const stream = floor ? 0 : streamW;
   const k = 1 - stream;
   deep *= k; reef *= k; beach *= k;
   const kr = k * (1 - reef) * (1 - beach);
@@ -39,6 +43,7 @@ export function biomeAt(x: number, y: number, o: BiomeW = out): BiomeW {
   const sum = garden + deep + temple + ruins + bamboo + stream + reef + beach || 1;
   o.garden = garden / sum; o.stream = stream / sum; o.temple = temple / sum;
   o.ruins = ruins / sum; o.bamboo = bamboo / sum; o.deep = deep / sum; o.reef = reef / sum; o.beach = beach / sum;
+  if (floor) o.stream = streamW;
   return o;
 }
 

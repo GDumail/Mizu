@@ -18,6 +18,7 @@ export class Hud {
   private lastEnv = '';
   private toastEl = el('div', 'toast');
   private toastTimer = 0;
+  private toastTok = 0;
   private species: Species | null = null;
   private starsEl = el('span', 'stars');
   card!: HTMLElement;
@@ -75,9 +76,26 @@ export class Hud {
   }
 
   toast(small: string, big: string) {
-    const b = this.toastEl.querySelector('.band')!;
-    b.querySelector('.small')!.textContent = small;
-    b.querySelector('.big')!.textContent = big;
+    const b = this.toastEl.querySelector('.band') as HTMLElement;
+    const sm = b.querySelector('.small') as HTMLElement, bg = b.querySelector('.big') as HTMLElement;
+    const tok = ++this.toastTok;
+    if (!this.toastEl.classList.contains('on')) {
+      sm.textContent = small; bg.textContent = big;
+    } else {
+      // already showing: roll the old words up and out, then the new ones in, while the band
+      // smoothly resizes to the new text (no snap)
+      const ease = 'cubic-bezier(.22,1,.36,1)';
+      const out = [sm, bg].map(p => p.animate([{ opacity: 0, transform: 'translateY(-40%)' }], { duration: 150, easing: 'ease-in', fill: 'forwards' }));
+      void Promise.all(out.map(a => a.finished.catch(() => undefined))).then(() => {
+        if (tok !== this.toastTok) return;
+        const w0 = b.getBoundingClientRect().width;
+        sm.textContent = small; bg.textContent = big;
+        const w1 = b.getBoundingClientRect().width;
+        out.forEach(a => a.cancel());
+        if (Math.abs(w1 - w0) > 1) b.animate([{ width: w0 + 'px' }, { width: w1 + 'px' }], { duration: 320, easing: ease });
+        [sm, bg].forEach((p, i) => p.animate([{ opacity: 0, transform: 'translateY(40%)' }, { opacity: 1, transform: 'none' }], { duration: 300, delay: i * 50, easing: ease, fill: 'backwards' }));
+      });
+    }
     this.toastEl.classList.add('on');
     clearTimeout(this.toastTimer);
     this.toastTimer = window.setTimeout(() => this.toastEl.classList.remove('on'), 3800);

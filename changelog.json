@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.7.6",
+    "title": "Streams flow over every biome",
+    "changes": [
+      "Streams are now a current flowing over the floor instead of a grey ground of their own: a stream through a beach keeps the golden sand, through a reef the corals carry on uncut",
+      "The stream only adds soft washed and settled bands of water along its course, in the colours of the biome underneath; the current particles still show its flow",
+      "Water clarity and caustics follow the floor under the koi, so a beach or reef crossed by a stream keeps its clear water",
+      "Changing area while the area banner is still showing now rolls the old name out and the new one in, and the banner smoothly resizes to the new name instead of snapping"
+    ]
+  },
+  {
     "version": "0.7.5",
     "title": "Falling rain, real snowflakes, bolder capture ring",
     "changes": [

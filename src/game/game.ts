@@ -70,6 +70,8 @@ export class Game implements ActiveHost {
   private lastSeason = '';
   biome: BiomeId = 'garden';
   biomeW: BiomeW = biomeAt(0, 0, {} as BiomeW);
+  /** floor weights under the player (streams don't take a share): drive the water look */
+  floorW: BiomeW = biomeAt(0, 0, {} as BiomeW, true);
   private biomeT = 0;
   onBiome?: (b: BiomeId) => void;
   private flowT = 0;
@@ -598,6 +600,7 @@ export class Game implements ActiveHost {
     if (this.biomeT <= 0) {
       this.biomeT = 0.3;
       biomeAt(p.x, p.y, this.biomeW);
+      biomeAt(p.x, p.y, this.floorW, true);
       const d = dominant(this.biomeW);
       if (d !== this.biome && this.biomeW[d] > 0.6) { this.biome = d; if (this.playing) this.onBiome?.(d); }
     }
@@ -630,7 +633,7 @@ export class Game implements ActiveHost {
     const w = this.env.weather;
     const seasonIdx = ['spring', 'summer', 'autumn', 'winter'].indexOf(this.env.seasonBlend > 0.5 ? this.env.seasonNext : this.env.season);
     if (sound.music) sound.music.mood = { night: 1 - this.env.daylight, rain: w.rain, storm: w.storm, season: seasonIdx, mythic: this.mythicNear };
-    if (sound.amb) sound.amb.mood = { daylight: this.env.daylight, rain: w.rain, storm: w.storm, wind: w.cloud * 0.4 + w.leaves * 0.5, season: seasonIdx, snow: w.snow, stream: this.biomeW.stream, beach: this.biomeW.beach };
+    if (sound.amb) sound.amb.mood = { daylight: this.env.daylight, rain: w.rain, storm: w.storm, wind: w.cloud * 0.4 + w.leaves * 0.5, season: seasonIdx, snow: w.snow, stream: this.biomeW.stream, beach: this.floorW.beach };
     sound.update(dt);
 
     this.envT -= dt;
@@ -925,17 +928,17 @@ export class Game implements ActiveHost {
     this.floor.draw(ctx, v, this.time);
 
     ctx.globalCompositeOperation = 'multiply';
-    ctx.fillStyle = css(mix(pal.water, [255, 255, 255], 0.42 + 0.52 * this.biomeW.beach + 0.2 * this.biomeW.reef)); // shallows keep their own colours
+    ctx.fillStyle = css(mix(pal.water, [255, 255, 255], 0.42 + 0.52 * this.floorW.beach + 0.2 * this.floorW.reef)); // shallows keep their own colours
     ctx.fillRect(0, 0, v.w, v.h);
     ctx.globalCompositeOperation = 'source-over';
-    ctx.fillStyle = css(mix(pal.water, [64, 196, 214], this.biomeW.beach * 0.5), (pal.waterAlpha * 0.55 + w.cloud * 0.05) * (1 - this.biomeW.reef * 0.45 - this.biomeW.beach * 0.82)); // reefs and beaches: clearer water
+    ctx.fillStyle = css(mix(pal.water, [64, 196, 214], this.floorW.beach * 0.5), (pal.waterAlpha * 0.55 + w.cloud * 0.05) * (1 - this.floorW.reef * 0.45 - this.floorW.beach * 0.82)); // reefs and beaches: clearer water
     ctx.fillRect(0, 0, v.w, v.h);
 
     // caustics are part of the pond's identity: always drawn (moonlight keeps them alive at night,
     // the night tint applied later dims them naturally); only the extra cell lights follow quality
     const sunOrMoon = 0.6 + 0.4 * env.daylight;
     this.caustics.cellLights = this.quality > 0;
-    this.caustics.draw(ctx, v, this.time, 0.042 * pal.caustic * (1 - this.biomeW.deep * 0.75) * (1 + this.biomeW.beach * 0.9) * sunOrMoon * (1 - w.cloud * 0.35) * (1 + w.fog * 0.6));
+    this.caustics.draw(ctx, v, this.time, 0.042 * pal.caustic * (1 - this.floorW.deep * 0.75) * (1 + this.floorW.beach * 0.9) * sunOrMoon * (1 - w.cloud * 0.35) * (1 + w.fog * 0.6));
 
     const T = 128 * 4;
     const cx = ((this.time * 3 - v.camX * v.ppu) % T + T) % T, cy = ((this.time * 1.2 - v.camY * v.ppu) % T + T) % T;

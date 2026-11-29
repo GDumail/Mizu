@@ -27,7 +27,7 @@ export function floorPixels(cx: number, cy: number, ppu: number): Uint8ClampedAr
   for (const bi of BIOMES) grid[bi] = new Float32Array(GN * GN);
   const tmp = {} as BiomeW;
   for (let gy = 0; gy < GN; gy++) for (let gx = 0; gx < GN; gx++) {
-    biomeAt(x0 + gx * G * inv, y0 + gy * G * inv, tmp);
+    biomeAt(x0 + gx * G * inv, y0 + gy * G * inv, tmp, true);
     for (const bi of BIOMES) grid[bi][gy * GN + gx] = tmp[bi];
   }
   const wAt = (bi: string, px: number, py: number) => {
@@ -104,10 +104,20 @@ export function floorPixels(cx: number, cy: number, ppu: number): Uint8ClampedAr
       }
       for (let bi = 1; bi < BIOMES.length; bi++) {
         const id = BIOMES[bi];
+        if (id === 'stream') continue; // streams flow over the floor: overlay below
         const w = wAt(id, px, py);
         if (w <= 0.01) continue;
         SHADERS[id]!(wx, wy, inv, sc);
         r += sc[0] * w; g += sc[1] * w; b += sc[2] * w;
+      }
+      // stream: the water runs over whatever floor is there, keeping its colours. Smooth bands of
+      // washed (lighter) and settled (darker) water along the current, never a different ground.
+      const ws = wAt('stream', px, py);
+      if (ws > 0.01) {
+        const vein = smoothstep(0.1, 0.0, Math.abs(fbm(wx / 90, wy / 90, 25, 2) - 0.5));
+        const wash = fbm(wx / 34, wy / 34, 22, 2);
+        const l = 1 + ws * (0.1 * (wash - 0.5) + 0.07 - 0.08 * vein);
+        r *= l; g *= l; b *= l * (1 + 0.03 * ws);
       }
       const k = (py * size + px) * 4;
       d[k] = r; d[k + 1] = g; d[k + 2] = b; d[k + 3] = 255;
