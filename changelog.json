@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.2.8",
+    "title": "Icon fits the launcher",
+    "changes": [
+      "Android launchers only show the centre of adaptive icons (about two thirds), which cut off the lily pad: the adaptive icon is now composed so the koi, its V wake and the pink-lotus pad all sit inside the visible safe zone",
+      "Legacy and round launcher icons use the same visible area",
+      "Web: added a dedicated maskable icon for installed apps; regular web icons keep the roomier composition"
+    ]
+  },
+  {
     "version": "0.2.7",
     "title": "Logo refresh",
     "changes": [
