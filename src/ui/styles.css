@@ -19,6 +19,11 @@
   --safe-b: env(safe-area-inset-bottom, 0px);
   --safe-l: env(safe-area-inset-left, 0px);
   --safe-r: env(safe-area-inset-right, 0px);
+  /* top of the HUD in each corner: on the phone the app reports how far the camera cutout really
+     reaches into that corner (0 for a centred punch-hole), otherwise the full safe area */
+  --top-l: var(--cut-l, var(--safe-t));
+  --top-r: var(--cut-r, var(--safe-t));
+  --btn: clamp(46px, 7.5vmin, 60px);
   --pad: clamp(10px, 2.2vmin, 22px);
 }
 
@@ -61,7 +66,7 @@ button { font: inherit; color: inherit; }
 .tilt-r { transform-origin: right center; transform: rotateY(calc(var(--tilt) * -1 + var(--px) * 7deg)) rotateX(calc(var(--py) * -6deg)) translateX(calc(var(--px) * -4px)); }
 
 .koi-card {
-  position: absolute; left: calc(var(--pad) + var(--safe-l)); top: calc(var(--pad) + var(--safe-t));
+  position: absolute; left: calc(var(--pad) + var(--safe-l)); top: calc(var(--pad) + var(--top-l));
   min-width: clamp(190px, 30vmin, 270px);
   background: var(--glass); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
   box-shadow: var(--shadow); border-radius: 18px 18px 18px 4px;
@@ -86,7 +91,7 @@ button { font: inherit; color: inherit; }
 .exp { flex: 1; height: 6px; border-radius: 6px; background: var(--paper-2); overflow: hidden; position: relative; box-shadow: inset 0 0 0 1px var(--line); transform: skewX(-18deg); }
 .exp > div { position: absolute; inset: 0; width: 0%; background: linear-gradient(90deg, var(--accent), var(--accent-2)); transition: width .6s cubic-bezier(.22,1,.36,1); }
 
-.top-right { position: absolute; right: calc(var(--pad) + var(--safe-r)); top: calc(var(--pad) + var(--safe-t)); display: flex; gap: 10px; }
+.top-right { position: absolute; right: calc(var(--pad) + var(--safe-r)); top: calc(var(--pad) + var(--top-r)); display: flex; gap: 10px; }
 
 .env-card {
   position: absolute; left: calc(var(--pad) + var(--safe-l)); bottom: calc(var(--pad) + var(--safe-b));
@@ -468,7 +473,7 @@ button { font: inherit; color: inherit; }
   background: linear-gradient(90deg, #f2bf2e, #ffd86a, #f2741f); -webkit-background-clip: text; background-clip: text; color: transparent; }
 
 /* ---------- capture notification: compact, top-right under the HUD buttons ---------- */
-.cap, .cap.on { left: auto; right: calc(var(--pad) + var(--safe-r)); top: calc(var(--pad) + var(--safe-t) + clamp(46px, 7.5vmin, 60px) + 12px); }
+.cap, .cap.on { left: auto; right: calc(var(--pad) + var(--safe-r)); top: calc(var(--pad) + var(--top-r) + var(--btn) + 12px); }
 .cap { width: auto; max-width: min(240px, calc(100vw - 2 * var(--pad))); padding: 6px 14px 6px 6px; gap: 9px;
   transform: translateX(24px) perspective(900px) rotateY(calc(-12deg + var(--px, 0) * 6deg)); }
 .cap.on { transform: translateX(0) perspective(900px) rotateY(calc(-12deg + var(--px, 0) * 6deg)) rotateX(calc(var(--py, 0) * -4deg)); }
@@ -482,7 +487,7 @@ button { font: inherit; color: inherit; }
 }
 
 /* ---------- capture banner: zone banner design, mirrored on the right ---------- */
-.capt { position: fixed; z-index: 20; right: 0; top: calc(var(--pad) + var(--safe-t) + clamp(46px, 7.5vmin, 60px) + 14px);
+.capt { position: fixed; z-index: 20; right: 0; top: calc(var(--pad) + var(--top-r) + var(--btn) + 14px);
   pointer-events: none; perspective: 800px; max-width: calc(100vw - 2 * var(--pad)); }
 .capt .band { position: relative; display: flex; align-items: center; gap: 12px;
   background: rgba(247, 249, 248, 0.93); box-shadow: var(--shadow);
@@ -520,10 +525,6 @@ button { font: inherit; color: inherit; }
 /* the area name never wraps while the banner resizes to it */
 .toast .band .big { white-space: nowrap; }
 
-/* ---------- meditation: breathing guide ---------- */
-.breath { position: fixed; left: 0; right: 0; bottom: calc(18% + var(--safe-b)); text-align: center; pointer-events: none;
-  color: #fff; font-weight: 700; font-size: clamp(14px, 2.6vmin, 19px); letter-spacing: .32em; text-transform: lowercase;
-  text-shadow: 0 1px 12px rgba(0,0,0,.35); opacity: 0; transition: opacity .6s ease; }
 
 /* ---------- the personal garden ---------- */
 .garden .body { display: flex; flex-direction: column; gap: 12px; }
@@ -564,3 +565,13 @@ button { font: inherit; color: inherit; }
 .stat-bar i { height: 7px; border-radius: 5px; background: rgba(60,90,96,.14); overflow: hidden; }
 .stat-bar em { display: block; height: 100%; background: linear-gradient(90deg, #6fd3c8, #6c7bd8); transform-origin: left center; }
 .stat-bar b { font-weight: 800; min-width: 2ch; text-align: right; }
+
+/* ---------- phones (portrait): collection and settings on top, auto play and garden just below ---------- */
+@media (max-width: 640px) {
+  .top-right { display: grid; grid-template-columns: repeat(2, auto); grid-template-areas: "coll set" "auto gard"; gap: 10px; justify-items: center; }
+  .top-right > :nth-child(1) { grid-area: auto; }
+  .top-right > :nth-child(2) { grid-area: gard; }
+  .top-right > :nth-child(3) { grid-area: coll; }
+  .top-right > :nth-child(4) { grid-area: set; }
+  .capt, .cap, .cap.on { top: calc(var(--pad) + var(--top-r) + var(--btn) * 2 + 24px); }
+}

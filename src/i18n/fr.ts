@@ -105,8 +105,6 @@ export const fr: Record<Key, string> = {
   'garden.breed': 'Pondre des œufs',
   'garden.eggs': 'Éclosion dans',
   'garden.born': 'Née dans ton jardin',
-  'med.in': 'inspire',
-  'med.out': 'expire',
   'jet.small': 'Porté par l’eau',
   'jet.big': 'Courant porteur',
   'biome.garden': 'Bassin aux koi',

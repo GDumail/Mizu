@@ -103,8 +103,6 @@ export const en = {
   'garden.breed': 'Lay eggs',
   'garden.eggs': 'The eggs hatch in',
   'garden.born': 'Born in your garden',
-  'med.in': 'breathe in',
-  'med.out': 'breathe out',
   'jet.small': 'Carried by the water',
   'jet.big': 'Carrier current',
   'biome.garden': 'Koi garden',

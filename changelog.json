@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.20.2",
+    "title": "HUD in the corners, stacked buttons on phones",
+    "changes": [
+      "The HUD now starts as high as the screen allows: the Android app tells the game how far the camera cutout really reaches into each top corner, so with a centred punch-hole camera the koi card and the top-right buttons sit right at the top instead of below a full-width safe band",
+      "On phones (portrait), the collection and settings buttons stay on top, with auto play and the garden just below them; the capture banner sits under both rows",
+      "Meditation no longer shows the breathe in / breathe out text (the breathing rings and the singing bowl stay)"
+    ]
+  },
+  {
     "version": "0.20.1",
     "title": "No more reflected stars",
     "changes": [

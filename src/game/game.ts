@@ -782,7 +782,7 @@ export class Game implements ActiveHost {
 
   /**
    * Meditation: stay still, untouched, for a few seconds and the koi starts breathing slowly
-   * (a guide shows each breath, a singing bowl marks it), the water calms, and the koi around
+   * (soft rings swell and settle with each breath, a singing bowl marks it), the water calms, and the koi around
    * come to swim gently around it. Touching the controls ends it.
    */
   private meditation(dt: number, dx: number, dy: number) {
@@ -797,8 +797,7 @@ export class Game implements ActiveHost {
       this.breathT += dt;
       const ph = this.breathT % 10;               // breathe in for 4 s, out for 6 s
       if (ph < prev && this.med > 0.5) { sound.bowl(); this.buzz('tick'); }
-      this.hud.breath(this.med, ph < 4);
-    } else { this.breathT = 0; this.hud.breath(0, true); }
+    } else this.breathT = 0;
   }
 
   /** the garden's eggs hatch after a while of play, wherever the koi is: a young koi joins the collection */
