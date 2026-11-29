@@ -167,18 +167,20 @@ function makeGenomeFor(s: Species, r: Rng): KoiGenome {
       g.finLength = s.rarity === 4 ? range(r, 1.5, 1.95) : s.rarity === 5 ? range(r, 2.05, 2.35) : range(r, 2.25, 2.55);
       g.glow = mix(a, [255, 255, 255], 0.3);
       g.sparkle = s.rarity >= 5 ? mix(b, [255, 240, 200], 0.5) : undefined;
-      g.scale = s.rarity === 4 ? 1.05 : s.rarity === 5 ? 1.12 : 1.18;
+      g.scale = s.rarity === 4 ? 1.05 : 1.14;
+      // legendary sparkles are warm gold; mythics override below with white glitter
+      if (s.rarity === 5) g.sparkle = [255, 214, 120];
       if (s.rarity === 5) g.animHue = range(r, 0.04, 0.09) * (r() < 0.5 ? -1 : 1);
       if (s.rarity === 6) {
-        g.prism = true; g.glow = [255, 250, 255]; g.sparkle = [255, 255, 255];
-        // every mythic gets its own rainbow motif: diagonals, chevrons (V), rounds, rings,
-        // any combination of them, or (rarely) a full prism body
-        const roll = r();
-        g.prismShapes = roll < 0.1 ? 16 : roll < 0.6 ? [1, 2, 4, 8][Math.floor(r() * 4)] : (1 << Math.floor(r() * 4)) | (1 << Math.floor(r() * 4)) | (r() < 0.35 ? 1 << Math.floor(r() * 4) : 0);
-        g.prismFreq = range(r, 0.75, 1.35);
-        g.prismWidth = range(r, 0.32, 0.55);
-        g.prismBase = pick(r, [[246, 243, 250], [240, 238, 246], [28, 26, 44], [16, 52, 64], [250, 236, 242]] as RGB[]);
-        g.prismSeed = Math.floor(r() * 1e6);
+        // mythics take the legendary look (two unreal colours drifting through the rainbow,
+        // veil fins) but brighter, bigger and covered in glitter, with a white-gold aura
+        g.animHue = range(r, 0.07, 0.12) * (r() < 0.5 ? -1 : 1);
+        g.metallic = 0.95;
+        g.shine = 1;
+        g.base = mix(g.base, [255, 255, 255], 0.2);
+        g.glow = [255, 248, 236];
+        g.sparkle = [255, 252, 240];
+        g.scale = 1.32;
       }
       return g;
     }

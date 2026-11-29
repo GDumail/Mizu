@@ -6,14 +6,14 @@ export const expToNext = (level: number) => Math.round(40 + 30 * Math.pow(level,
 
 const lv = (level: number) => Math.min(Math.max(level, 1), MAX_LEVEL) - 1;
 
-/** Body length: grows to 2.5x at level 10 (the width grows to 1.4x, see widthFactor). */
+/** Body length: grows to 2.5x at level 10 (the width grows to 1.7x, see widthFactor). */
 export const sizeFactor = (level: number) => 1 + (1.5 / 9) * lv(level);
 
 /**
- * Width multiplier for a koi of the given length factor: bodies widen a little (x1.4 at level 10)
+ * Width multiplier for a koi of the given length factor: bodies widen (x1.7 at level 10)
  * while they lengthen a lot (x2.5), giving long, full, dragon-like koi rather than thin eels.
  */
-export const widthFactor = (lengthFactor: number) => 1 + (lengthFactor - 1) * (0.4 / 1.5);
+export const widthFactor = (lengthFactor: number) => 1 + (lengthFactor - 1) * (0.7 / 1.5);
 
 /** Body aspect (width relative to the genome's proportions) for a given length factor. */
 export const aspectFor = (lengthFactor: number) => widthFactor(lengthFactor) / lengthFactor;

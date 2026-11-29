@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.3.5",
+    "title": "Radiant mythics, fuller koi",
+    "changes": [
+      "Long koi are fuller: at level 10 a koi is 2.5x longer and 1.7x wider than at level 1",
+      "Mythic koi now use the legendary design (two unreal colours drifting through the rainbow, long veil fins) but brighter: near-white sheen, glittering scales that twinkle much more often, a larger pulsing rainbow aura, lots of white sparkles and falling stars, and a bigger base size (x1.32)",
+      "Legendary koi now sparkle in warm gold, so the three top rarities read instantly: Epic = unreal colours and a soft aura; Legendary = drifting colours and gold sparkles; Mythic = the brightest and biggest, rainbow halo and a shower of stars",
+      "The mythic rainbow UI (bars, cards, chips, capture ring) is unchanged"
+    ]
+  },
+  {
     "version": "0.3.4",
     "title": "Big heads for big koi",
     "changes": [

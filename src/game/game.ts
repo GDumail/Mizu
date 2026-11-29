@@ -487,12 +487,12 @@ export class Game implements ActiveHost {
   private emitRarityFx(f: Fish, dt: number, fade = 1) {
     const g = f.genome, b = f.body;
     if (!g.sparkle || fade < 0.3) return;
-    const rate = f.species.rarity === 6 ? 16 : 7;
+    const rate = f.species.rarity === 6 ? 30 : 7;
     if (Math.random() < dt * rate) {
       const i = Math.floor(Math.random() * 12);
       this.particles.add(b.rx[i] + (Math.random() - 0.5) * 4, b.ry[i] + (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 6, -4 - Math.random() * 6, 0.9 + Math.random() * 0.8, g.sparkle, 1);
     }
-    if (f.species.rarity === 6 && Math.random() < dt * 3) {
+    if (f.species.rarity === 6 && Math.random() < dt * 8) {
       const hue: RGB[] = [[255, 180, 220], [180, 220, 255], [255, 240, 170], [190, 255, 210]];
       this.particles.add(b.x + (Math.random() - 0.5) * b.length, b.y - b.length * 1.4, (Math.random() - 0.5) * 8, 30 + Math.random() * 20, 1.3, hue[(Math.random() * 4) | 0], 1);
     }
@@ -776,8 +776,8 @@ export class Game implements ActiveHost {
       if (!g.glow) continue;
       const b = f.body, r = f.species.rarity;
       const pulse = 0.75 + 0.25 * Math.sin(this.time * (r === 6 ? 3 : 1.6) + b.x * 0.01);
-      const strength = (r === 4 ? 0.16 : r === 5 ? 0.24 : 0.34) * (1 + night * 0.8) * pulse * fadeOf(f);
-      const rad = b.length * v.ppu * (r === 6 ? 0.42 : 0.32);
+      const strength = (r === 4 ? 0.16 : r === 5 ? 0.24 : 0.46) * (1 + night * 0.8) * pulse * fadeOf(f);
+      const rad = b.length * v.ppu * (r === 6 ? 0.5 : 0.32) * (0.6 + 0.4 * b.aspect);
       for (let i = 1; i < 13; i += 3) {
         const x = (b.rx[i] - v.camX) * v.ppu + v.w / 2, y = (b.ry[i] - v.camY) * v.ppu + v.h / 2;
         if (x < -rad || y < -rad || x > v.w + rad || y > v.h + rad) continue;

@@ -40,6 +40,8 @@ export interface KoiGenome {
   prismWidth?: number;
   prismBase?: RGB;
   prismSeed?: number;
+  /** extra brilliance (mythic): brighter body, more glittering scales */
+  shine?: number;
 }
 
 export const C = {

@@ -191,7 +191,9 @@ export function rasterizeKoi(sp: KoiSprite, b: KoiBody, g: KoiGenome, view: View
         if (av < 0.22 && bu > 0.16 && bu < 0.72) l += 0.05;
         if (g.metallic > 0 && Math.abs(v - sheenPos) < 0.2) l += 0.28 * g.metallic;
         // gin-rin: individual scales catch the light and twinkle
-        if (g.ginrin && bu > 0.14 && bu < 0.86 && hash2((bu * 44) | 0, ((v + 1) * 4) | 0, ((look.time * 2.2) | 0) + g.seed % 97) > 0.86) l += 0.3;
+        const sh = g.shine ?? 0;
+        if (g.ginrin && bu > 0.14 && bu < 0.86 && hash2((bu * 44) | 0, ((v + 1) * 4) | 0, ((look.time * (2.2 + sh * 2)) | 0) + g.seed % 97) > 0.86 - sh * 0.14) l += 0.3 + sh * 0.15;
+        if (sh) l *= 1 + 0.12 * sh;
         l = Math.round(l * 7) / 7; // pixel-art light bands
         if (fx) { const c = colorFx(g, r, gg, bb, bu, bd / Lpx, look.time); r = c[0]; gg = c[1]; bb = c[2]; }
         // eyes
