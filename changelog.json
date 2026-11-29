@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.2.2",
+    "title": "Wake from the head's sides",
+    "changes": [
+      "The V wake now starts on both sides of the koi's head, just behind the eyes, instead of in front of it"
+    ]
+  },
+  {
     "version": "0.2.1",
     "title": "Wakes & stone over wood",
     "changes": [

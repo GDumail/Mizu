@@ -408,7 +408,8 @@ export class Game implements ActiveHost {
     let guard = 0;
     while (f.wakeAcc >= step && guard++ < 10) {
       f.wakeAcc -= step;
-      const hx = b.rx[0] + Math.cos(b.heading) * b.length * 0.03, hy = b.ry[0] + Math.sin(b.heading) * b.length * 0.03;
+      // starts on both sides of the head (just behind the eyes), never in front of the koi
+      const hx = b.rx[2], hy = b.ry[2];
       this.surface.wake(hx, hy, b.heading, s, b.length, strength);
     }
   }

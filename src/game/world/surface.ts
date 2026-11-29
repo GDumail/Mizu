@@ -75,7 +75,7 @@ export class Surface {
     const spread = len * (0.18 + 0.55 * speed);
     const back = len * 0.05;
     for (const side of [-1, 1]) {
-      const ox = px * side * len * 0.07, oy = py * side * len * 0.07;
+      const ox = px * side * len * 0.13, oy = py * side * len * 0.13; // at the flank of the head
       this.wakes.push({
         x: x + ox, y: y + oy,
         vx: px * side * spread - dx * back, vy: py * side * spread - dy * back,
