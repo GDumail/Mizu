@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.19.1",
+    "title": "Preview images stay local",
+    "changes": [
+      "The previews folder (feature preview sheets generated from the game) is kept out of the repository"
+    ]
+  },
+  {
     "version": "0.19.0",
     "title": "Haptics, zen statistics, GPU",
     "changes": [

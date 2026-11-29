@@ -16,3 +16,6 @@ android/.idea/
 android/app/src/main/assets/public/
 android/capacitor-cordova-android-plugins/build/
 signing-secrets.txt
+
+# preview images generated from the game (kept locally)
+previews/
