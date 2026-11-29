@@ -106,6 +106,8 @@ export const fr: Record<Key, string> = {
   'coll.emptyFav': 'Aucun favori — touche ★ sur une koi.',
   'coll.bonus': 'Niv. 10',
   'capture.maxBonus': 'Niveau 10 · nouvel effet',
+  'auto.on': 'Auto play activé — touche les commandes pour reprendre la main',
+  'auto.off': 'Auto play désactivé',
   'coll.noEffect': 'Aucun effet particulier — une koi calme et fidèle.',
   'coll.active': 'Actif',
   'coll.passive': 'Passif',

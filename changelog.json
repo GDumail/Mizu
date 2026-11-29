@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.4.0",
+    "title": "Auto play",
+    "changes": [
+      "New auto play button (top-right, also the P key): your koi swims and befriends koi by itself",
+      "The pilot picks targets by value: rarer koi are strongly preferred over closer commons",
+      "It swims alongside its target, matching its speed and heading so the friendship fills steadily",
+      "It slows down near skittish rare koi so they don't bolt, and explores the pond when no koi is around",
+      "Active abilities are used automatically when they help (lure, calm, slow time, dash, warp…), with the button flashing",
+      "Touching the joystick, keyboard or gamepad takes over instantly; the pilot resumes after 2.5 s of idle",
+      "Auto play state is saved, with on/off notifications in English and French",
+      "Koi card on phones narrowed slightly to fit the extra HUD button"
+    ]
+  },
+  {
     "version": "0.3.8",
     "title": "Labels that move with the colour",
     "changes": [

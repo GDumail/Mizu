@@ -7,6 +7,7 @@ import { setLang, t } from './i18n';
 import { defaultSave, load, persist, wipe, type SaveData } from './save/save';
 import { ActionBar } from './ui/actions';
 import { CaptureCard, hint } from './ui/capture';
+import { snack } from './ui/dom';
 import { Collection } from './ui/collection';
 import { Hud } from './ui/hud';
 import { initParallax } from './ui/parallax';
@@ -78,6 +79,17 @@ const openSettings = () => {
 };
 hud.btnSettings.onclick = () => { sound.tap(3); openSettings(); };
 hud.btnCollection.onclick = () => { sound.tap(1); openCollection(); };
+const setAuto = (on: boolean, announce = true) => {
+  game.autoplay = on;
+  save.settings.autoplay = on;
+  hud.btnAuto.classList.toggle('on', on);
+  persist(save);
+  if (announce) { sound.tap(on ? 4 : 1); snack(t(on ? 'auto.on' : 'auto.off')); }
+};
+hud.btnAuto.onclick = () => setAuto(!game.autoplay);
+addEventListener('keydown', e => { if (e.code === 'KeyP' && game.playing && !e.repeat) setAuto(!game.autoplay); });
+game.onAutoUse = i => actions.flash(i);
+setAuto(!!save.settings.autoplay, false);
 hud.card.style.cursor = 'pointer';
 hud.card.onclick = () => { sound.tap(2); openCollection(); };
 game.input.on('collection', openCollection);

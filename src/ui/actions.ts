@@ -55,6 +55,13 @@ export class ActionBar {
     if (!ok) sound.tap(0);
   }
 
+  /** visual feedback when auto play triggers an ability */
+  flash(i: number) {
+    const btn = this.btns[i]?.b;
+    if (!btn) return;
+    btn.classList.remove('pop'); void btn.offsetWidth; btn.classList.add('pop');
+  }
+
   private tick() {
     this.game.actives.forEach((a, i) => {
       const u = this.btns[i];

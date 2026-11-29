@@ -14,6 +14,7 @@ export class Hud {
   portrait: HTMLCanvasElement = el('canvas');
   btnSettings = cbtn(ICONS.menu, '', 'settings');
   btnCollection = cbtn(ICONS.grid, '', 'collection');
+  btnAuto = cbtn(ICONS.auto, 'autobtn', 'auto play');
   private lastEnv = '';
   private toastEl = el('div', 'toast');
   private toastTimer = 0;
@@ -41,7 +42,7 @@ export class Hud {
     card.append(portrait, meta);
 
     const tr = el('div', 'top-right tilt-r');
-    tr.append(this.btnCollection, this.btnSettings);
+    tr.append(this.btnAuto, this.btnCollection, this.btnSettings);
 
     // season dial alone: icon, ring and progress marker, no panel and no text
     const env = this.envEl = el('div', 'env-card tilt-l');

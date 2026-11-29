@@ -119,6 +119,102 @@ export class Game implements ActiveHost {
 
   onActiveChange?: () => void;
 
+  // ---------------------------------------------------------------- auto play
+  autoplay = false;
+  private manualT = -99;
+  private autoTarget: Npc | null = null;
+  private autoWander = 0;
+  private autoRetarget = 0;
+  private pilotMax = 64;
+  onAutoUse?: (i: number) => void;
+
+  /** Rarer koi are worth far more: the pilot happily swims past commons to reach them. */
+  private static AUTO_WEIGHT = [1, 2.2, 5, 12, 35, 120, 500];
+
+  /**
+   * Auto play brain. Picks the most valuable koi around (rarity first, distance second), swims to
+   * its side without rushing it (rare koi startle when rushed), matches its heading to befriend it,
+   * explores when the pond is empty, and uses the koi's abilities when they help.
+   */
+  private autopilot(dt: number): [number, number] {
+    const p = this.player.body;
+    this.autoRetarget -= dt;
+    const t = this.autoTarget;
+    // stay faithful to a koi we've started befriending
+    const committed = t && !t.dying && !t.captured && this.npcs.includes(t) && t.progress > 0.02 && t.flee <= 0;
+    if (!committed && (!t || t.dying || t.captured || !this.npcs.includes(t) || this.autoRetarget <= 0)) {
+      this.autoRetarget = 1.2;
+      let best: Npc | null = null, bestScore = 0;
+      for (const n of this.npcs) {
+        if (n.dying || n.fade < 0.3) continue;
+        const d = Math.hypot(n.body.x - p.x, n.body.y - p.y);
+        const score = Game.AUTO_WEIGHT[n.species.rarity] / (1 + d / (p.length * 4)) * (n.flee > 0 ? 0.3 : 1) * (n === t ? 1.25 : 1);
+        if (score > bestScore) { bestScore = score; best = n; }
+      }
+      this.autoTarget = best;
+    }
+    const n = this.autoTarget;
+    this.autoAbilities(n);
+    if (!n) {
+      // explore: long lazy curves through the pond, drifting toward unexplored areas
+      this.autoWander += (vnoise(this.time * 0.08, 7) - 0.5) * dt * 1.6;
+      return [Math.cos(this.autoWander) * 0.75, Math.sin(this.autoWander) * 0.75];
+    }
+    const b = n.body, mid = Math.floor(BODY_MID);
+    const h = b.heading;
+    // anchor point: right beside the koi's middle, on the side we're already on
+    const side = Math.sign((p.px[mid] - b.px[mid]) * -Math.sin(h) + (p.py[mid] - b.py[mid]) * Math.cos(h)) || 1;
+    const off = (b.length * b.aspect + p.length * p.aspect) * 0.2 + 3;
+    const ax = b.px[mid] - Math.sin(h) * off * side, ay = b.py[mid] + Math.cos(h) * off * side;
+    const ex = ax - p.px[mid], ey = ay - p.py[mid];
+    const e = Math.hypot(ex, ey) || 1;
+    const reach = ((p.length + b.length) * 0.55 + 6) * this.mods.reach;
+    const dMid = Math.hypot(b.px[mid] - p.px[mid], b.py[mid] - p.py[mid]);
+    const max = this.pilotMax || 64;
+    // the koi's own velocity: we pursue where it's going, not where it was
+    const kv = n.flee > 0 ? 0 : b.speed;
+    let vx = Math.cos(h) * kv, vy = Math.sin(h) * kv;
+    const skit = SKITTISH[n.species.rarity];
+    if (dMid < reach * 0.9 && n.flee <= 0) {
+      // alongside: match its speed and heading, gently correcting toward the anchor
+      const k = Math.min(1.6, e / (reach * 0.5));
+      vx += (ex / e) * kv * 0.6 * k; vy += (ey / e) * kv * 0.6 * k;
+      let pace = Math.hypot(vx, vy) / max;
+      pace = clamp(pace, 0.14, 0.85);
+      const l = Math.hypot(vx, vy) || 1;
+      return [(vx / l) * pace, (vy / l) * pace];
+    }
+    // approaching: close in, slowing down near skittish koi so they don't bolt
+    // (rare koi only bolt when rushed above ~0.95 - skit*0.3 of full speed)
+    const closeK = e < reach * 1.6 ? 0.88 - skit * 0.35 : 1;
+    vx += (ex / e) * max * closeK; vy += (ey / e) * max * closeK;
+    const l = Math.hypot(vx, vy) || 1;
+    const pace = Math.min(closeK, l / max);
+    return [(vx / l) * pace, (vy / l) * pace];
+  }
+
+  /** Use active abilities when they make sense for the current situation. */
+  private autoAbilities(n: Npc | null) {
+    const p = this.player.body;
+    const v = this.view;
+    const onScreen = this.npcs.filter(m => !m.dying && Math.abs(m.body.x - v.camX) < v.w / 2 && Math.abs(m.body.y - v.camY) < v.h / 2).length;
+    this.actives.forEach((a, i) => {
+      if (a.cd > 0) return;
+      const icon = a.effect.active!.icon, id = a.effect.id;
+      const d = n ? Math.hypot(n.body.x - p.x, n.body.y - p.y) : 0;
+      const ahead = n ? Math.cos(Math.atan2(n.body.y - p.y, n.body.x - p.x) - p.heading) > 0.8 : false;
+      let use = false;
+      if (icon === 'dash' || icon === 'blink') use = !!n && d > (p.length + n.body.length) * 3 && ahead && n.species.rarity <= 2;
+      else if (icon === 'warp') use = !n || this.npcs.every(m => m.species.rarity < 2);
+      else if (icon === 'lure') use = onScreen >= 2 || (id === 'gravity' && onScreen >= 1);
+      else if (icon === 'summon' || icon === 'eye') use = true;
+      else if (icon === 'calm') use = !!n && n.species.rarity >= 3;
+      else if (icon === 'pulse') use = !!n && n.progress > 0.05;
+      else if (icon === 'time') use = !!n && (n.flee > 0 || n.species.rarity >= 4);
+      if (use && this.useActive(i)) this.onAutoUse?.(i);
+    });
+  }
+
   private computeMods() {
     const m = defaultMods();
     const ctx: EffectCtx = {
@@ -346,6 +442,12 @@ export class Game implements ActiveHost {
     const p = this.player.body;
     const sf = sizeFactor(this.owned.level);
     let dx = this.input.x, dy = this.input.y;
+    // auto play: the pilot swims whenever the player isn't steering; touching the controls takes over
+    if (Math.hypot(dx, dy) > 0.12) this.manualT = this.time;
+    if (this.autoplay && this.playing && !this.paused && this.time - this.manualT > 2.5) {
+      const d = this.autopilot(dt);
+      dx = d[0]; dy = d[1];
+    }
     if (!this.playing) {
       const a = this.time * 0.18; // idle autopilot on the title screen
       dx = Math.cos(a) * 0.5; dy = Math.sin(a * 2) * 0.5;
@@ -360,6 +462,7 @@ export class Game implements ActiveHost {
     const lvSpeed = speedFactor(this.owned.level);
     const maxSpeed = 64 * sf * lvSpeed * this.mods.speed * (this.input.boost ? 1.45 : 1) * (dashing ? fx.dashMul : 1);
     const prevTurn = p.turnVel;
+    this.pilotMax = maxSpeed / (this.input.boost ? 1.45 : 1) / (dashing ? fx.dashMul : 1);
     p.update(dt, dx, dy, maxSpeed, this.time, this.mods.turn, this.mods.glide);
     if (dashing && Math.random() < dt * 30) this.particles.add(p.rx[16], p.ry[16], 0, 0, 0.5, [220, 250, 255], 0);
 

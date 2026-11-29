@@ -17,6 +17,7 @@ export function tx(k: Key, tag: keyof HTMLElementTagNameMap = 'span', cls = ''):
 /** Custom thick, rounded-stroke icons. */
 export const ICONS = {
   menu: '<svg viewBox="0 0 24 24" class="ico"><path d="M5 7h14M5 12h14M5 17h14"/></svg>',
+  auto: '<svg viewBox="0 0 24 24" class="ico"><path d="M10 8.5v7l5.5-3.5z" fill="currentColor"/><path d="M19 7.5A8 8 0 1 0 20 12"/><path d="M19.5 3.5v4h-4"/></svg>',
   grid: '<svg viewBox="0 0 24 24" class="ico"><circle cx="7" cy="7" r="2.6"/><circle cx="17" cy="7" r="2.6"/><circle cx="7" cy="17" r="2.6"/><circle cx="17" cy="17" r="2.6"/></svg>',
   close: '<svg viewBox="0 0 24 24" class="ico"><path d="M6 6l12 12M18 6 6 18"/></svg>',
   plus: '<svg viewBox="0 0 24 24" class="ico"><path d="M12 5v14M5 12h14"/></svg>',

@@ -203,7 +203,7 @@ button { font: inherit; color: inherit; }
 
 @media (max-width: 520px) {
   :root { --tilt: 12deg; }
-  .koi-card { min-width: 0; max-width: calc(100vw - 140px); }
+  .koi-card { min-width: 0; max-width: calc(100vw - 200px); }
 }
 @media (prefers-reduced-motion: reduce) {
   .title .cta { animation: none; }
@@ -441,3 +441,10 @@ button { font: inherit; color: inherit; }
 .coll-tabs .cbtn.sel > .lbl { opacity: 0; color: var(--ink); text-shadow: none; }
 .coll-tabs .favchip.sel > .lbl { color: #e0a417; }
 .coll-tabs .cbtn .lbl.on { color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.25); opacity: 1; }
+
+/* ---------- auto play button ---------- */
+.cbtn.autobtn { transition: background .3s ease, color .3s ease, transform .35s cubic-bezier(.34,1.56,.64,1); }
+.cbtn.autobtn.on { background: var(--ink); color: var(--paper); }
+.cbtn.autobtn.on::after { border-color: rgba(255,255,255,.18); }
+.cbtn.autobtn.on::before { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid var(--accent); opacity: .7; animation: autoPulse 1.8s ease-out infinite; }
+@keyframes autoPulse { 0% { transform: scale(.92); opacity: .8; } 100% { transform: scale(1.25); opacity: 0; } }

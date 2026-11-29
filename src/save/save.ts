@@ -12,6 +12,7 @@ export interface Settings {
   lockSeason?: number;  // -1 auto, 0..3
   lockWeather?: string; // '' auto
   lockTime?: number;    // -1 auto, 0 dawn, 1 day, 2 dusk, 3 night
+  autoplay?: boolean;
 }
 
 export interface SaveData {
