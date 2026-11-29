@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.6.1",
+    "title": "Animated mythic title",
+    "changes": [
+      "The \"Mythic\" title in the HUD is animated again with the moving prism gradient",
+      "Same animated prism on the collection detail title and the capture banner for mythic koi"
+    ]
+  },
+  {
     "version": "0.6.0",
     "title": "Coral reefs",
     "changes": [

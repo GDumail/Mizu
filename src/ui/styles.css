@@ -509,3 +509,10 @@ button { font: inherit; color: inherit; }
 /* ---------- no koi names: the rarity is the title, painted in its colour or gradient ---------- */
 .koi-card .koi-name, .coll-detail .dname { background: var(--rg); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .koi-card .tag:not(:has(.stars:not(:empty))) { display: none; }
+
+/* ---------- mythic title: animated prism text again (HUD, detail panel, capture banner) ---------- */
+.koi-card[data-rarity="6"] .koi-name, .coll-detail[data-rarity="6"] .dname, .capt[data-rarity="6"] .big {
+  background: linear-gradient(90deg, #ff5fa2, #ffb347, #f6e35a, #6fe3a0, #5ad0ff, #a07bff, #ff5fa2);
+  background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: prism 3s linear infinite;
+}
