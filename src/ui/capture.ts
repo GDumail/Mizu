@@ -4,9 +4,9 @@ import { genomeOf, setRarityVars, rarityName } from '../game/koi/catalog';
 import { t } from '../i18n';
 import { el } from './dom';
 
-/** Slanted capture card that slides in from the right; queues events. */
+/** Capture banner: the zone banner's design mirrored on the right edge; queues events. */
 export class CaptureCard {
-  private root = el('div', 'cap');
+  private root = el('div', 'capt');
   private queue: CaptureEvent[] = [];
   private busy = false;
   private portrait = el('canvas');
@@ -31,16 +31,16 @@ export class CaptureCard {
     r.innerHTML = '';
     r.dataset.rarity = String(s.rarity);
     setRarityVars(r, s.rarity);
+    const band = el('div', 'band');
+    const txt = el('div', 'txt');
+    const small = el('div', 'small');
+    small.append(el('span', '', e.isNew ? t('capture.new') : t('capture.dupe')), el('span', 'dot', '·'), el('span', '', `+${e.exp} EXP`));
+    if (e.levelsGained) small.append(el('span', 'dot', '·'), el('span', 'up', `${t('capture.levelUp')} ${t('hud.level')} ${e.level}`));
+    txt.append(small, el('div', 'big', rarityName(s.rarity)));
     const pic = el('div', 'cap-pic');
     pic.appendChild(this.portrait);
-    const info = el('div', 'cap-info');
-    const top = el('div', 'cap-top');
-    top.append(el('span', 'cap-rarity', rarityName(s.rarity)), el('span', 'cap-head', e.isNew ? t('capture.new') : t('capture.dupe')));
-    const tags = el('div', 'cap-tags');
-    tags.append(el('span', '', `+${e.exp} EXP`));
-    if (e.levelsGained) tags.append(el('span', 'up', `${t('capture.levelUp')} ${t('hud.level')} ${e.level}`));
-    info.append(top, tags);
-    r.append(pic, info);
+    band.append(txt, pic);
+    r.append(band);
 
     const g = genomeOf(s);
     const t0 = performance.now();

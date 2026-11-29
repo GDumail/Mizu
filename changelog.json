@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.5.1",
+    "title": "Capture banner",
+    "changes": [
+      "Capture notifications now use the zone banner design, mirrored on the right edge (slanted cut on the left, rarity bar on the right, slides in from the right)",
+      "Small line: New koi / Reunion · +EXP · Level up; big line: the rarity, painted in its colour or gradient",
+      "Portrait kept at the banner's end, with the glow for epic, legendary and mythic koi",
+      "Placed just under the auto play / collection / settings buttons"
+    ]
+  },
+  {
     "version": "0.5.0",
     "title": "Pixel teleports",
     "changes": [
