@@ -65,7 +65,7 @@ export class BiomeDecor {
   private lanterns: Feat[] = [];
   private glowCv = new Map<string, HTMLCanvasElement>();
   private mangroves: Tree[] = [];
-  private ice = new Map<string, HTMLCanvasElement | null>();
+  private ice = new Map<string, { cv: HTMLCanvasElement | null; lvl: number }>();
 
   /** fixed features of one kind around the view, with their biome weight */
   private collect<T extends { x: number; y: number; seed: number }>(v: View, cell: number, margin: number, fn: (hx: number, hy: number) => T | null, biome: BiomeId, tag: string): (T & { w: number })[] {
@@ -100,13 +100,16 @@ export class BiomeDecor {
     return cv;
   }
 
+  /** a 5x5 sample of the view (and a margin), held for a moment so a biome at the edge never flickers in and out */
   private sampleView(v: View) {
+    const prev = { ...this.vw };
     for (const k in this.vw) this.vw[k as BiomeId] = 0;
-    const hw = v.w / 2 / v.ppu + 60, hh = v.h / 2 / v.ppu + 60;
-    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
-      const w = biomeAt(v.camX + i * hw, v.camY + j * hh, tmpW, true);
+    const hw = v.w / 2 / v.ppu + 120, hh = v.h / 2 / v.ppu + 120;
+    for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) {
+      const w = biomeAt(v.camX + i * hw / 2, v.camY + j * hh / 2, tmpW, true);
       for (const k in w) { const b = k as BiomeId; if (w[b] > (this.vw[b] ?? 0)) this.vw[b] = w[b]; }
     }
+    for (const k in prev) { const b = k as BiomeId; this.vw[b] = Math.max(this.vw[b] ?? 0, (prev[b] ?? 0) * 0.97); }
   }
 
   private sx(v: View, x: number) { return (x - v.camX) * v.ppu + v.w / 2; }
@@ -118,9 +121,8 @@ export class BiomeDecor {
     this.clusters = this.vw.crystal > 0.02 ? this.collect(v, CRYSTAL_CELL, 50, crystalCluster, 'crystal', 'c') : [];
     this.lanterns = [];
     if (this.vw.village > 0.02) for (const b of this.collect(v, VILLAGE_CELL, 40, villageBuilding, 'village', 'h')) for (const p of villageLanterns(b)) this.lanterns.push({ x: p.x, y: p.y, w: b.w, seed: b.seed + p.x * 0.001 });
-    this.mangroves = this.vw.mangrove > 0.02
-      ? this.collect(v, MANGROVE_CELL, 60, mangroveTree, 'mangrove', 'm').map(t => ({ x: t.x, y: t.y, w: t.w, r: 34 + t.seed * 18, seed: t.seed, key: 'm' + t.x.toFixed(0) + ',' + t.y.toFixed(0) }))
-      : [];
+    // trees are fixed features with a cached weight: always looked up, so their shadows never blink
+    this.mangroves = this.collect(v, MANGROVE_CELL, 60, mangroveTree, 'mangrove', 'm').map(t => ({ x: t.x, y: t.y, w: t.w, r: 34 + t.seed * 18, seed: t.seed, key: 'm' + t.x.toFixed(0) + ',' + t.y.toFixed(0) }));
     const L = this.bed;
     L.resize(v.w, v.h);
     let any = false;
@@ -132,10 +134,9 @@ export class BiomeDecor {
     this.trees = [];
     if (any) L.flush(ctx);
     const bloom = seasonal(env, [1, 0.8, 0.14, 0]);
-    if (this.vw.sakura > 0.02) {
-      this.collectTrees(v);
-      if (bloom > 0.01) this.drawCarpet(ctx, v, bloom);
-    }
+    // the petal carpet is tiled and cached: drawn whatever the sampling says (no blinking at the edge)
+    this.collectTrees(v);
+    if (bloom > 0.01) this.drawCarpet(ctx, v, bloom);
   }
 
   /** Over the koi: kelp spreading at the surface, crowns' shadows. Drawn after the koi. */
@@ -149,7 +150,7 @@ export class BiomeDecor {
     }
     // winter ice over the frozen lake (over the koi, who swim on beneath it)
     const iceK = seasonal(env, [0, 0, 0, 1]);
-    if (this.vw.frost > 0.02 && iceK > 0.05) this.drawIce(ctx, v, iceK);
+    if (iceK > 0.05) this.drawIce(ctx, v, iceK);
     // mangrove crowns: evergreen
     if (this.mangroves.length) {
       const sun = (0.35 + 0.65 * env.daylight) * (1 - env.weather.cloud * 0.6);
@@ -294,24 +295,9 @@ export class BiomeDecor {
    * holes of open water. Fixed in the world, so pre-rendered per tile and per ice level.
    */
   private drawIce(ctx: CanvasRenderingContext2D, v: View, iceK: number) {
-    const T = 96, lq = Math.round(iceK * 6);
+    const lq = Math.round(iceK * 6);
     if (!lq) return;
-    const halfW = v.w / 2 / v.ppu, halfH = v.h / 2 / v.ppu;
-    const c0 = Math.floor((v.camX - halfW) / T), c1 = Math.floor((v.camX + halfW) / T);
-    const r0 = Math.floor((v.camY - halfH) / T), r1 = Math.floor((v.camY + halfH) / T);
-    let built = 0;
-    for (let ty = r0; ty <= r1; ty++) for (let tx = c0; tx <= c1; tx++) {
-      const key = tx + ',' + ty + ',' + lq;
-      let cv = this.ice.get(key);
-      if (cv === undefined) {
-        if (built >= 2) continue;
-        built++;
-        cv = this.iceTile(tx, ty, T, lq / 6);
-        if (this.ice.size > 160) this.ice.clear();
-        this.ice.set(key, cv);
-      }
-      if (cv) ctx.drawImage(cv, Math.round(this.sx(v, tx * T)), Math.round(this.sy(v, ty * T)));
-    }
+    this.tiles(ctx, v, this.ice, lq, (tx, ty, T) => this.iceTile(tx, ty, T, lq / 6));
   }
 
   private iceTile(tx: number, ty: number, T: number, k: number): HTMLCanvasElement | null {
@@ -445,25 +431,44 @@ export class BiomeDecor {
    * The carpet is fixed in the world, so it is rendered once per 96-unit tile (and per bloom step)
    * and simply drawn afterwards.
    */
-  private carpet = new Map<string, HTMLCanvasElement | null>();
+  private carpet = new Map<string, { cv: HTMLCanvasElement | null; lvl: number }>();
   private drawCarpet(ctx: CanvasRenderingContext2D, v: View, bloom: number) {
-    const T = 96, bq = Math.round(bloom * 8);
+    const bq = Math.round(bloom * 8);
     if (!bq) return;
-    const halfW = v.w / 2 / v.ppu, halfH = v.h / 2 / v.ppu;
+    this.tiles(ctx, v, this.carpet, bq, (tx, ty, T) => this.carpetTile(tx, ty, T, bq / 8));
+  }
+
+  /**
+   * World-fixed overlay tiles (petal carpet, winter ice), so nothing ever flickers:
+   * - a visible tile is always built before it is first shown (never a hole popping in);
+   * - the ring of tiles just around the view is built ahead, a little each frame, so arriving
+   *   in the biome finds them ready;
+   * - when the level changes (bloom, ice), the old tile stays on screen until the new one is ready;
+   * - only tiles far from the view are forgotten, never the whole cache at once.
+   */
+  private tiles(ctx: CanvasRenderingContext2D, v: View, cache: Map<string, { cv: HTMLCanvasElement | null; lvl: number }>, lvl: number,
+    build: (tx: number, ty: number, T: number) => HTMLCanvasElement | null) {
+    const T = 96, halfW = v.w / 2 / v.ppu, halfH = v.h / 2 / v.ppu;
     const c0 = Math.floor((v.camX - halfW) / T), c1 = Math.floor((v.camX + halfW) / T);
     const r0 = Math.floor((v.camY - halfH) / T), r1 = Math.floor((v.camY + halfH) / T);
-    let built = 0;
+    const t0 = performance.now();
+    for (let ty = r0 - 1; ty <= r1 + 1; ty++) for (let tx = c0 - 1; tx <= c1 + 1; tx++) {
+      const key = tx + ',' + ty, e = cache.get(key);
+      if (e && e.lvl === lvl) continue;
+      const visible = tx >= c0 && tx <= c1 && ty >= r0 && ty <= r1;
+      // a visible hole is filled right away; outdated or off-screen tiles wait for spare time
+      if (!(visible && !e) && performance.now() - t0 > 3) continue;
+      cache.set(key, { cv: build(tx, ty, T), lvl });
+    }
     for (let ty = r0; ty <= r1; ty++) for (let tx = c0; tx <= c1; tx++) {
-      const key = tx + ',' + ty + ',' + bq;
-      let cv = this.carpet.get(key);
-      if (cv === undefined) {
-        if (built >= 2) continue;                       // a couple of tiles per frame at most
-        built++;
-        cv = this.carpetTile(tx, ty, T, bq / 8);
-        if (this.carpet.size > 160) this.carpet.clear();
-        this.carpet.set(key, cv);
+      const e = cache.get(tx + ',' + ty);
+      if (e?.cv) ctx.drawImage(e.cv, Math.round(this.sx(v, tx * T)), Math.round(this.sy(v, ty * T)));
+    }
+    if (cache.size > 220) {
+      for (const k of cache.keys()) {
+        const [x, y] = k.split(',').map(Number);
+        if (x < c0 - 6 || x > c1 + 6 || y < r0 - 6 || y > r1 + 6) cache.delete(k);
       }
-      if (cv) ctx.drawImage(cv, Math.round(this.sx(v, tx * T)), Math.round(this.sy(v, ty * T)));
     }
   }
 

@@ -1,5 +1,15 @@
 [
   {
+    "version": "1.0.0",
+    "title": "Mizu 1.0",
+    "changes": [
+      "First stable release of Mizu",
+      "Fixed the sunken cherry trees' petals flickering when arriving in the biome: the petal carpet's tiles are now built before they are shown and ahead around the view, kept on screen while a new bloom level is prepared, and only far-away tiles are forgotten (never the whole carpet at once)",
+      "The same steady loading now applies to the frozen lake's winter ice",
+      "Biome details at the edge of the view no longer blink in and out: the view is sampled more densely and briefly remembered, and the cherry and mangrove crowns' shadows are always looked up"
+    ]
+  },
+  {
     "version": "0.20.2",
     "title": "HUD in the corners, stacked buttons on phones",
     "changes": [
