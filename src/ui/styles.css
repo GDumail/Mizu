@@ -384,3 +384,14 @@ button { font: inherit; color: inherit; }
 .stepper .val { min-width: 112px; text-align: center; font-weight: 800; font-size: 13px; white-space: nowrap; }
 .stepper .val.auto { color: var(--ink-3); }
 @media (max-width: 400px) { .stepper .val { min-width: 92px; font-size: 12px; } }
+
+/* ---------- koi sheet: favourite icon beside the close button ---------- */
+.dfavicon { position: absolute; right: 62px; top: 14px; width: 40px; height: 40px; border: 0; padding: 8px; border-radius: 50%;
+  background: transparent; color: var(--ink-3); cursor: pointer; display: grid; place-items: center;
+  transition: color .2s, transform .35s cubic-bezier(.34,1.56,.64,1); }
+.dfavicon svg { width: 100%; height: 100%; stroke-width: 2; }
+.dfavicon.on { color: #f2bf2e; }
+.dfavicon.on svg { fill: currentColor; }
+.dfavicon.pop { animation: pop .45s cubic-bezier(.34,1.56,.64,1); }
+.coll-detail .dname { padding-right: 96px; }
+.fx-kind { white-space: nowrap; }

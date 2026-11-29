@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.2.9",
+    "title": "Cleaner koi sheet",
+    "changes": [
+      "Removed the option to release koi",
+      "The favourite toggle is now a simple star icon (outline / filled) at the top-right of the koi sheet, next to the close button",
+      "The level-10 skill shows a short 'Lv.10' tag, placed before its Active / Passive tag and the skill name, like the other skills"
+    ]
+  },
+  {
     "version": "0.2.8",
     "title": "Icon fits the launcher",
     "changes": [

@@ -5,7 +5,7 @@ import { genomeOf, RARITIES, RARITY_COLOR, rarityName, speciesById, speciesName,
 import { expToNext } from '../game/progression';
 import type { OwnedKoi } from '../save/save';
 import { onLang, t, type Key } from '../i18n';
-import { cbtn, el, ICONS, snack, tx } from './dom';
+import { cbtn, el, ICONS, tx } from './dom';
 
 type Sort = 'recent' | 'rarity' | 'level' | 'name';
 const SORTS: Sort[] = ['recent', 'rarity', 'level', 'name'];
@@ -178,36 +178,30 @@ export class Collection {
     const effects = bonus ? [...effectsOf(s), bonus] : effectsOf(s);
     if (!effects.length) fx.append(el('div', 'fx none', t('coll.noEffect')));
     for (const e of effects) {
-      const row = el('div', 'fx');
+      const row = el('div', 'fx' + (e === bonus ? ' bonus' : ''));
+      // tags first (Lv.10 for the level-10 skill, then Active / Passive), then the skill name
+      if (e === bonus) row.append(el('span', 'fx-kind b', t('coll.bonus')));
       row.append(el('span', 'fx-kind ' + (e.active ? 'a' : 'p'), e.active ? t('coll.active') : t('coll.passive')), el('b', '', effectName(e)), el('span', 'fx-desc', effectDesc(e) + (e.active ? ` (${e.active.cd}s)` : '')));
-      if (e === bonus) { row.classList.add('bonus'); row.prepend(el('span', 'fx-kind b', t('coll.bonus'))); }
       fx.appendChild(row);
     }
     const isActive = this.game.save.active === s.id;
-    const actions = el('div', 'dactions');
-    const favBtn = el('button', 'pill dfav' + (o.fav ? ' on' : ''));
-    const favLabel = () => { favBtn.innerHTML = `${STAR}<span>${t(o.fav ? 'coll.unfav' : 'coll.fav')}</span>`; favBtn.classList.toggle('on', !!o.fav); };
-    favLabel();
-    favBtn.onclick = () => { o.fav = !o.fav; favLabel(); sound.tap(o.fav ? 4 : 1); this.game.persist(); this.build(); };
-    const release = el('button', 'pill danger');
-    release.textContent = t('coll.release');
-    release.disabled = isActive || !!o.fav || this.game.save.koi.length <= 1;
-    release.title = release.disabled ? t('coll.releaseLocked') : '';
-    release.onclick = () => {
-      if (!window.confirm(t('coll.releaseConfirm'))) return;
-      this.game.save.koi = this.game.save.koi.filter(k => k !== o);
+    // favourite: a plain star icon next to the close button (outline = no, filled = yes)
+    const fav = el('button', 'dfavicon' + (o.fav ? ' on' : ''), STAR);
+    fav.setAttribute('aria-label', t(o.fav ? 'coll.unfav' : 'coll.fav'));
+    fav.onclick = () => {
+      o.fav = !o.fav;
+      fav.classList.toggle('on', !!o.fav);
+      fav.setAttribute('aria-label', t(o.fav ? 'coll.unfav' : 'coll.fav'));
+      fav.classList.remove('pop'); void fav.offsetWidth; fav.classList.add('pop');
+      sound.tap(o.fav ? 4 : 1);
       this.game.persist();
-      sound.chime(false);
-      snack(t('coll.released'));
-      d.classList.remove('on');
       this.build();
     };
     const swim = el('button', 'pill go');
     swim.textContent = isActive ? t('coll.swimming') : t('coll.swim');
     swim.disabled = isActive;
     swim.onclick = () => { this.game.setActive(s.id); this.game.persist(); sound.chime(true); this.close(); };
-    actions.append(favBtn, release);
-    d.append(back, pic, info, fx, actions, swim);
+    d.append(back, fav, pic, info, fx, swim);
     d.classList.add('on');
     anim();
   }
