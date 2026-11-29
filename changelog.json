@@ -1,5 +1,20 @@
 [
   {
+    "version": "0.5.0",
+    "title": "Pixel teleports",
+    "changes": [
+      "Blink, Warp and Celestial Path now play a full teleport: the koi dissolves pixel by pixel (tail first, white-hot edge, pixels flying toward the destination)",
+      "The camera then rushes toward the new zone, accelerating hard and braking on arrival, with speed streaks and a bright comet trail",
+      "Far warps cross the middle of the journey under a brief water veil, so the new zone appears without hitches",
+      "The koi reassembles pixel by pixel (head first) as light particles converge, followed by ripples",
+      "Dissolve/reassemble reads the sprite buffer directly (no GPU readback), about 3 ms per frame",
+      "Abilities can't be retriggered mid-teleport",
+      "Capture notification: koi name removed, narrower card, now top-right just under the auto play / collection / settings buttons",
+      "Level 10: MAX replaces the EXP bar, right of the level",
+      "Auto play pulse ring is now white"
+    ]
+  },
+  {
     "version": "0.4.1",
     "title": "Smoother captures, rolling sort, bigger raindrops",
     "changes": [

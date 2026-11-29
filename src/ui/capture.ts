@@ -1,6 +1,6 @@
 import type { CaptureEvent } from '../game/game';
 import { renderPortrait } from '../game/game';
-import { genomeOf, setRarityVars, rarityName, speciesName } from '../game/koi/catalog';
+import { genomeOf, setRarityVars, rarityName } from '../game/koi/catalog';
 import { t } from '../i18n';
 import { el } from './dom';
 
@@ -39,7 +39,7 @@ export class CaptureCard {
     const tags = el('div', 'cap-tags');
     tags.append(el('span', '', `+${e.exp} EXP`));
     if (e.levelsGained) tags.append(el('span', 'up', `${t('capture.levelUp')} ${t('hud.level')} ${e.level}`));
-    info.append(top, el('div', 'cap-name', speciesName(s)), tags);
+    info.append(top, tags);
     r.append(pic, info);
 
     const g = genomeOf(s);

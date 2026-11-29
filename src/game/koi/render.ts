@@ -60,6 +60,9 @@ export class KoiSprite {
   private simg: ImageData | null = null;
   private mask = new Uint8Array(0);
 
+  /** raw RGBA buffer of the last rasterized frame (stride = pixels.width) */
+  get pixels() { return this.img; }
+
   ensure(w: number, h: number) {
     if (!this.img || this.img.width < w || this.img.height < h) {
       const W = Math.max(w, (this.img?.width ?? 0)), H = Math.max(h, (this.img?.height ?? 0));

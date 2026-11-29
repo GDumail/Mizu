@@ -445,7 +445,7 @@ button { font: inherit; color: inherit; }
 .cbtn.autobtn { transition: background .3s ease, color .3s ease, transform .35s cubic-bezier(.34,1.56,.64,1); }
 .cbtn.autobtn.on { background: var(--ink); color: var(--paper); }
 .cbtn.autobtn.on::after { border-color: rgba(255,255,255,.18); }
-.cbtn.autobtn.on::before { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid var(--accent); opacity: .7; animation: autoPulse 1.8s ease-out infinite; }
+.cbtn.autobtn.on::before { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid #fff; opacity: .7; animation: autoPulse 1.8s ease-out infinite; }
 @keyframes autoPulse { 0% { transform: scale(.92); opacity: .8; } 100% { transform: scale(1.25); opacity: 0; } }
 
 /* ---------- perf: capture notification is composited, no live blur over the moving pond ---------- */
@@ -460,3 +460,23 @@ button { font: inherit; color: inherit; }
 .sort-size { display: grid; visibility: hidden; }
 .sort-size > span { grid-area: 1 / 1; }
 .sort-lbl { will-change: transform, opacity; }
+
+/* level 10: MAX takes the EXP bar's place, right of the level */
+.koi-card.max .exp { display: none; }
+.koi-card.max .lvl { white-space: nowrap; }
+.koi-card.max .lvl b::after { content: 'MAX'; display: inline-block; margin-left: 8px; font-size: 13px; letter-spacing: .1em;
+  background: linear-gradient(90deg, #f2bf2e, #ffd86a, #f2741f); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+/* ---------- capture notification: compact, top-right under the HUD buttons ---------- */
+.cap, .cap.on { left: auto; right: calc(var(--pad) + var(--safe-r)); top: calc(var(--pad) + var(--safe-t) + clamp(46px, 7.5vmin, 60px) + 12px); }
+.cap { width: auto; max-width: min(240px, calc(100vw - 2 * var(--pad))); padding: 6px 14px 6px 6px; gap: 9px;
+  transform: translateX(24px) perspective(900px) rotateY(calc(-12deg + var(--px, 0) * 6deg)); }
+.cap.on { transform: translateX(0) perspective(900px) rotateY(calc(-12deg + var(--px, 0) * 6deg)) rotateX(calc(var(--py, 0) * -4deg)); }
+.cap-pic { width: 40px; height: 40px; }
+.cap-top { flex-direction: column; gap: 1px; align-items: flex-start; }
+.cap-rarity { font-size: 11px; }
+.cap-tags { margin-top: 3px; }
+@media (hover: none) and (pointer: coarse), (max-width: 520px) {
+  .cap { left: auto; transform: translateX(24px); }
+  .cap.on { transform: translateX(0); }
+}

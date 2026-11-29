@@ -232,7 +232,7 @@ export class Game implements ActiveHost {
   /** Trigger the i-th active ability (button / Space / gamepad). */
   useActive(i: number) {
     const a = this.actives[i];
-    if (!a || a.cd > 0 || !this.playing || this.paused) return false;
+    if (!a || a.cd > 0 || !this.playing || this.paused || this.tp) return false;
     a.effect.active!.use(this, a.power);
     a.cd = a.effect.active!.cd;
     if (this.save.settings.haptics) navigator.vibrate?.(12);
@@ -252,28 +252,153 @@ export class Game implements ActiveHost {
   blink(lengths: number) {
     const p = this.player.body;
     const d = p.length * lengths;
-    const nx = p.x + Math.cos(p.heading) * d, ny = p.y + Math.sin(p.heading) * d;
-    for (let i = 0; i < 24; i++) {
-      const t = i / 24;
-      this.particles.add(p.x + (nx - p.x) * t, p.y + (ny - p.y) * t, (Math.random() - 0.5) * 20, (Math.random() - 0.5) * 20, 0.5 + Math.random() * 0.5, [200, 240, 255], 1);
-    }
-    this.surface.ripple(p.x, p.y, p.length * 0.6, 1, 1.2);
-    p.place(nx, ny);
-    this.surface.ripple(nx, ny, p.length * 0.6, 1, 1.2);
-    sound.chime(true);
+    this.startTeleport(p.x + Math.cos(p.heading) * d, p.y + Math.sin(p.heading) * d, false);
   }
 
   warp(distance: number) {
     const p = this.player.body;
     const a = p.heading + (Math.random() - 0.5) * 1.2;
     const k = sizeFactor(this.owned.level);
-    this.particles.burst(p.x, p.y, 40, p.length * 2, [210, 190, 255], 1);
-    p.place(p.x + Math.cos(a) * distance * k, p.y + Math.sin(a) * distance * k);
-    this.cam.x = p.x; this.cam.y = p.y;
-    for (const n of this.npcs) { n.dying = true; n.fade = 0; }
-    this.particles.burst(p.x, p.y, 40, p.length * 2, [255, 230, 255], 1);
-    for (let i = 0; i < 3; i++) setTimeout(() => this.surface.ripple(p.x, p.y, p.length * (0.6 + i * 0.5), 1, 1.6), i * 150);
+    this.startTeleport(p.x + Math.cos(a) * distance * k, p.y + Math.sin(a) * distance * k, true);
+  }
+
+  // ---------------------------------------------------------------- teleport sequence
+  /**
+   * Teleports play in three quick beats: the koi dissolves pixel by pixel (tail first), the camera
+   * rushes toward the destination with speed streaks, then the koi reassembles pixel by pixel
+   * (head first). Far warps skip the middle of the journey under a water veil.
+   */
+  private tp: { ph: 0 | 1 | 2; t: number; fx: number; fy: number; tx: number; ty: number; ang: number; dur: number; seg: number; far: boolean; last: number; jumped: boolean; pcx: number; pcy: number; spd: number } | null = null;
+  private tpCv = document.createElement('canvas');
+  private tpImg: ImageData | null = null;
+  private static TP_OUT = 0.17;
+  private static TP_IN = 0.2;
+  get teleporting() { return !!this.tp; }
+
+  private startTeleport(nx: number, ny: number, far: boolean) {
+    const p = this.player.body;
+    const dist = Math.hypot(nx - p.x, ny - p.y);
+    this.tp = {
+      ph: 0, t: 0, fx: 0, fy: 0, tx: nx, ty: ny, ang: Math.atan2(ny - p.y, nx - p.x),
+      dur: far ? 0.62 : 0.28, seg: far ? Math.min(dist / 2, p.length * 7) : dist / 2, far, last: 0, jumped: false, pcx: 0, pcy: 0, spd: 0,
+    };
+    this.surface.ripple(p.x, p.y, p.length * 0.5, 1, 1);
     sound.chime(true);
+  }
+
+  private updateTeleport(dt: number) {
+    const tp = this.tp!, p = this.player.body;
+    const ux = Math.cos(tp.ang), uy = Math.sin(tp.ang);
+    tp.t += dt;
+    if (tp.ph === 0) {
+      if (tp.t < Game.TP_OUT) return;
+      // dissolved: the koi now travels as light, the camera rushes after it
+      tp.ph = 1; tp.t = 0;
+      tp.fx = this.cam.x; tp.fy = this.cam.y; tp.pcx = this.cam.x; tp.pcy = this.cam.y;
+      sound.swish(1);
+      return;
+    }
+    if (tp.ph === 1) {
+      const u = clamp(tp.t / tp.dur, 0, 1);
+      let cx: number, cy: number;
+      if (u < 0.5) {
+        const e = Math.pow(u / 0.5, 2.4); // accelerate hard
+        cx = tp.fx + ux * tp.seg * e; cy = tp.fy + uy * tp.seg * e;
+      } else {
+        if (!tp.jumped) {
+          tp.jumped = true;
+          if (tp.far) for (const n of this.npcs) { n.dying = true; n.fade = 0; }
+          p.place(tp.tx, tp.ty);
+        }
+        const e = 1 - Math.pow(1 - (u - 0.5) / 0.5, 2.4); // and brake into the new zone
+        cx = tp.tx - ux * tp.seg * (1 - e); cy = tp.ty - uy * tp.seg * (1 - e);
+      }
+      this.cam.x = cx; this.cam.y = cy;
+      const moved = Math.hypot(cx - tp.pcx, cy - tp.pcy);
+      if (moved < tp.seg) tp.spd = moved / Math.max(dt, 1e-3); // ignore the skipped middle
+      tp.pcx = cx; tp.pcy = cy;
+      // speed streaks across the view and a bright comet where the koi travels
+      const v = this.view;
+      const vw = v.w / v.ppu, vh = v.h / v.ppu;
+      const n = Math.round(dt * (90 + Math.min(260, tp.spd * 0.25)));
+      for (let i = 0; i < n; i++) {
+        const sx = cx + (Math.random() - 0.5) * vw * 1.1, sy = cy + (Math.random() - 0.5) * vh * 1.1;
+        const sp = Math.min(900, 120 + tp.spd * 0.35) * (0.6 + Math.random() * 0.6);
+        this.particles.add(sx, sy, ux * sp, uy * sp, 0.25 + Math.random() * 0.2, Math.random() < 0.5 ? [235, 250, 255] : [190, 235, 245], 3);
+      }
+      const col = rarityRGB[this.player.species.rarity];
+      for (let i = 0; i < 6; i++) {
+        this.particles.add(cx + (Math.random() - 0.5) * p.length * 0.3, cy + (Math.random() - 0.5) * p.length * 0.3,
+          -ux * (30 + Math.random() * 60) + (Math.random() - 0.5) * 30, -uy * (30 + Math.random() * 60) + (Math.random() - 0.5) * 30,
+          0.3 + Math.random() * 0.25, mix(col, [255, 255, 255], 0.6), 1);
+      }
+      if (u < 1) return;
+      // arrive: reassemble
+      tp.ph = 2; tp.t = 0; tp.last = 0;
+      this.cam.x = tp.tx; this.cam.y = tp.ty;
+      const mid = Math.floor(BODY_MID);
+      for (let i = 0; i < 36; i++) {
+        const back = p.length * (0.6 + Math.random() * 1.6);
+        this.particles.add(p.px[mid] - ux * back + (Math.random() - 0.5) * p.length * 0.6, p.py[mid] - uy * back + (Math.random() - 0.5) * p.length * 0.6,
+          ux * 80, uy * 80, 0.22 + Math.random() * 0.1, [235, 250, 255], 2, () => [p.px[mid], p.py[mid]]);
+      }
+      for (let i = 0; i < 3; i++) setTimeout(() => this.surface.ripple(p.x, p.y, p.length * (0.5 + i * 0.45), 1, 1.4), i * 120);
+      sound.chime(false);
+      return;
+    }
+    if (tp.t >= Game.TP_IN) this.tp = null;
+  }
+
+  /** Draws the player's sprite dissolving (phase 0) or reassembling (phase 2), pixel by pixel. */
+  private drawTeleportKoi(ctx: CanvasRenderingContext2D, v: View) {
+    const tp = this.tp!;
+    if (tp.ph === 1) return;
+    const s = this.player.sprite, w = s.w, h = s.h;
+    if (!w || !h) return;
+    const src = s.pixels;
+    if (!src) return;
+    const d = src.data, stride = src.width;
+    const prog = clamp(tp.t / (tp.ph === 0 ? Game.TP_OUT : Game.TP_IN), 0, 1);
+    const last = tp.last; tp.last = prog;
+    const ux = Math.cos(tp.ang), uy = Math.sin(tp.ang);
+    const cx = w / 2, cy = h / 2, half = Math.max(w, h) / 2;
+    if (!this.tpImg || this.tpImg.width !== w || this.tpImg.height !== h) this.tpImg = ctx.createImageData(w, h);
+    const out = this.tpImg, o = out.data;
+    o.fill(0);
+    const EDGE = 0.2;
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+      const k = (j * stride + i) * 4, q = (j * w + i) * 4;
+      if (!d[k + 3]) continue;
+      let r = Math.imul(i + 1, 374761393) + Math.imul(j + 1, 668265263);
+      r = Math.imul(r ^ (r >>> 13), 1274126177); r = ((r ^ (r >>> 16)) >>> 0) / 4294967296;
+      const along = ((i - cx) * ux + (j - cy) * uy) / half; // -1 tail ... +1 head
+      const hv = clamp(0.62 * r + 0.38 * (along * 0.5 + 0.5), 0, 1);
+      let edge: number;
+      if (tp.ph === 0) {
+        if (hv < prog) {
+          // just dissolved: fly off toward the destination
+          if (hv >= last && Math.random() < 0.7) {
+            const wx = (s.ox + i + 0.5 - v.w / 2) / v.ppu + v.camX, wy = (s.oy + j + 0.5 - v.h / 2) / v.ppu + v.camY;
+            const sp = 40 + Math.random() * 160;
+            this.particles.add(wx, wy, ux * sp + (Math.random() - 0.5) * 50, uy * sp + (Math.random() - 0.5) * 50, 0.3 + Math.random() * 0.35,
+              [Math.min(255, d[k] + 70), Math.min(255, d[k + 1] + 70), Math.min(255, d[k + 2] + 70)], 0);
+          }
+          continue;
+        }
+        edge = (hv - prog) / EDGE;
+      } else {
+        if (1 - hv > prog) continue;
+        edge = (prog - (1 - hv)) / EDGE;
+      }
+      const wf = edge < 1 ? (1 - edge) * 0.85 : 0; // pixels near the front glow white
+      o[q] = d[k] + (255 - d[k]) * wf; o[q + 1] = d[k + 1] + (255 - d[k + 1]) * wf; o[q + 2] = d[k + 2] + (255 - d[k + 2]) * wf; o[q + 3] = d[k + 3];
+    }
+    const c = this.tpCv;
+    if (c.width < w || c.height < h) { c.width = Math.max(c.width, w); c.height = Math.max(c.height, h); }
+    const cc = c.getContext('2d')!;
+    cc.clearRect(0, 0, w, h);
+    cc.putImageData(out, 0, 0);
+    ctx.drawImage(c, 0, 0, w, h, s.ox, s.oy, w, h);
   }
 
   slowWorld(factor: number, seconds: number) { this.fx.slowT = seconds; this.fx.slowK = factor; sound.chime(false); }
@@ -461,6 +586,7 @@ export class Game implements ActiveHost {
     if (dashing && Math.hypot(dx, dy) < 0.3) { dx = Math.cos(p.heading); dy = Math.sin(p.heading); }
     const lvSpeed = speedFactor(this.owned.level);
     const maxSpeed = 64 * sf * lvSpeed * this.mods.speed * (this.input.boost ? 1.45 : 1) * (dashing ? fx.dashMul : 1);
+    if (this.tp) { dx = 0; dy = 0; p.speed *= 0.85; }
     const prevTurn = p.turnVel;
     this.pilotMax = maxSpeed / (this.input.boost ? 1.45 : 1) / (dashing ? fx.dashMul : 1);
     p.update(dt, dx, dy, maxSpeed, this.time, this.mods.turn, this.mods.glide);
@@ -493,8 +619,11 @@ export class Game implements ActiveHost {
     this.particles.update(dt);
 
     const look = p.length * 0.9 * spd;
-    this.cam.x = damp(this.cam.x, p.x + Math.cos(p.heading) * look, 2.6, dt);
-    this.cam.y = damp(this.cam.y, p.y + Math.sin(p.heading) * look, 2.6, dt);
+    if (this.tp) this.updateTeleport(dt);
+    else {
+      this.cam.x = damp(this.cam.x, p.x + Math.cos(p.heading) * look, 2.6, dt);
+      this.cam.y = damp(this.cam.y, p.y + Math.sin(p.heading) * look, 2.6, dt);
+    }
     this.zoom = damp(this.zoom, 1 / sf, 1.5, dt);
 
     const w = this.env.weather;
@@ -817,7 +946,7 @@ export class Game implements ActiveHost {
     const fadeOf = (f: Fish) => ('fade' in f ? (f as Npc).fade : 1);
     for (const f of fishes) {
       const s = f.sprite;
-      if (!s.w) continue;
+      if (!s.w || (this.tp && f === this.player)) continue;
       const off = Math.max(1, Math.round(f.body.length * v.ppu * (0.05 + f.depth * 0.22)));
       ctx.globalAlpha = fadeOf(f);
       ctx.drawImage(s.shadow, 0, 0, s.w, s.h, s.ox + off, s.oy + Math.round(off * 1.3), s.w, s.h);
@@ -826,6 +955,7 @@ export class Game implements ActiveHost {
       const s = f.sprite;
       if (!s.w) continue;
       ctx.globalAlpha = fadeOf(f);
+      if (this.tp && f === this.player) { this.drawTeleportKoi(ctx, v); continue; }
       ctx.drawImage(s.canvas, 0, 0, s.w, s.h, s.ox, s.oy, s.w, s.h);
     }
     ctx.globalAlpha = 1;
@@ -867,6 +997,14 @@ export class Game implements ActiveHost {
     this.drawAuras(ctx, v, fishes, fadeOf, 1 - env.daylight);
     this.surface.drawGlow(ctx, v, this.time);
     this.particles.draw(ctx, v);
+    // far warps: a water veil hides the skipped middle of the journey
+    if (this.tp?.ph === 1 && this.tp.far) {
+      const u = clamp(this.tp.t / this.tp.dur, 0, 1);
+      ctx.globalAlpha = 0.85 * Math.pow(Math.sin(Math.PI * u), 3);
+      ctx.fillStyle = css(mix(pal.water, [235, 250, 250], 0.55));
+      ctx.fillRect(0, 0, v.w, v.h);
+      ctx.globalAlpha = 1;
+    }
 
     if (env.lightning > 0) {
       ctx.globalAlpha = env.lightning * env.lightning * 0.55;
