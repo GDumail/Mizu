@@ -4,6 +4,7 @@ import android.content.res.Configuration;
 import android.graphics.Rect;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.Display;
 import android.view.DisplayCutout;
 import android.view.View;
 import android.view.WindowInsets;
@@ -27,6 +28,25 @@ public class MainActivity extends BridgeActivity {
         // let the soundtrack start on the title screen without waiting for a tap
         getBridge().getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);
         publishCutoutSoon();
+        preferFastestRefresh();
+    }
+
+    /**
+     * Ask for the screen's fastest refresh rate (90, 120 Hz...) at the current resolution: many
+     * phones keep apps they don't know at 60 Hz otherwise. The game can still hold 60 itself.
+     */
+    private void preferFastestRefresh() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return;
+        Display d = getWindowManager().getDefaultDisplay();
+        Display.Mode cur = d.getMode(), best = cur;
+        for (Display.Mode m : d.getSupportedModes()) {
+            if (m.getPhysicalWidth() == cur.getPhysicalWidth() && m.getPhysicalHeight() == cur.getPhysicalHeight()
+                    && m.getRefreshRate() > best.getRefreshRate()) best = m;
+        }
+        WindowManager.LayoutParams lp = getWindow().getAttributes();
+        lp.preferredDisplayModeId = best.getModeId();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) lp.preferredRefreshRate = best.getRefreshRate();
+        getWindow().setAttributes(lp);
     }
 
     @Override

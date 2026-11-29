@@ -18,6 +18,8 @@ export const fr: Record<Key, string> = {
   'settings.ambience': 'Ambiance',
   'settings.display': 'Affichage',
   'settings.haptics': 'Vibrations',
+  'settings.fps': 'Images par seconde',
+  'settings.fpsMax': 'Max',
   'settings.world': 'Monde',
   'settings.lockSeason': 'Saison',
   'settings.lockWeather': 'Météo',

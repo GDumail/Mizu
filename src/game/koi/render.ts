@@ -244,8 +244,7 @@ export function rasterizeKoi(sp: KoiSprite, b: KoiBody, g: KoiGenome, view: View
   const fc = g.finColor, fe = g.finEdge ?? g.finColor;
   const tailW = Lpx * (0.05 + 0.03 * fl) * (0.4 + 0.6 * asp);
   const tailFan = Lpx * 0.16 * Math.sqrt(fl) * scale * (0.45 + 0.55 * asp);
-  // the rarest koi keep their own colours: their rainbow is an outline (see below)
-  const fx = !!g.prism;
+  const fx = !!(g.prism || g.animHue);
 
   // A big koi's box is mostly empty water. The body and the tail fan are never further than
   // `reach` from the spine; the fins stay inside their own small boxes. So each row only shades
@@ -455,11 +454,11 @@ export function rasterizeKoi(sp: KoiSprite, b: KoiBody, g: KoiGenome, view: View
       }
     }
   }
-  // legendary and mythic koi: an opaque rainbow outline drifting along the body (two pixels and
-  // fully saturated for mythics, one pixel and softer for legendaries)
+  // legendary and mythic koi: an opaque pastel rainbow outline drifting along the body (two
+  // pixels and a little more saturated for mythics, one pixel and softer for legendaries)
   if (g.animHue) {
     const mythic = (g.shine ?? 0) > 0, rings = mythic ? 2 : 1;
-    const sat = mythic ? 1 : 0.72, val = mythic ? 255 : 240;
+    const sat = mythic ? 0.5 : 0.36, val = 255;
     // the body's axis, head to tail, to run the colours along it
     const hx = segBuf[0], hy = segBuf[1], k = (ns - 1) * 8;
     const ax = segBuf[k] + segBuf[k + 2] - hx, ay = segBuf[k + 1] + segBuf[k + 3] - hy, al = 1 / (ax * ax + ay * ay || 1);

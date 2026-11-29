@@ -16,6 +16,8 @@ export const en = {
   'settings.ambience': 'Ambience',
   'settings.display': 'Display',
   'settings.haptics': 'Vibration',
+  'settings.fps': 'Frame rate',
+  'settings.fpsMax': 'Max',
   'settings.world': 'World',
   'settings.lockSeason': 'Season',
   'settings.lockWeather': 'Weather',

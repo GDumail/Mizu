@@ -122,6 +122,15 @@ export class SettingsPanel {
       hp.appendChild(btn);
     });
     row(dp, 'settings.haptics', hp);
+    // frame rate: as fast as the screen goes, or held at 60 (lighter on the battery)
+    const fr = el('div', 'seg');
+    [false, true].forEach((on, i) => {
+      const btn = cbtn('', !!st.fps60 === on ? 'sel' : '');
+      btn.textContent = on ? '60' : t('settings.fpsMax');
+      btn.onclick = () => { st.fps60 = on; this.hooks.apply(); this.smoothBuild(); sound.tap(i + 2); this.haptic(); };
+      fr.appendChild(btn);
+    });
+    row(dp, 'settings.fps', fr);
 
     // world: lock season / weather / time of day
     const wd = sec('settings.world');

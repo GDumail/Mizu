@@ -20,6 +20,8 @@ export interface Settings {
   music: number; sfx: number; ambience: number;
   pixel: number; // 0 = auto
   haptics: boolean;
+  /** frames held at 60 per second (otherwise as many as the screen shows: 90, 120...) */
+  fps60?: boolean;
   lockSeason?: number;  // -1 auto, 0..3
   lockWeather?: string; // '' auto
   lockTime?: number;    // -1 auto, 0 dawn, 1 day, 2 dusk, 3 night

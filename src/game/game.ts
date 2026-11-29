@@ -1373,8 +1373,9 @@ export class Game implements ActiveHost {
       if (!g.glow) continue;
       const b = f.body, r = f.species.rarity;
       const pulse = 0.75 + 0.25 * Math.sin(this.time * (r === 6 ? 3 : 1.6) + b.x * 0.01);
-      const strength = (r === 4 ? 0.16 : r === 5 ? 0.24 : 0.46) * (1 + night * 0.8) * pulse * fadeOf(f);
-      const rad = b.length * v.ppu * (r === 6 ? 0.5 : 0.32) * (0.6 + 0.4 * b.aspect);
+      // the mythics' rainbow aura stays a faint, close halo (their outline carries the rainbow)
+      const strength = (r === 4 ? 0.16 : r === 5 ? 0.24 : 0.046) * (1 + night * 0.8) * pulse * fadeOf(f);
+      const rad = b.length * v.ppu * (r === 6 ? 0.25 : 0.32) * (0.6 + 0.4 * b.aspect);
       for (let i = 1; i < 13; i += 3) {
         const x = (b.rx[i] - v.camX) * v.ppu + v.w / 2, y = (b.ry[i] - v.camY) * v.ppu + v.h / 2;
         if (x < -rad || y < -rad || x > v.w + rad || y > v.h + rad) continue;

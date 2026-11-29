@@ -153,6 +153,8 @@ if (import.meta.env.DEV) Object.assign(window, { game, sound, diag, bench });
 let last = performance.now();
 let cost = 8, slowFor = 0, fastFor = 0, playFor = 0;
 function frame(now: number) {
+  // held at 60: on a faster screen, every other refresh is skipped (evenly paced)
+  if (game.save.settings.fps60 && now - last < 13) { requestAnimationFrame(frame); return; }
   const raw = now - last;
   const dt = Math.min(0.05, Math.max(0, raw / 1000));
   last = now;
