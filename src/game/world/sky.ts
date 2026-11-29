@@ -48,18 +48,16 @@ export class Sky {
     if (this.bowLeft <= 0 && this.wet > 0.3 && w.rain < 0.05 && env.daylight > 0.45) { this.bowLeft = 85; this.wet = 0; }
     if (this.bowLeft > 0) { this.bowLeft -= dt; this.bow = clamp(Math.min((85 - this.bowLeft) / 6, this.bowLeft / 18), 0, 1) * env.daylight * (1 - w.rain); }
     else this.bow = 0;
-    const starK = night * clear;
     const auroraK = seasonal(env, [0, 0, 0.1, 1]) * Math.max(0, night - 0.3) / 0.7 * clear;
     const day = Math.floor(env.s.clock / DAY_LEN);
     const festival = seasonal(env, [0, 1, 0, 0]) > 0.5 && hash2(day, 0, 600) < 0.5 && env.dayT > 0.82 && env.dayT < 0.98 && w.rain < 0.1 ? 1 : 0;
     const fw = festival > 0 || this.sparks.length > 0 || this.rockets.length > 0;
-    if (starK > 0.03 || this.bow > 0.01 || auroraK > 0.03 || fw) {
+    if (this.bow > 0.01 || auroraK > 0.03 || fw) {
       const L = this.layer, c = this.lctx;
       if (L.width !== v.w || L.height !== v.h) { L.width = v.w; L.height = v.h; }
       c.clearRect(0, 0, v.w, v.h);
       c.globalCompositeOperation = 'lighter';
       if (auroraK > 0.03) this.aurora(c, v, time, auroraK);
-      if (starK > 0.03) this.stars(c, v, time, starK);
       if (this.bow > 0.01) this.rainbow(c, v, time, this.bow);
       if (fw) this.fireworks(c, v, dt, festival);
       // the reflections stop at the lily pads
@@ -93,23 +91,6 @@ export class Sky {
     c.fillStyle = g;
     c.fillRect(0, 0, 64, 64);
     return (this.halo = cv);
-  }
-
-  /** stars reflected on the water: fixed on screen, twinkling, a few brighter crosses */
-  private stars(c: CanvasRenderingContext2D, v: View, time: number, k: number) {
-    const n = Math.round(v.w * v.h / 1100);
-    for (let i = 0; i < n; i++) {
-      const x = Math.floor(hash2(i, 7, 553) * v.w), y = Math.floor(hash2(i, 8, 553) * v.h);
-      const h = hash2(i, 9, 553), tw = 0.55 + 0.45 * Math.sin(time * (0.8 + h * 2.4) + h * 40);
-      const col = h < 0.15 ? '255,236,200' : h < 0.3 ? '200,220,255' : '240,244,255';
-      c.fillStyle = `rgba(${col},${(k * tw * (0.35 + 0.65 * hash2(i, 10, 553))).toFixed(3)})`;
-      const jx = Math.sin(time * 1.3 + y * 0.4) > 0.92 ? 1 : 0;           // a ripple shifts it
-      c.fillRect(x + jx, y, 1, 1);
-      if (h > 0.93) {
-        c.fillStyle = `rgba(${col},${(k * tw * 0.45).toFixed(3)})`;
-        c.fillRect(x + jx - 1, y, 1, 1); c.fillRect(x + jx + 1, y, 1, 1); c.fillRect(x + jx, y - 1, 1, 1); c.fillRect(x + jx, y + 1, 1, 1);
-      }
-    }
   }
 
   // ------------------------------------------------------------------ aurora

@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.20.1",
+    "title": "No more reflected stars",
+    "changes": [
+      "Removed the stars reflected on the water at night (they stayed fixed on screen while the koi moved); aurora, rainbow and fireworks stay"
+    ]
+  },
+  {
     "version": "0.20.0",
     "title": "Visible currents, green fireflies",
     "changes": [
