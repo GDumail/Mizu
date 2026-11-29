@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.4.1",
+    "title": "Mythic koi shine again",
+    "changes": [
+      "The mythics' rainbow aura had become too faint to see (your own mythic koi seemed to have lost its glow next to wild legendaries): it is now the brightest aura again, a little stronger than a legendary's",
+      "It stays close to the koi: as wide as the other rare koi's auras, about two thirds of its size before 1.4.0"
+    ]
+  },
+  {
     "version": "1.4.0",
     "title": "Rainbow koi as before, softer aura, 120 Hz",
     "changes": [
