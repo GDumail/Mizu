@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.16.0",
+    "title": "Meditation, secret places, carrier currents",
+    "changes": [
+      "Meditation: let the koi rest, untouched, for a few seconds and it starts breathing slowly; soft rings swell and settle around it, a guide shows each breath (breathe in 4 s, breathe out 6 s), a singing bowl marks it, the water calms (fewer, softer rain rings, slower light) and the koi around come to circle it gently; touching the controls ends it",
+      "Secret places hidden across the pond: sunken torii gates, stone buddhas on lotus pedestals and great temple bells, glowing softly (more at night), never covered by lily pads",
+      "Reaching one grants a blessing for 3 minutes: the torii brings luck, the buddha serenity (no koi flees, befriending is easier), the bell rings deep under the water and brings harmony (calmer koi, easier befriending, more EXP); each can bless again after a while, and found places are remembered",
+      "Carrier currents: a few long, broad highways of fast water cross the whole pond, streaked with racing light; they sweep the koi (and the koi around) far away without effort, and you leave one by steering sideways",
+      "The floor around the view is built right away at launch, while the background workers start up"
+    ]
+  },
+  {
     "version": "0.15.0",
     "title": "Wings, shadows and spirits",
     "changes": [

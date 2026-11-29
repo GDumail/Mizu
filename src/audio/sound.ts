@@ -81,6 +81,20 @@ export class Sound {
     n.start(t, Math.random() * 3); n.stop(t + 0.4);
   }
 
+  /** meditation: a soft singing bowl at the start of each breath */
+  bowl() {
+    if (!this.eng) return;
+    this.bellAt(0, this.eng.now + 0.02, 0.05, 0, 0.95, -1);
+    this.bellAt(4, this.eng.now + 0.04, 0.025, 0, 0.95, -1);
+  }
+
+  /** a big temple bell, struck under the water: deep, long, shimmering */
+  templeBell() {
+    if (!this.eng) return;
+    const t = this.eng.now + 0.02;
+    for (const [s, v, o] of [[0, 0.16, -1], [2, 0.08, -1], [4, 0.06, 0], [0, 0.05, 0]] as const) this.bellAt(s, t, v, 0, 1, o);
+  }
+
   /** a distant firework: a soft low thump arriving after the flash, sometimes a faint crackle */
   firework(delay: number, size = 1) {
     if (!this.eng) return;

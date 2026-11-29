@@ -18,6 +18,8 @@ export class Hud {
   private lastEnv = '';
   private toastEl = el('div', 'toast');
   private toastTimer = 0;
+  private breathEl = el('div', 'breath');
+  private breathWord = '';
   private toastTok = 0;
   private species: Species | null = null;
   private starsEl = el('span', 'stars');
@@ -51,7 +53,7 @@ export class Hud {
 
     this.root.append(card, tr, env);
     this.toastEl.appendChild(el('div', 'band', '<div class="small"></div><div class="big"></div>'));
-    parent.append(this.root, this.toastEl);
+    parent.append(this.root, this.toastEl, this.breathEl);
     onLang(() => { this.lastEnv = ''; this.renderKoi(); });
   }
 
@@ -73,6 +75,13 @@ export class Hud {
     this.name.textContent = rarityName(s.rarity);
     this.card.dataset.rarity = String(s.rarity);
     setRarityVars(this.card, s.rarity);
+  }
+
+  /** meditation's breathing guide: `k` how deep the meditation is, `inhale` which half of the breath */
+  breath(k: number, inhale: boolean) {
+    this.breathEl.style.opacity = (k * 0.9).toFixed(3);
+    const word = t(inhale ? 'med.in' : 'med.out');
+    if (word !== this.breathWord) { this.breathWord = word; this.breathEl.textContent = word; }
   }
 
   toast(small: string, big: string) {

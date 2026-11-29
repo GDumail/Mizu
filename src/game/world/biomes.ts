@@ -118,6 +118,24 @@ export function dominant(w: BiomeW): BiomeId {
 
 export const weighted = (w: BiomeW, table: BiomeW) => BIOMES.reduce((a, b) => a + w[b] * table[b], 0);
 
+// ---------------------------------------------------------------- carrier currents
+/**
+ * Carrier currents: a few long, broad "highways" of fast water crossing the whole pond (a thin
+ * ridge of a very large noise), carrying the koi far without effort. 0..1 strength.
+ */
+const JET = 4200;
+export function jetAt(x: number, y: number): number {
+  const n = fbm(x / JET + 31, y / JET - 17, 808, 2);
+  return smoothstep(0.013, 0.005, Math.abs(n - 0.5)) * smoothstep(900, 1500, Math.hypot(x, y));
+}
+/** direction of a carrier current (along its ridge, one consistent way) */
+export function jetFlow(x: number, y: number): [number, number] {
+  const e = 8, f = (a: number, b: number) => fbm(a / JET + 31, b / JET - 17, 808, 2);
+  const gx = f(x + e, y) - f(x - e, y), gy = f(x, y + e) - f(x, y - e);
+  const l = Math.hypot(gx, gy) || 1;
+  return [-gy / l, gx / l];
+}
+
 /** Stream flow direction (along the ridge line of the river noise) as a unit vector. */
 export function streamFlow(x: number, y: number): [number, number] {
   const e = 6;

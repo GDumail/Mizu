@@ -3,6 +3,7 @@ import type { View } from '../koi/render';
 import type { Environment } from './environment';
 import { CHUNK } from './pond';
 import { biomeAt, PAD_MUL, streamFlow, weighted, type BiomeW } from './biomes';
+import { secretsNear } from './places';
 
 /** Screen-size pixel buffer for cheap per-pixel surface effects. */
 export class PixelLayer {
@@ -95,6 +96,8 @@ export class Surface {
   private floatAcc = 0;
   private flakeAcc = 0;
   wind = { x: 1, y: 0.3, a: 0 };
+  /** meditation calms the water: fewer, softer rain rings */
+  calm = 0;
   private view: View | null = null;
   onDrop?: () => void;
 
@@ -165,7 +168,7 @@ export class Surface {
     // rain drops → ripples
     if (!this.raining && w.rain > 0.03) { this.raining = true; this.rainSlant = (Math.random() * 2 - 1) * 0.55; }
     else if (this.raining && w.rain < 0.01) this.raining = false;
-    const rainRate = w.rain * (110 + 200 * w.storm) * (viewW * viewH) / 90000;
+    const rainRate = w.rain * (110 + 200 * w.storm) * (viewW * viewH) / 90000 * (1 - this.calm * 0.6);
     this.rainAcc += rainRate * dt;
     while (this.rainAcc > 1) {
       this.rainAcc--;
@@ -485,8 +488,10 @@ export class LilyPads {
     // pads grow as clusters that touch each other but never overlap; every pad stays fully
     // inside its own chunk, so pads from neighbouring chunks can't overlap either
     const x0 = cx * CHUNK, y0 = cy * CHUNK;
+    const secrets = secretsNear((cx + 0.5) * CHUNK, (cy + 0.5) * CHUNK, CHUNK);
     const fits = (x: number, y: number, r: number) => {
       if (x - r < x0 + 1 || y - r < y0 + 1 || x + r > x0 + CHUNK - 1 || y + r > y0 + CHUNK - 1) return false;
+      for (const s of secrets) if (Math.hypot(s.x - x, s.y - y) < r + 40) return false;   // the secret places stay clear
       for (const q of p!) if (Math.hypot(q.x - x, q.y - y) < (q.r + r) * 0.97) return false;
       return true;
     };

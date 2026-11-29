@@ -519,3 +519,8 @@ button { font: inherit; color: inherit; }
 
 /* the area name never wraps while the banner resizes to it */
 .toast .band .big { white-space: nowrap; }
+
+/* ---------- meditation: breathing guide ---------- */
+.breath { position: fixed; left: 0; right: 0; bottom: calc(18% + var(--safe-b)); text-align: center; pointer-events: none;
+  color: #fff; font-weight: 700; font-size: clamp(14px, 2.6vmin, 19px); letter-spacing: .32em; text-transform: lowercase;
+  text-shadow: 0 1px 12px rgba(0,0,0,.35); opacity: 0; transition: opacity .6s ease; }

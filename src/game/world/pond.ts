@@ -25,6 +25,8 @@ export class PondFloor {
   private pending = new Set<string>();
   private lastCam: { x: number; y: number } | null = null;
   private vel = { x: 0, y: 0 };
+  /** until the first worker answers (they take a moment to start), visible chunks are built here */
+  private ready = false;
   /** chunks wanted ahead of time (a teleport destination), built first and never evicted */
   private pre = new Set<string>();
   private lastQ = 1;
@@ -56,6 +58,7 @@ export class PondFloor {
         const w = new Worker(new URL('./floor.worker.ts', import.meta.url), { type: 'module' });
         w.onmessage = (e: MessageEvent<{ cx: number; cy: number; q: number; px: Uint8ClampedArray }>) => {
           const { cx, cy, q, px } = e.data;
+          this.ready = true;
           const key = cx + ',' + cy;
           this.pending.delete(key);
           this.idle.push(w);
@@ -114,7 +117,17 @@ export class PondFloor {
       if (Math.abs(dx) + Math.abs(dy) < FC * 3) { this.vel.x += (dx - this.vel.x) * 0.2; this.vel.y += (dy - this.vel.y) * 0.2; }
     }
     this.lastCam = { x: camX, y: camY };
-    const pooled = this.workers.length > 0;
+    const pooled = this.workers.length > 0 && this.ready;
+    if (this.workers.length && !this.ready) {
+      // warm the workers up with what is around the view
+      for (let cy = r0 - 1; cy <= r1 + 1; cy++) for (let cx = c0 - 1; cx <= c1 + 1; cx++) {
+        const key = cx + ',' + cy, worker = this.idle.pop();
+        if (!worker) break;
+        if (this.cache.has(key) || this.pending.has(key)) { this.idle.push(worker); continue; }
+        this.pending.add(key);
+        worker.postMessage({ cx, cy, q });
+      }
+    }
     const plants: Plant[] = [];
     const want: { cx: number; cy: number; d: number }[] = [];
     const ask = (cx: number, cy: number, d: number) => {
@@ -127,7 +140,7 @@ export class PondFloor {
       let ch = this.cache.get(key);
       const elapsed = performance.now() - t0;
       if (!pooled || this.cache.size === 0) {
-        if (!ch && (elapsed < 6 || this.cache.size === 0)) { ch = this.build(cx, cy, q); this.cache.set(key, ch); }
+        if (!ch && (elapsed < 6 || this.cache.size === 0 || !this.ready)) { ch = this.build(cx, cy, q); this.cache.set(key, ch); }
         else if (ch && ch.q !== q && staleRebuilds > 0 && elapsed < 3) { staleRebuilds--; ch = this.build(cx, cy, q); this.cache.set(key, ch); }
       } else if (!ch && !this.pending.has(key) && elapsed < 3) { ch = this.build(cx, cy, q); this.cache.set(key, ch); } // e.g. right after a warp
       else ask(cx, cy, 0);

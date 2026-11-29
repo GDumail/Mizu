@@ -24,6 +24,7 @@ export interface SaveData {
   pos: { x: number; y: number };
   playTime: number;
   hints?: string[];   // one-time tips already shown
+  secrets?: string[]; // secret places already found
 }
 
 const KEY = 'mizu.save.v1';
