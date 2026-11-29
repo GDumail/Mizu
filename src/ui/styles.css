@@ -524,3 +524,30 @@ button { font: inherit; color: inherit; }
 .breath { position: fixed; left: 0; right: 0; bottom: calc(18% + var(--safe-b)); text-align: center; pointer-events: none;
   color: #fff; font-weight: 700; font-size: clamp(14px, 2.6vmin, 19px); letter-spacing: .32em; text-transform: lowercase;
   text-shadow: 0 1px 12px rgba(0,0,0,.35); opacity: 0; transition: opacity .6s ease; }
+
+/* ---------- the personal garden ---------- */
+.garden .body { display: flex; flex-direction: column; gap: 12px; }
+.garden-pond { width: 100%; aspect-ratio: 200 / 124; image-rendering: pixelated; border-radius: 16px; box-shadow: inset 0 0 0 2px rgba(255,255,255,.5), 0 6px 18px rgba(20,40,48,.25); background: #3d7c74; }
+.garden-slots { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+.gslot { position: relative; aspect-ratio: 1; border-radius: 14px; border: 0; padding: 0; cursor: pointer; background: linear-gradient(#fff, #fff) padding-box, var(--rg, linear-gradient(#cfd9d8, #cfd9d8)) border-box; border: 3px solid transparent; transition: transform .35s cubic-bezier(.34,1.56,.64,1), box-shadow .3s ease; }
+.gslot canvas { width: 100%; height: 100%; border-radius: 10px; image-rendering: pixelated; display: block; }
+.gslot.empty { background: rgba(255,255,255,.55); border: 2px dashed rgba(60,90,96,.35); color: var(--ink-2); display: grid; place-items: center; }
+.gslot.empty .ico { width: 45%; height: 45%; }
+.gslot.sel { transform: scale(1.08); box-shadow: 0 0 0 3px #fff, 0 0 18px var(--rc, #fff); }
+.gslot .gx { position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; border-radius: 50%; background: #fff; color: var(--ink-2); font-style: normal; font-weight: 800; font-size: 14px; line-height: 20px; text-align: center; box-shadow: var(--shadow); }
+.garden-hint { margin: 0; font-size: 13px; color: var(--ink-2); text-align: center; }
+.garden-nursery { min-height: 46px; display: grid; place-items: center; }
+.gn-line { font-size: 14px; color: var(--ink); text-align: center; }
+.gn-line.dim { color: var(--ink-3); }
+.gn-bar { width: min(320px, 80%); height: 8px; border-radius: 6px; background: rgba(60,90,96,.15); overflow: hidden; margin-top: 6px; }
+.gn-bar i { display: block; height: 100%; background: linear-gradient(90deg, #ffb36b, #ff7fa7); transform-origin: left center; transition: transform .5s ease; }
+.gn-breed { font-weight: 800; padding: 10px 22px; background: linear-gradient(135deg, #ff9a6b, #ff6f9f); color: #fff; border: 0; border-radius: 999px; box-shadow: 0 6px 16px rgba(255,110,140,.35); cursor: pointer; }
+.garden-picker { position: absolute; inset: 0; background: var(--paper, #f7f9f8); border-radius: inherit; display: flex; flex-direction: column; opacity: 0; pointer-events: none; transform: translateY(12px); transition: opacity .3s ease, transform .4s cubic-bezier(.22,1,.36,1); }
+.garden-picker.on { opacity: 1; pointer-events: auto; transform: none; }
+.gp-head { display: flex; align-items: center; gap: 10px; padding: 14px 18px 6px; }
+.gp-head h3 { margin: 0; font-size: 17px; }
+.gp-grid { flex: 1; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 10px; padding: 10px 18px 20px; align-content: start; }
+.gp-card { border: 3px solid transparent; border-radius: 14px; padding: 4px; background: linear-gradient(#fff, #fff) padding-box, var(--rg) border-box; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 2px; transition: transform .3s cubic-bezier(.34,1.56,.64,1); }
+.gp-card:active { transform: scale(.94); }
+.gp-card canvas { width: 100%; aspect-ratio: 1; border-radius: 10px; image-rendering: pixelated; }
+.gp-r { font-size: 10px; font-weight: 800; background: var(--rg); -webkit-background-clip: text; background-clip: text; color: transparent; }

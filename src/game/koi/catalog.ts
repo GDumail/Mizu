@@ -97,8 +97,10 @@ export function speciesById(id: string): Species {
   if (legacy) return legacy;
   let s = byId.get(id);
   if (s) return s;
-  const m = /^k([0-6])([0-9a-z]+)$/.exec(id);
-  s = m ? makeSpecies(Number(m[1]) as Rarity, parseInt(m[2], 36)) : LEGACY[0];
+  // "k…": wild koi; "b…": born in the garden (same recipe, but its look comes from its parents)
+  const m = /^([kb])([0-6])([0-9a-z]+)$/.exec(id);
+  s = m ? makeSpecies(Number(m[2]) as Rarity, parseInt(m[3], 36)) : LEGACY[0];
+  if (m && m[1] === 'b') s = { ...s, id };
   if (byId.size > 2000) byId.clear();
   byId.set(id, s);
   return s;
@@ -123,7 +125,8 @@ export function genomeOf(s: Species): KoiGenome {
   let g = genomes.get(s.id);
   if (g) return g;
   const r = mulberry32(s.seed);
-  g = makeGenomeFor(s, r);
+  const parents = BRED.get(s.id);
+  g = parents ? breedGenome(genomeOf(speciesById(parents[0])), genomeOf(speciesById(parents[1])), s) : makeGenomeFor(s, r);
   if (genomes.size > 600) genomes.clear(); // genomes are deterministic: safe to rebuild on demand
   genomes.set(s.id, g);
   return g;
@@ -189,6 +192,71 @@ function makeGenomeFor(s: Species, r: Rng): KoiGenome {
       return g;
     }
   }
+}
+
+// ---------------------------------------------------------------- breeding
+const BRED = new Map<string, [string, string]>();
+/** a koi born in the garden: remember its parents (its look is inherited from theirs) */
+export function registerBred(id: string, a: string, b: string) { BRED.set(id, [a, b]); genomes.delete(id); }
+
+/**
+ * Two koi raise a young one: at least as rare as the rarer parent, sometimes one step rarer
+ * (a mythic is only ever born of two mythics).
+ */
+export function breed(a: Species, b: Species, seed: number): Species {
+  const r = mulberry32(seed ^ 0x2545f491);
+  let rarity = Math.max(a.rarity, b.rarity) + (r() < 0.25 ? 1 : 0);
+  if (rarity >= 6 && !(a.rarity === 6 && b.rarity === 6)) rarity = 5;
+  const s = makeSpecies(Math.min(6, rarity) as Rarity, seed);
+  const child = { ...s, id: 'b' + s.id.slice(1) };
+  registerBred(child.id, a.id, b.id);
+  return child;
+}
+
+/**
+ * The young koi's look: its base blends both parents' colours, its pattern is woven from both
+ * parents' patches (laid out anew), fins, scales and sheen are shared between them, a small
+ * mutation now and then; its own rarity brings the matching traits (sparkling scales, sheen,
+ * aura, drifting hues...).
+ */
+function breedGenome(A: KoiGenome, B: KoiGenome, s: Species): KoiGenome {
+  const r = mulberry32(s.seed ^ 0x7f4a7c15);
+  const either = <T,>(x: T, y: T) => (r() < 0.5 ? x : y);
+  const from = either(A, B);
+  const pool = [...A.layers, ...B.layers].filter(() => r() < 0.62)
+    .map(l => ({ ...l, seed: Math.floor(r() * 1e6), thresh: Math.min(0.9, Math.max(0.3, l.thresh + (r() - 0.5) * 0.06)) }));
+  if (!pool.length && (A.layers.length || B.layers.length)) pool.push({ ...(A.layers[0] ?? B.layers[0]), seed: Math.floor(r() * 1e6) });
+  const g: KoiGenome = {
+    ...from,
+    variety: either(A.variety, B.variety),
+    seed: s.seed,
+    base: mix(A.base, B.base, 0.25 + 0.5 * r()),
+    layers: pool.slice(0, 4),
+    tancho: either(A.tancho, B.tancho),
+    net: either(A.net, B.net),
+    doitsu: either(A.doitsu, B.doitsu),
+    metallic: (A.metallic + B.metallic) / 2,
+    finColor: mix(A.finColor, B.finColor, r()),
+    finEdge: either(A.finEdge, B.finEdge),
+    finLength: (A.finLength + B.finLength) / 2 * (0.95 + r() * 0.1),
+    bodyWidth: (A.bodyWidth + B.bodyWidth) / 2,
+    patch: undefined,
+  };
+  if (r() < 0.12) g.tancho = mix(C.red, C.deepRed, r());
+  if (r() < 0.12) g.layers.push(layer(r, C.sumi, 6.5, 0.68, 0.1, 0, 0, true));
+  const R = s.rarity;
+  g.ginrin = R >= 2 ? true : either(A.ginrin, B.ginrin);
+  if (R >= 3) g.metallic = Math.max(g.metallic, 0.72);
+  if (R >= 4) {
+    g.glow = A.glow ?? B.glow ?? mix(g.base, [255, 255, 255], 0.35);
+    g.scale = Math.max(A.scale ?? 1, B.scale ?? 1, R === 4 ? 1.05 : 1.14);
+    g.finLength = Math.max(g.finLength, R === 4 ? 1.5 : 2.05);
+  } else { g.glow = undefined; g.scale = undefined; }
+  if (R >= 5) { g.sparkle = A.sparkle ?? B.sparkle ?? [255, 214, 120]; g.animHue = A.animHue ?? B.animHue ?? 0.06; }
+  else { g.sparkle = undefined; g.animHue = undefined; }
+  if (R === 6) { g.shine = 1; g.metallic = 0.95; g.glow = [255, 248, 236]; g.sparkle = [255, 252, 240]; g.scale = 1.32; }
+  else { g.shine = undefined; g.prism = undefined; g.prismShapes = undefined; }
+  return g;
 }
 
 /** Weighted rarity roll; `luck` > 1 shifts odds toward rarer koi. */

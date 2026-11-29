@@ -9,6 +9,7 @@ import { ActionBar } from './ui/actions';
 import { CaptureCard, hint } from './ui/capture';
 import { snack } from './ui/dom';
 import { Collection } from './ui/collection';
+import { Garden } from './ui/garden';
 import { Hud } from './ui/hud';
 import { initParallax } from './ui/parallax';
 import { SettingsPanel } from './ui/settings';
@@ -44,6 +45,8 @@ game.onSecret = kind => hud.toast(`${t('secret.found')} · ${t(('secret.b' + kin
 const actions = new ActionBar(ui, game);
 const collection = new Collection(ui, game);
 collection.onClose = () => { game.paused = false; game.input.enabled = true; };
+const garden = new Garden(ui, game);
+garden.onClose = () => { game.paused = false; game.input.enabled = true; };
 
 const applySettings = () => {
   const s = save.settings;
@@ -67,8 +70,16 @@ const settings = new SettingsPanel(ui, {
   close: () => { game.paused = false; game.input.enabled = true; },
 });
 
+const openGarden = () => {
+  if (!game.playing || settings.isOpen || collection.isOpen) return;
+  if (garden.isOpen) { garden.close(); return; }
+  game.paused = true;
+  game.input.enabled = false;
+  garden.open();
+};
+
 const openCollection = () => {
-  if (!game.playing || settings.isOpen) return;
+  if (!game.playing || settings.isOpen || garden.isOpen) return;
   if (collection.isOpen) { collection.close(); return; }
   game.paused = true;
   game.input.enabled = false;
@@ -78,6 +89,7 @@ const openCollection = () => {
 const openSettings = () => {
   if (!game.playing) return;
   if (collection.isOpen) { collection.close(); return; }
+  if (garden.isOpen) { garden.close(); return; }
   if (settings.isOpen) { settings.close(); return; }
   game.paused = true;
   game.input.enabled = false;
@@ -85,6 +97,7 @@ const openSettings = () => {
 };
 hud.btnSettings.onclick = () => { sound.tap(3); openSettings(); };
 hud.btnCollection.onclick = () => { sound.tap(1); openCollection(); };
+hud.btnGarden.onclick = () => { sound.tap(2); openGarden(); };
 const setAuto = (on: boolean, announce = true) => {
   game.autoplay = on;
   save.settings.autoplay = on;

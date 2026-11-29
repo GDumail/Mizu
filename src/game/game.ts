@@ -5,9 +5,7 @@ import { Input } from '../input/input';
 import { persist, type OwnedKoi, type SaveData } from '../save/save';
 import type { Hud } from '../ui/hud';
 import { KoiBody } from './koi/body';
-import {
-  CAPTURE_EXP, CAPTURE_TIME, genomeOf, randomSpecies, RARITY_COLOR, rollRarity, SKITTISH, speciesById, type Species,
-} from './koi/catalog';
+import { CAPTURE_EXP, CAPTURE_TIME, genomeOf, randomSpecies, RARITY_COLOR, rollRarity, SKITTISH, speciesById, type Species, breed, registerBred } from './koi/catalog';
 import type { KoiGenome } from './koi/genome';
 import { KoiSprite, rasterizeKoi, type View } from './koi/render';
 import { defaultMods, EFFECT_BY_ID, EFFECTS, effectPower, effectsOf, type ActiveHost, type Effect, type EffectCtx, type Mods } from './effects';
@@ -31,7 +29,7 @@ interface Npc extends Fish {
   fromX?: number; fromY?: number; spirit?: boolean;
 }
 
-export interface CaptureEvent { species: Species; isNew: boolean; stars: number; exp: number; levelsGained: number; level: number }
+export interface CaptureEvent { species: Species; isNew: boolean; stars: number; exp: number; levelsGained: number; level: number; born?: boolean }
 
 export interface ActiveSlot { effect: Effect; power: number; cd: number }
 
@@ -106,6 +104,7 @@ export class Game implements ActiveHost {
     this.ctx = this.cv.getContext('2d', { alpha: false })!;
     this.input = new Input(this.cv);
     this.env = new Environment(save.env ?? newEnv());
+    for (const [id, [a, b]] of Object.entries(save.bred ?? {})) registerBred(id, a, b);
     this.env.onThunder = s => sound.amb?.thunder(s);
     this.env.onWeather = k => {
       if (!this.playing) return;
@@ -648,6 +647,7 @@ export class Game implements ActiveHost {
     this.jetFx(dt);
     this.meditation(dt, dx, dy);
     this.visitSecrets();
+    this.hatch();
 
     this.swimDepth(this.player, dt, 0.5);
     this.emitWake(this.player, dt, p.speed / maxSpeed);
@@ -787,6 +787,21 @@ export class Game implements ActiveHost {
       if (ph < prev && this.med > 0.5) sound.bowl();
       this.hud.breath(this.med, ph < 4);
     } else { this.breathT = 0; this.hud.breath(0, true); }
+  }
+
+  /** the garden's eggs hatch after a while of play, wherever the koi is: a young koi joins the collection */
+  private hatch() {
+    const eggs = this.save.garden?.eggs;
+    if (!this.playing || !eggs || this.save.playTime < eggs.at) return;
+    const gd = this.save.garden!;
+    gd.eggs = undefined;
+    const child = breed(speciesById(eggs.pair[0]), speciesById(eggs.pair[1]), eggs.seed);
+    (this.save.bred ??= {})[child.id] = [eggs.pair[0], eggs.pair[1]];
+    this.save.koi.push({ uid: child.id, level: 1, exp: 0, stars: 0, caught: Date.now() });
+    if (gd.koi.length < 6) gd.koi.push(child.id);
+    sound.captureDone(child.rarity);
+    this.persist();
+    this.onCapture?.({ species: child, isNew: true, stars: 0, exp: 0, levelsGained: 0, level: this.owned.level, born: true });
   }
 
   /** secret places: found when the koi comes near; each grants a blessing (again after a while) */

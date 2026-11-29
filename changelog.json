@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.17.0",
+    "title": "Your garden, and young koi",
+    "changes": [
+      "New: My garden (lotus button, top right), a little living pond of your own: place up to six koi from your collection in it and watch them swim among the stones and lily pads",
+      "Breeding: tap two of your garden's koi and lay eggs; amber eggs ripen by the lily pads and hatch after 3 minutes of play, wherever you are",
+      "A young koi inherits from both parents: its colours blend theirs, its pattern is woven anew from both parents' patches, fins, scales and sheen are shared, with a small mutation now and then",
+      "Its rarity is at least the rarer parent's, and one time in four one step rarer (a mythic is only ever born of two mythics); it gets the matching traits (sparkling scales, sheen, aura, drifting hues)",
+      "Newborns join your collection (and the garden if there is room) with a banner: Born in your garden",
+      "The garden and the young koi's lineage are saved"
+    ]
+  },
+  {
     "version": "0.16.0",
     "title": "Meditation, secret places, carrier currents",
     "changes": [

@@ -20,6 +20,7 @@ export const ICONS = {
   auto: '<svg viewBox="0 0 24 24" class="ico"><path d="M10 8.5v7l5.5-3.5z" fill="currentColor"/><path d="M19 7.5A8 8 0 1 0 20 12"/><path d="M19.5 3.5v4h-4"/></svg>',
   grid: '<svg viewBox="0 0 24 24" class="ico"><circle cx="7" cy="7" r="2.6"/><circle cx="17" cy="7" r="2.6"/><circle cx="7" cy="17" r="2.6"/><circle cx="17" cy="17" r="2.6"/></svg>',
   close: '<svg viewBox="0 0 24 24" class="ico"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+  lotus: '<svg viewBox="0 0 24 24" class="ico"><path d="M12 19c-4.2 0-7.4-2.6-8.4-6.2 3.1.2 5.8 1.7 8.4 4.3 2.6-2.6 5.3-4.1 8.4-4.3-1 3.6-4.2 6.2-8.4 6.2z"/><path d="M12 17c-2-2.3-2.8-5-2.2-8.6 1 .7 1.7 1.5 2.2 2.4.5-.9 1.2-1.7 2.2-2.4.6 3.6-.2 6.3-2.2 8.6z"/></svg>',
   plus: '<svg viewBox="0 0 24 24" class="ico"><path d="M12 5v14M5 12h14"/></svg>',
   minus: '<svg viewBox="0 0 24 24" class="ico"><path d="M5 12h14"/></svg>',
   left: '<svg viewBox="0 0 24 24" class="ico"><path d="M14.5 6l-6 6 6 6"/></svg>',
