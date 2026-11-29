@@ -2,7 +2,7 @@ import type { EnvState } from '../game/world/environment';
 import type { Lang } from '../i18n';
 
 /** One entry per befriended species. `uid` is the species id (see catalog). */
-export interface OwnedKoi { uid: string; level: number; exp: number; stars: number; caught: number; fav?: boolean }
+export interface OwnedKoi { uid: string; level: number; exp: number; stars: number; caught: number; fav?: boolean; bonus?: string /* level-10 effect id */ }
 
 export interface Settings {
   lang: Lang | null;
@@ -53,6 +53,7 @@ function migrate(d: Partial<SaveData>): SaveData {
   for (const k of out.koi) {
     if (k.uid === 'starter') { if (out.active === 'starter') out.active = STARTER; k.uid = STARTER; }
     k.caught ??= 0; k.stars ??= 0;
+    if (k.level > 10) { k.level = 10; k.exp = 0; } // level cap introduced in v0.2.0
   }
   // ambience now defaults to the maximum; bump saves that still had the old untouched default
   if (out.settings.ambience === 0.7) out.settings.ambience = 1;

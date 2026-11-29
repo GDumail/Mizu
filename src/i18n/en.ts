@@ -102,6 +102,8 @@ export const en = {
   'coll.released': 'Koi released into the pond',
   'coll.empty': 'No koi here yet — swim alongside one to befriend it.',
   'coll.emptyFav': 'No favourites yet — tap ★ on a koi.',
+  'coll.bonus': 'Lv.10 bonus',
+  'capture.maxBonus': 'Level 10 · new effect',
   'coll.noEffect': 'No special effect — a calm, honest koi.',
   'coll.active': 'Active',
   'coll.passive': 'Passive',

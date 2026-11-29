@@ -10,9 +10,9 @@ import {
 } from './koi/catalog';
 import type { KoiGenome } from './koi/genome';
 import { KoiSprite, rasterizeKoi, type View } from './koi/render';
-import { defaultMods, effectPower, effectsOf, type ActiveHost, type Effect, type EffectCtx, type Mods } from './effects';
+import { defaultMods, EFFECT_BY_ID, EFFECTS, effectPower, effectsOf, type ActiveHost, type Effect, type EffectCtx, type Mods } from './effects';
 import { Particles } from './particles';
-import { BASE_LEN, expToNext, sizeFactor } from './progression';
+import { BASE_LEN, expToNext, MAX_LEVEL, sizeFactor, speedFactor, WILD_SIZE } from './progression';
 import { Environment, newEnv, WEATHERS, type WeatherKind } from './world/environment';
 import { biomeAt, dominant, LUCK_MUL, streamFlow, weighted, type BiomeId, type BiomeW } from './world/biomes';
 import { Caustics, noiseTile, PondFloor } from './world/pond';
@@ -107,7 +107,8 @@ export class Game implements ActiveHost {
     const body = new KoiBody(prev?.x ?? this.save.pos.x, prev?.y ?? this.save.pos.y, prev?.heading ?? -Math.PI / 2, this.playerLength(o.level, genome));
     this.player = { body, genome, species, sprite: new KoiSprite(), depth: 0.32, baseDepth: 0.3, kissT: 3 };
     this.zoom = 1 / sizeFactor(o.level);
-    const effects = effectsOf(species);
+    const bonus = o.bonus ? EFFECT_BY_ID.get(o.bonus) : undefined;
+    const effects = bonus ? [...effectsOf(species), bonus] : effectsOf(species);
     this.actives = effects.filter(e => e.active).map(e => ({ effect: e, power: effectPower(species, e, o.stars), cd: 0 }));
     this.passives = effects.filter(e => e.passive).map(e => ({ effect: e, power: effectPower(species, e, o.stars) }));
     this.onActiveChange?.();
@@ -146,7 +147,7 @@ export class Game implements ActiveHost {
   dash(mul: number, seconds: number) {
     this.fx.dashT = seconds; this.fx.dashMul = mul;
     const p = this.player.body;
-    p.speed = Math.max(p.speed, 64 * sizeFactor(this.owned.level) * mul * 0.8);
+    p.speed = Math.max(p.speed, 64 * sizeFactor(this.owned.level) * speedFactor(this.owned.level) * mul * 0.8);
     this.surface.ripple(p.x, p.y, p.length * 0.5, 1, 1);
     sound.startle();
   }
@@ -231,7 +232,7 @@ export class Game implements ActiveHost {
 
   refreshHud() {
     const o = this.owned;
-    this.hud.setKoi(this.player.species, o.level, o.exp / expToNext(o.level), o.stars);
+    this.hud.setKoi(this.player.species, o.level, o.level >= MAX_LEVEL ? 1 : o.exp / expToNext(o.level), o.stars);
   }
 
   /** Grants EXP to the active koi; handles level-ups (no cap). Returns levels gained. */
@@ -239,7 +240,8 @@ export class Game implements ActiveHost {
     const o = this.owned;
     o.exp += n;
     let up = 0;
-    while (o.exp >= expToNext(o.level)) { o.exp -= expToNext(o.level); o.level++; up++; }
+    while (o.level < MAX_LEVEL && o.exp >= expToNext(o.level)) { o.exp -= expToNext(o.level); o.level++; up++; }
+    if (o.level >= MAX_LEVEL) { o.exp = 0; if (!o.bonus) this.grantMaxBonus(o); }
     if (up) {
       this.player.body.setLength(this.playerLength(o.level, this.player.genome));
       const p = this.player.body;
@@ -249,6 +251,28 @@ export class Game implements ActiveHost {
     }
     this.refreshHud();
     return up;
+  }
+
+  onMaxBonus?: (effect: Effect) => void;
+
+  /** Level 10: the koi learns one extra random effect (kept forever in the save). */
+  grantMaxBonus(o: OwnedKoi) {
+    const s = this.player.species.id === o.uid ? this.player.species : null;
+    const species = s ?? this.player.species;
+    const have = new Set(effectsOf(species).map(e => e.id));
+    const pool = EFFECTS.filter(e => e.tier <= Math.max(1, species.rarity) && !have.has(e.id));
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    if (!pick) return;
+    o.bonus = pick.id;
+    if (o === this.owned) {
+      // rebuild the ability bar / passives without moving the koi
+      const cds = new Map(this.actives.map(a => [a.effect.id, a.cd]));
+      const effects = [...effectsOf(species), pick];
+      this.actives = effects.filter(e => e.active).map(e => ({ effect: e, power: effectPower(species, e, o.stars), cd: cds.get(e.id) ?? 0 }));
+      this.passives = effects.filter(e => e.passive).map(e => ({ effect: e, power: effectPower(species, e, o.stars) }));
+      this.onActiveChange?.();
+    }
+    this.onMaxBonus?.(pick);
   }
 
   resize() {
@@ -296,7 +320,8 @@ export class Game implements ActiveHost {
     for (const a of this.actives) a.cd = Math.max(0, a.cd - dt);
     const dashing = fx.dashT > 0;
     if (dashing && Math.hypot(dx, dy) < 0.3) { dx = Math.cos(p.heading); dy = Math.sin(p.heading); }
-    const maxSpeed = 64 * sf * this.mods.speed * (this.input.boost ? 1.45 : 1) * (dashing ? fx.dashMul : 1);
+    const lvSpeed = speedFactor(this.owned.level);
+    const maxSpeed = 64 * sf * lvSpeed * this.mods.speed * (this.input.boost ? 1.45 : 1) * (dashing ? fx.dashMul : 1);
     const prevTurn = p.turnVel;
     p.update(dt, dx, dy, maxSpeed, this.time, this.mods.turn, this.mods.glide);
     if (dashing && Math.random() < dt * 30) this.particles.add(p.rx[16], p.ry[16], 0, 0, 0.5, [220, 250, 255], 0);
@@ -322,7 +347,7 @@ export class Game implements ActiveHost {
     if (this.playing && Math.abs(p.turnVel - prevTurn) > 0.12 && Math.abs(p.turnVel) > 2.2 && spd > 0.3) sound.swish(spd);
     if (this.playing && Math.random() < dt * 0.08) sound.bubble();
 
-    this.updateNpcs(dt * (this.fx.slowT > 0 ? this.fx.slowK : 1), dt, sf, p.speed / (64 * sf * this.mods.speed));
+    this.updateNpcs(dt * (this.fx.slowT > 0 ? this.fx.slowK : 1), dt, sf, p.speed / (64 * sf * lvSpeed * this.mods.speed));
     this.emitRarityFx(this.player, dt);
     this.particles.update(dt);
 
@@ -489,7 +514,7 @@ export class Game implements ActiveHost {
       }
       const tl = Math.hypot(tx, ty) || 1;
       if (n.flee <= 0) n.wander += angleDiff(n.wander, Math.atan2(ty, tx)) * dt * 0.8;
-      b.update(dt, (tx / tl) * pace, (ty / tl) * pace, 64 * sf * (n.flee > 0 ? 1.1 : 1), this.time);
+      b.update(dt, (tx / tl) * pace, (ty / tl) * pace, 64 * (b.length / BASE_LEN) * (n.flee > 0 ? 1.1 : 1), this.time);
       if (this.biomeW.stream > 0.02) this.applyCurrent(b, biomeAt(b.x, b.y, {} as BiomeW).stream, dt, sf);
 
       // befriending progress
@@ -520,7 +545,7 @@ export class Game implements ActiveHost {
     if (shimmer > 0 && this.shimmerT <= 0) { this.shimmerT = 0.22; sound.shimmer(shimmer); }
   }
 
-  private spawnNpc(p: KoiBody, viewR: number, sf: number, forced?: ReturnType<typeof rollRarity>): Npc {
+  private spawnNpc(p: KoiBody, viewR: number, _sf: number, forced?: ReturnType<typeof rollRarity>): Npc {
     const a = this.rng() * TAU, d = viewR * (1.05 + this.rng() * 0.5);
     const x = p.x + Math.cos(a) * d, y = p.y + Math.sin(a) * d;
     // the pond grows a little more generous the further you wander from home
@@ -528,7 +553,7 @@ export class Game implements ActiveHost {
     const luck = this.mods.luck * (1 + Math.min(1.5, far / 25000)) * weighted(biomeAt(x, y, {} as BiomeW), LUCK_MUL);
     const species = randomSpecies(this.rng, forced ?? rollRarity(this.rng, luck));
     const genome = genomeOf(species);
-    const len = BASE_LEN * sf * (0.62 + this.rng() * 0.42) * (genome.scale ?? 1);
+    const len = BASE_LEN * (WILD_SIZE[0] + this.rng() * (WILD_SIZE[1] - WILD_SIZE[0])) * (genome.scale ?? 1);
     const body = new KoiBody(x, y, this.rng() * TAU, len);
     const npc: Npc = {
       body, genome, species, sprite: new KoiSprite(), depth: 0.5, baseDepth: 0.22 + this.rng() * 0.55, kissT: 2 + this.rng() * 8,

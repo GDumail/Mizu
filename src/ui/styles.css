@@ -373,3 +373,9 @@ button { font: inherit; color: inherit; }
   .cap { left: 50%; right: auto; top: calc(var(--safe-t) + var(--pad) + 92px); transform: translate(-50%, -12px); }
   .cap.on { transform: translate(-50%, 0); }
 }
+
+/* ---------- level 10 ---------- */
+.koi-card.max .exp > div { background: linear-gradient(90deg, #f2bf2e, #ffe08a, #f2bf2e); background-size: 200% 100%; animation: prism 2.4s linear infinite; }
+.koi-card.max .lvl b::after { content: ' MAX'; font-size: 11px; color: #e0a417; letter-spacing: .08em; }
+.fx.bonus { box-shadow: inset 0 0 0 1.5px #f2bf2e; }
+.fx-kind.b { background: #f2bf2e; color: #fff; }

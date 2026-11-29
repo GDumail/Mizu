@@ -104,6 +104,8 @@ export const fr: Record<Key, string> = {
   'coll.released': 'Koi relâchée dans la mare',
   'coll.empty': 'Aucune koi ici — nage à côté d’une koi pour te lier d’amitié.',
   'coll.emptyFav': 'Aucun favori — touche ★ sur une koi.',
+  'coll.bonus': 'Bonus niv. 10',
+  'capture.maxBonus': 'Niveau 10 · nouvel effet',
   'coll.noEffect': 'Aucun effet particulier — une koi calme et fidèle.',
   'coll.active': 'Actif',
   'coll.passive': 'Passif',

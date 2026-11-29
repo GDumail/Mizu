@@ -207,6 +207,7 @@ export class Caustics {
   private spawnAcc = 0;
   private lastTime = 0;
   private glow = new PixelLayer();
+  private anchor = { x: 0, y: 0, px: 0, py: 0, ppu: 0 };
   cellLights = true;
   constructor() {
     const S = this.size, F = 32, N = 26;
@@ -267,7 +268,16 @@ export class Caustics {
     c.globalCompositeOperation = 'source-over';
     c.clearRect(0, 0, v.w, v.h);
     const T = this.size, F = this.frames.length;
-    const bx = v.camX * FLOOR_PARALLAX * v.ppu, by = v.camY * FLOOR_PARALLAX * v.ppu;
+    // Tile phase anchored on the camera: when the zoom changes (level-up), the phase is re-based
+    // around the current position instead of jumping by camX * Δppu (which made the tiles race
+    // across the screen far from home).
+    if (v.ppu !== this.anchor.ppu) {
+      const ox = this.anchor.px + (v.camX - this.anchor.x) * this.anchor.ppu;
+      const oy = this.anchor.py + (v.camY - this.anchor.y) * this.anchor.ppu;
+      this.anchor = { x: v.camX, y: v.camY, px: this.anchor.ppu ? ox : v.camX * v.ppu, py: this.anchor.ppu ? oy : v.camY * v.ppu, ppu: v.ppu };
+    }
+    const bx = this.anchor.px + (v.camX - this.anchor.x) * v.ppu * FLOOR_PARALLAX;
+    const by = this.anchor.py + (v.camY - this.anchor.y) * v.ppu * FLOOR_PARALLAX;
     const tile = (cc: CanvasRenderingContext2D, img: CanvasImageSource, offX: number, offY: number, size: number) => {
       const ox = Math.round(-(((offX % size) + size) % size)), oy = Math.round(-(((offY % size) + size) % size));
       for (let y = oy; y < v.h; y += size) for (let x = ox; x < v.w; x += size) cc.drawImage(img, x, y, size, size);

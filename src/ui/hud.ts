@@ -59,6 +59,7 @@ export class Hud {
   setKoi(species: Species, level: number, expFrac: number, stars: number) {
     this.species = species;
     this.lvl.textContent = String(level);
+    this.card.classList.toggle('max', level >= 10);
     this.expFill.style.width = (expFrac * 100).toFixed(1) + '%';
     this.starsEl.textContent = stars ? '★'.repeat(stars) : '';
     this.renderKoi();

@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.2.0",
+    "title": "Level 10 mastery & real growth",
+    "changes": [
+      "Koi now level up to a maximum of level 10; the EXP curve to get there is unchanged",
+      "Reaching level 10 teaches the koi one extra random effect (kept forever), announced by a banner and shown as 'Lv.10 bonus' in the collection",
+      "Much stronger growth: +12 % size per level (a level-10 koi is about twice its level-1 size) and +5 % swimming speed per level on top of it",
+      "Wild koi now have an absolute size between a level-1 and a level-6 koi, so a level-10 koi clearly towers over the pond",
+      "Wild koi swim at a speed matching their own size",
+      "HUD shows a golden 'MAX' bar at level 10; older saves above level 10 are capped",
+      "Fixed the water tiles racing across the screen for ~2 s after a capture: the camera zoom-out on level-up shifted the tile pattern by position × zoom change; the pattern is now re-anchored on the camera when the zoom changes"
+    ]
+  },
+  {
     "version": "0.1.5",
     "title": "Caustics through the mist",
     "changes": [

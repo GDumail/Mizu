@@ -1,5 +1,5 @@
 import { sound } from '../audio/sound';
-import { effectDesc, effectName, effectsOf } from '../game/effects';
+import { EFFECT_BY_ID, effectDesc, effectName, effectsOf } from '../game/effects';
 import { renderPortrait, type Game } from '../game/game';
 import { genomeOf, RARITIES, RARITY_COLOR, rarityName, speciesById, speciesName, type Species } from '../game/koi/catalog';
 import { expToNext } from '../game/progression';
@@ -171,14 +171,16 @@ export class Collection {
     info.append(
       el('div', 'drarity', rarityName(s.rarity)),
       el('div', 'dname', speciesName(s)),
-      el('div', 'dlvl', `${t('hud.level')} ${o.level} · ${Math.round((o.exp / expToNext(o.level)) * 100)}% ${t('hud.exp')}`),
+      el('div', 'dlvl', o.level >= 10 ? `${t('hud.level')} 10 · MAX` : `${t('hud.level')} ${o.level} · ${Math.round((o.exp / expToNext(o.level)) * 100)}% ${t('hud.exp')}`),
     );
     const fx = el('div', 'dfx');
-    const effects = effectsOf(s);
+    const bonus = o.bonus ? EFFECT_BY_ID.get(o.bonus) : undefined;
+    const effects = bonus ? [...effectsOf(s), bonus] : effectsOf(s);
     if (!effects.length) fx.append(el('div', 'fx none', t('coll.noEffect')));
     for (const e of effects) {
       const row = el('div', 'fx');
       row.append(el('span', 'fx-kind ' + (e.active ? 'a' : 'p'), e.active ? t('coll.active') : t('coll.passive')), el('b', '', effectName(e)), el('span', 'fx-desc', effectDesc(e) + (e.active ? ` (${e.active.cd}s)` : '')));
+      if (e === bonus) { row.classList.add('bonus'); row.prepend(el('span', 'fx-kind b', t('coll.bonus'))); }
       fx.appendChild(row);
     }
     const isActive = this.game.save.active === s.id;
