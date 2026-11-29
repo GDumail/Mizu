@@ -209,16 +209,6 @@ export class Surface {
     for (const r of this.ripples) { r.age += dt; r.r = r.max * (1 - Math.pow(1 - clamp(r.age / r.life, 0, 1), 2)); }
     this.ripples = this.ripples.filter(r => r.age < r.life);
 
-    // fireflies at night in warm seasons
-    const warm = env.season === 'summer' || env.season === 'spring' ? 1 - env.seasonBlend * (env.seasonNext === 'autumn' ? 1 : 0) : 0;
-    const want = Math.round((1 - env.daylight) * warm * 14 * (1 - w.rain));
-    while (this.flies.length < want) this.flies.push({ x: x0 + Math.random() * viewW, y: y0 + Math.random() * viewH, ph: Math.random() * TAU, sp: 0.5 + Math.random() });
-    if (this.flies.length > want) this.flies.length = want;
-    for (const f of this.flies) {
-      f.x += Math.cos(time * 0.4 * f.sp + f.ph) * 6 * dt; f.y += Math.sin(time * 0.33 * f.sp + f.ph * 2) * 6 * dt;
-      if (Math.abs(f.x - v.camX) > viewW * 0.6) f.x = v.camX + (Math.random() - 0.5) * viewW;
-      if (Math.abs(f.y - v.camY) > viewH * 0.6) f.y = v.camY + (Math.random() - 0.5) * viewH;
-    }
   }
 
   draw(ctx: CanvasRenderingContext2D, v: View, env: Environment, time: number) {

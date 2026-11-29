@@ -19,6 +19,7 @@ import { Caustics, noiseTile, PondFloor } from './world/pond';
 import { LilyPads, Surface } from './world/surface';
 import { BiomeDecor } from './world/decor';
 import { Sky } from './world/sky';
+import { NightLife } from './world/nightlife';
 
 interface Fish { body: KoiBody; genome: KoiGenome; species: Species; sprite: KoiSprite; depth: number; baseDepth: number; kissT: number; wakeAcc?: number; crestAcc?: number }
 interface Npc extends Fish {
@@ -46,6 +47,7 @@ export class Game implements ActiveHost {
   lilies = new LilyPads();
   decor = new BiomeDecor();
   sky = new Sky();
+  nightlife = new NightLife();
   particles = new Particles();
   clouds = noiseTile(128, 5, 3, [18, 44, 52], 0.5, 0.72);
   fogTex = noiseTile(128, 9, 2.5, [236, 242, 242], 0.3, 0.78);
@@ -1030,6 +1032,7 @@ export class Game implements ActiveHost {
     this.drawAuras(ctx, v, fishes, fadeOf, 1 - env.daylight);
     this.surface.drawGlow(ctx, v, this.time);
     this.decor.drawGlow(ctx, v, env, this.time, dt);
+    this.nightlife.draw(ctx, v, env, this.time, dt, this.player.body, this.npcs.map(n => n.body), this.floorW, this.particles);
     this.particles.draw(ctx, v);
     // far warps: a water veil hides the skipped middle of the journey
     if (this.tp?.ph === 1 && this.tp.far) {
