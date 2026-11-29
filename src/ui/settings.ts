@@ -15,6 +15,7 @@ export interface SettingsHooks {
   replace: (d: SaveData) => void; // import
   reset: () => void;
   close: () => void;
+  bench: () => void;              // starts the benchmark tour
 }
 
 function slider(value: number, onChange: (v: number) => void, onRelease: () => void): HTMLElement {
@@ -195,6 +196,12 @@ export class SettingsPanel {
     };
     dbtns.appendChild(dx);
     dg.appendChild(dbtns);
+    dg.appendChild(tx('settings.benchText', 'p', 'diag-note bench-note'));
+    const bbtns = el('div', 'btns one');
+    const bx = el('button', 'pill'); bx.append(tx('settings.bench'));
+    bx.onclick = () => { sound.tap(4); this.haptic(); this.hooks.bench(); };
+    bbtns.appendChild(bx);
+    dg.appendChild(bbtns);
 
     // save data
     const sv = sec('settings.save');

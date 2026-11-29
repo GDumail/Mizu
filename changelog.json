@@ -1,5 +1,23 @@
 [
   {
+    "version": "1.2.0",
+    "title": "Benchmark mode and a lighter pond",
+    "changes": [
+      "New benchmark in Settings > Diagnostics: your koi tours all 17 areas, each in the four seasons, at dawn, day, dusk and night and in every weather (68 stops, about 7 minutes), and the cost of each stop is measured",
+      "During the tour a band shows the stop (area, season, time of day, weather), the progress and the time left, with a button to stop it; the pilot only explores (no koi befriended, no ability used), nothing is saved and the quality is held at its highest so every stop is measured the same way; everything is put back as it was at the end",
+      "The result is saved straight into the Downloads folder on the phone (then Documents, then the share sheet if the phone refuses), and downloaded on the web; it holds a digest (cost of each part over the tour, each area's average and worst frames, the ten heaviest stops), every stop in detail and the whole journal",
+      "Big koi are drawn about twice as fast again: the fins are now only shaded inside their own slanted outline instead of widening the whole area searched around the spine, and the tail's margin only applies to the tail (a level 10 mythic with long fins went from ~3.0 ms to ~1.6 ms per frame on a computer); checked pixel for pixel against the previous renderer on 176 koi poses",
+      "Koi shadows are now made on the graphics card from the koi's own picture, only for the koi that need one, instead of being computed pixel by pixel and uploaded separately",
+      "Pixel layers (particles, sparkles, petals, kelp, fauna, rain on the surface...) now only clear, upload and draw the area they actually drew into, and nothing at all when empty, instead of a whole screen every frame",
+      "The swaying plants on the floor (thick in the deep lake) are drawn into one pixel layer instead of one coloured rectangle per pixel: the deep lake's floor went from ~6.5 ms to well under 1 ms per frame on a computer",
+      "The kelp forest is about twice as light (~11 ms down to ~5 ms per frame on a computer): the fronds' shadow on the floor is now their own silhouette shifted and darkened on the graphics card instead of a second pixel-by-pixel drawing, and the kelp no longer creates small colour arrays for every pixel it draws",
+      "Opaque pixels in the pixel layers are written straight away, without blending",
+      "Launch: the floor is no longer built all at once before the workers are ready (which froze the title screen for about half a second on a phone); a few pieces are built per frame and the pond fades in once its floor is complete",
+      "The journal now records when the pond is shown and the benchmark's start, stop and end",
+      "Translated in French and English"
+    ]
+  },
+  {
     "version": "1.1.1",
     "title": "No more slowdowns in the mangrove",
     "changes": [

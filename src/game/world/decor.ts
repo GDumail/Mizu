@@ -51,6 +51,10 @@ type Feat = { x: number; y: number; w: number; seed: number };
 export class BiomeDecor {
   private bed = new PixelLayer();
   private high = new PixelLayer();
+  /** the kelp fronds are drawn with the floor and shown over the koi */
+  private kelpHigh = false;
+  private shadeCv = document.createElement('canvas');
+  private shadeCtx = this.shadeCv.getContext('2d')!;
   private wc = new WeightCache();
   private canopy = new Map<string, HTMLCanvasElement>();
   /** new crowns that may still be drawn this frame */
@@ -129,9 +133,29 @@ export class BiomeDecor {
     const L = this.bed;
     L.resize(v.w, v.h);
     let any = false;
+    this.kelpHigh = false;
     if (this.vw.kelp > 0.02) {
+      // the fronds spreading at the surface are drawn now (shown over the koi later): their shadow
+      // on the floor is their own silhouette, shifted and darkened on the graphics card
+      const H = this.high;
+      H.resize(v.w, v.h);
+      H.clear();
+      this.kelp(H, v, time, 'high');
+      H.upload();
+      this.kelpHigh = true;
+      const b = H.box;
+      if (b) {
+        const S = this.shadeCv, sc = this.shadeCtx;
+        if (S.width !== v.w || S.height !== v.h) { S.width = v.w; S.height = v.h; }
+        sc.clearRect(b.x, b.y, b.w, b.h);
+        sc.drawImage(H.canvas, b.x, b.y, b.w, b.h, b.x, b.y, b.w, b.h);
+        sc.globalCompositeOperation = 'source-in';
+        sc.fillStyle = 'rgba(8,26,24,0.3)';
+        sc.fillRect(b.x, b.y, b.w, b.h);
+        sc.globalCompositeOperation = 'source-over';
+        ctx.drawImage(S, b.x, b.y, b.w, b.h, b.x + 6, b.y + 8, b.w, b.h);
+      }
       L.clear(); any = true;
-      this.kelp(L, v, time, 'shadow');
       this.kelp(L, v, time, 'low');
     }
     this.trees = [];
@@ -145,13 +169,7 @@ export class BiomeDecor {
   /** Over the koi: kelp spreading at the surface, crowns' shadows. Drawn after the koi. */
   drawHigh(ctx: CanvasRenderingContext2D, v: View, env: Environment, time: number) {
     this.canopyBudget = 3;
-    if (this.vw.kelp > 0.02) {
-      const L = this.high;
-      L.resize(v.w, v.h);
-      L.clear();
-      this.kelp(L, v, time, 'high');
-      L.flush(ctx);
-    }
+    if (this.kelpHigh) { this.high.drawTo(ctx); this.kelpHigh = false; }
     // winter ice over the frozen lake (over the koi, who swim on beneath it)
     const iceK = seasonal(env, [0, 0, 0, 1]);
     if (iceK > 0.05) this.drawIce(ctx, v, iceK);
@@ -355,7 +373,7 @@ export class BiomeDecor {
    * it and gas floats at their base. 'low' draws the part near the floor (dark, bluish), 'high' the
    * part spreading at the surface (golden, two pixels wide), 'shadow' the surface part's shadow.
    */
-  private kelp(L: PixelLayer, v: View, time: number, mode: 'low' | 'high' | 'shadow') {
+  private kelp(L: PixelLayer, v: View, time: number, mode: 'low' | 'high') {
     const flow = 0.7 + 0.5 * Math.sin(time * 0.031);
     const M = 175, halfW = v.w / 2 / v.ppu, halfH = v.h / 2 / v.ppu;
     const left = v.camX - halfW, right = v.camX + halfW, top = v.camY - halfH, bot = v.camY + halfH;
@@ -374,26 +392,26 @@ export class BiomeDecor {
       if (Math.max(k.x, ex) + 20 < left || Math.min(k.x, ex) - 20 > right || Math.max(k.y, ey) + 20 < top || Math.min(k.y, ey) - 20 > bot) continue;
       const steps = Math.ceil(len);
       const i0 = mode === 'low' ? 0 : Math.floor(SPLIT * steps), i1 = mode === 'low' ? Math.ceil(SPLIT * steps) : steps;
-      const sh = mode === 'shadow';
       for (let i = i0; i <= i1; i++) {
         const u = i / steps, deep = 1 - u;
         const sw = (2 + 10 * u) * Math.sin(time * 0.8 + k.seed * 20 - u * 3.4) * u;
         const wx = k.x + dx * u * len + px * sw, wy = k.y + dy * u * len + py * sw;
         const sx = this.sx(v, wx), sy = this.sy(v, wy);
-        if (sh) L.put(sx + 6, sy + 8, 8, 26, 24, 80);
-        else {
-          const col = mix(STIPE_SURF, STIPE_DEEP, deep * 0.85);
-          L.put(sx, sy, col[0], col[1], col[2], 255);
-          if (u > SPLIT) L.put(sx + px, sy + py, col[0] * 0.8, col[1] * 0.8, col[2] * 0.8, 255);
+        {
+          const m = deep * 0.85;
+          const cr = STIPE_SURF[0] + (STIPE_DEEP[0] - STIPE_SURF[0]) * m, cg = STIPE_SURF[1] + (STIPE_DEEP[1] - STIPE_SURF[1]) * m, cb = STIPE_SURF[2] + (STIPE_DEEP[2] - STIPE_SURF[2]) * m;
+          L.put(sx, sy, cr, cg, cb, 255);
+          if (u > SPLIT) L.put(sx + px, sy + py, cr * 0.8, cg * 0.8, cb * 0.8, 255);
         }
-        if (i % 8 !== 4 || u < 0.1 || (sh && this.quality < 2)) continue;
+        if (i % 8 !== 4 || u < 0.1) continue;
         // a blade, alternating sides, fluttering, longer and wider near the surface
         const side = ((i - 4) / 8) % 2 < 1 ? 1 : -1;
         const bl = 5 + 10 * u * (0.7 + 0.6 * hash2(hx * 31 + i, hy, 191));
         const bw = 0.8 + 1.8 * u;
         const ba = ang + side * (0.7 + 0.28 * Math.sin(time * 1.1 + i * 0.7 + k.seed * 9));
         const bx = Math.cos(ba), by = Math.sin(ba);
-        const bcol = mix(BLADE_SURF, BLADE_DEEP, deep * 0.85);
+        const bm = deep * 0.85;
+        const br = BLADE_SURF[0] + (BLADE_DEEP[0] - BLADE_SURF[0]) * bm, bgc = BLADE_SURF[1] + (BLADE_DEEP[1] - BLADE_SURF[1]) * bm, bbc = BLADE_SURF[2] + (BLADE_DEEP[2] - BLADE_SURF[2]) * bm;
         // leaf-shaped: round at the base, widest a third along, tapering to a point; lit on one
         // side, a darker midrib, and faint wrinkles across
         const nx = -by, ny = bx;
@@ -402,12 +420,11 @@ export class BiomeDecor {
           const wf = bw * Math.pow(Math.sin(Math.PI * Math.min(1, f * 0.95 + 0.05)), 0.7);
           const wr = 0.94 + 0.08 * Math.sin(t * 1.7 + k.seed * 9);
           for (let o = -Math.round(wf); o <= Math.round(wf); o++) {
-            if (sh) { L.put(qx + nx * o + 6, qy + ny * o + 8, 8, 26, 24, 60); continue; }
             const lt = (0.92 + 0.16 * f) * wr * (o === 0 ? 0.8 : o * side < 0 ? 1.1 : 0.88);
-            L.put(qx + nx * o, qy + ny * o, bcol[0] * lt, bcol[1] * lt, bcol[2] * lt, 255);
+            L.put(qx + nx * o, qy + ny * o, br * lt, bgc * lt, bbc * lt, 255);
           }
         }
-        if (!sh && u > 0.28) {
+        if (u > 0.28) {
           const g = mix(BLADDER, STIPE_DEEP, deep * 0.6);
           L.put(sx + bx, sy + by, g[0] * 1.1, g[1] * 1.1, g[2] * 1.1, 255);
           L.put(sx + bx + 1, sy + by, g[0] * 0.85, g[1] * 0.85, g[2] * 0.85, 255);

@@ -15,6 +15,8 @@ interface Plant { x: number; y: number; h: number; blades: number; seed: number;
 /** Infinite procedural pond floor rendered in pixel-art chunks. */
 export class PondFloor {
   private cache = new Map<string, Chunk>();
+  /** the swaying plants, drawn pixel by pixel into one layer (not one fillRect per pixel) */
+  private plantL = new PixelLayer();
 
   private quant(ppu: number) { return Math.pow(1.08, Math.round(Math.log(ppu) / Math.log(1.08))); }
 
@@ -31,6 +33,8 @@ export class PondFloor {
   /** chunks wanted ahead of time (a teleport destination), built first and never evicted */
   private pre = new Set<string>();
   private lastQ = 1;
+  /** visible chunks not built yet at the last draw (drawn as a flat colour meanwhile) */
+  missing = 0;
 
   /**
    * Ask for the floor of a whole view centred on each point (world units), before the camera gets
@@ -133,6 +137,7 @@ export class PondFloor {
       }
     }
     const plants: Plant[] = [];
+    let missing = 0;
     const want: { cx: number; cy: number; d: number }[] = [];
     const ask = (cx: number, cy: number, d: number) => {
       const key = cx + ',' + cy;
@@ -144,15 +149,18 @@ export class PondFloor {
       let ch = this.cache.get(key);
       const elapsed = performance.now() - t0;
       if (!pooled || this.cache.size === 0) {
-        if (!ch && (elapsed < 6 || this.cache.size === 0 || !this.ready)) { ch = this.build(cx, cy, q); this.cache.set(key, ch); }
+        // before the workers answer (at launch), a few chunks per frame are built here: building the
+        // whole view at once froze the launch for half a second on a phone
+        if (!ch && (elapsed < 8 || this.cache.size === 0)) { ch = this.build(cx, cy, q); this.cache.set(key, ch); }
         else if (ch && ch.q !== q && staleRebuilds > 0 && elapsed < 3) { staleRebuilds--; ch = this.build(cx, cy, q); this.cache.set(key, ch); }
       } else if (!ch && !this.pending.has(key) && elapsed < 3) { ch = this.build(cx, cy, q); this.cache.set(key, ch); } // e.g. right after a warp
       else ask(cx, cy, 0);
       const sx = Math.round((cx * FC - camX) * P + v.w / 2), sy = Math.round((cy * FC - camY) * P + v.h / 2);
       const ex = Math.round(((cx + 1) * FC - camX) * P + v.w / 2), ey = Math.round(((cy + 1) * FC - camY) * P + v.h / 2);
       if (ch) { ctx.drawImage(ch.canvas, sx, sy, ex - sx, ey - sy); plants.push(...ch.plants); }
-      else { ctx.fillStyle = '#9c9878'; ctx.fillRect(sx, sy, ex - sx, ey - sy); }
+      else { missing++; ctx.fillStyle = '#9c9878'; ctx.fillRect(sx, sy, ex - sx, ey - sy); }
     }
+    this.missing = missing;
     // preloaded chunks first (teleport destination); without workers, build them within a budget
     for (const k of this.pre) {
       const [cx, cy] = k.split(',').map(Number);
@@ -188,6 +196,9 @@ export class PondFloor {
       }
     }
     // plants
+    const L = this.plantL;
+    L.resize(v.w, v.h);
+    L.clear();
     for (const p of plants) {
       const bx = (p.x - camX) * P + v.w / 2, by = (p.y - camY) * P + v.h / 2;
       if (bx < -40 || by < -40 || bx > v.w + 40 || by > v.h + 40) continue;
@@ -199,12 +210,11 @@ export class PondFloor {
           const t = s / steps;
           const sway = Math.sin(time * 0.9 + p.seed + b + t * 2) * t * t * 3 * P;
           const x = bx + Math.cos(a0) * len * t * 0.55 + sway, y = by + Math.sin(a0) * len * t * 0.55 - t * len * 0.3;
-          const g = 110 + t * 70 + p.hue * 20;
-          ctx.fillStyle = `rgb(${60 + p.hue * 30 + t * 30},${g},${70 + t * 20})`;
-          ctx.fillRect(Math.round(x), Math.round(y), 1, 1);
+          L.put(Math.round(x), Math.round(y), 60.5 + p.hue * 30 + t * 30, 110.5 + t * 70 + p.hue * 20, 70.5 + t * 20, 255);
         }
       }
     }
+    L.flush(ctx);
   }
 }
 

@@ -65,6 +65,11 @@ class Diag {
     this.totals[name] = (this.totals[name] ?? 0) + n;
   }
 
+  /** the cost of each part of the frame just measured (ms) */
+  get frameParts(): Readonly<Record<string, number>> { return this.parts; }
+  /** everything counted since launch */
+  totalsCopy() { return { ...this.totals }; }
+
   /** start of a frame */
   begin() {
     this.parts = {};
@@ -187,19 +192,35 @@ class Diag {
 
 export const diag = new Diag();
 
-/**
- * Hands the journal to the player: on the phone, the share sheet with the file (mail, Drive,
- * messages, save to files...); on the web, a download. Falls back to copying the text.
- * Resolves to how it went: 'shared' | 'saved' | 'copied' | 'failed'.
- */
-export async function exportDiag(): Promise<'shared' | 'saved' | 'copied' | 'failed'> {
-  const text = diag.text();
+const stamp = () => {
   const d = new Date(), p = (n: number) => String(n).padStart(2, '0');
-  const name = `mizu-journal-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.json`;
-  const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
-  if (cap?.isNativePlatform?.()) {
+  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`;
+};
+const isNative = () => !!(window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.();
+
+export type Delivery = 'downloaded' | 'documents' | 'shared' | 'saved' | 'copied' | 'failed';
+
+/**
+ * Hands a text file to the player.
+ * - `toDownloads`: on the phone, written straight into the Download folder (then Documents if
+ *   that is refused, then the share sheet);
+ * - otherwise, on the phone, the share sheet with the file (mail, Drive, messages, save to files...).
+ * On the web it is a download. Falls back to copying the text.
+ */
+export async function deliverFile(name: string, text: string, toDownloads = false): Promise<Delivery> {
+  if (isNative()) {
+    const [{ Filesystem, Directory, Encoding }, { Share }] = await Promise.all([import('@capacitor/filesystem'), import('@capacitor/share')]);
+    if (toDownloads) {
+      try {
+        await Filesystem.writeFile({ path: 'Download/' + name, data: text, directory: Directory.ExternalStorage, encoding: Encoding.UTF8, recursive: true });
+        return 'downloaded';
+      } catch (e) { diag.event('error', { msg: 'download: ' + String((e as Error)?.message ?? e).slice(0, 200) }); }
+      try {
+        await Filesystem.writeFile({ path: name, data: text, directory: Directory.Documents, encoding: Encoding.UTF8, recursive: true });
+        return 'documents';
+      } catch (e) { diag.event('error', { msg: 'documents: ' + String((e as Error)?.message ?? e).slice(0, 200) }); }
+    }
     try {
-      const [{ Filesystem, Directory, Encoding }, { Share }] = await Promise.all([import('@capacitor/filesystem'), import('@capacitor/share')]);
       const { uri } = await Filesystem.writeFile({ path: name, data: text, directory: Directory.Cache, encoding: Encoding.UTF8 });
       await Share.share({ title: name, files: [uri], dialogTitle: name });
       return 'shared';
@@ -218,4 +239,14 @@ export async function exportDiag(): Promise<'shared' | 'saved' | 'copied' | 'fai
     } catch { /* fall back to the clipboard */ }
   }
   try { await navigator.clipboard.writeText(text); return 'copied'; } catch { return 'failed'; }
+}
+
+/** The journal, handed to the player (share sheet on the phone, download on the web). */
+export function exportDiag(): Promise<Delivery> {
+  return deliverFile(`mizu-journal-${stamp()}.json`, diag.text());
+}
+
+/** A benchmark result, written straight into the downloads. */
+export function exportBench(text: string): Promise<Delivery> {
+  return deliverFile(`mizu-benchmark-${stamp()}.json`, text, true);
 }

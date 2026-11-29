@@ -4,27 +4,44 @@ import type { Environment } from './environment';
 import { CHUNK } from './pond';
 import { biomeAt, PAD_MUL, streamFlow, weighted, type BiomeW } from './biomes';
 
-/** Screen-size pixel buffer for cheap per-pixel surface effects. */
+/**
+ * Screen-size pixel buffer for cheap per-pixel effects. It keeps the box around what was drawn
+ * since the last clear: clearing, uploading and drawing only touch that box (a few petals or
+ * sparkles no longer cost a whole screen's upload), and an empty layer costs nothing.
+ */
 export class PixelLayer {
   canvas = document.createElement('canvas');
   ctx = this.canvas.getContext('2d')!;
   img!: ImageData;
   buf!: Uint32Array;
   w = 0; h = 0;
+  // the box drawn into since the last clear (x1 < x0: nothing)
+  private x0 = 1 << 30; private y0 = 1 << 30; private x1 = -1; private y1 = -1;
   resize(w: number, h: number) {
     if (w === this.w && h === this.h) return;
     this.w = this.canvas.width = w; this.h = this.canvas.height = h;
     this.img = this.ctx.createImageData(w, h);
     this.buf = new Uint32Array(this.img.data.buffer);
+    this.x0 = this.y0 = 1 << 30; this.x1 = this.y1 = -1;
   }
-  clear() { this.buf.fill(0); }
+  clear() {
+    if (this.x1 < this.x0) return;
+    const W = this.w, x0 = this.x0, x1 = this.x1 + 1;
+    if (x0 === 0 && x1 === W) this.buf.fill(0, this.y0 * W, (this.y1 + 1) * W);
+    else for (let y = this.y0; y <= this.y1; y++) this.buf.fill(0, y * W + x0, y * W + x1);
+    this.x0 = this.y0 = 1 << 30; this.x1 = this.y1 = -1;
+  }
   /** alpha-over a pixel (little-endian ABGR) */
   put(x: number, y: number, r: number, g: number, b: number, a: number) {
     x |= 0; y |= 0;
     if (x < 0 || y < 0 || x >= this.w || y >= this.h || a <= 0) return;
+    if (x < this.x0) this.x0 = x; if (x > this.x1) this.x1 = x;
+    if (y < this.y0) this.y0 = y; if (y > this.y1) this.y1 = y;
     // over-bright colours clamp instead of wrapping around (300 & 255 would turn red into green)
     if (r > 255) r = 255; if (g > 255) g = 255; if (b > 255) b = 255; if (a > 255) a = 255;
     const i = y * this.w + x;
+    // opaque: simply replaces what was there
+    if (a >= 255) { this.buf[i] = (0xff000000 | (b & 255) << 16 | (g & 255) << 8 | (r & 255)) >>> 0; return; }
     const old = this.buf[i];
     const oa = old >>> 24;
     if (oa === 0) { this.buf[i] = ((a & 255) << 24 | (b & 255) << 16 | (g & 255) << 8 | (r & 255)) >>> 0; return; }
@@ -33,9 +50,24 @@ export class PixelLayer {
     const na = Math.min(255, oa + a * (1 - oa / 255));
     this.buf[i] = ((na & 255) << 24 | ((ob + (b - ob) * t) & 255) << 16 | ((og + (g - og) * t) & 255) << 8 | ((or + (r - or) * t) & 255)) >>> 0;
   }
+  /** the box drawn into since the last clear, or null */
+  get box(): { x: number; y: number; w: number; h: number } | null {
+    return this.x1 < this.x0 ? null : { x: this.x0, y: this.y0, w: this.x1 - this.x0 + 1, h: this.y1 - this.y0 + 1 };
+  }
+  /** puts what was drawn into the layer's own canvas (to draw it later with `drawTo`) */
+  upload() {
+    if (this.x1 < this.x0) return;
+    this.ctx.putImageData(this.img, 0, 0, this.x0, this.y0, this.x1 - this.x0 + 1, this.y1 - this.y0 + 1);
+  }
+  /** draws the uploaded layer (its drawn box only) */
+  drawTo(ctx: CanvasRenderingContext2D) {
+    if (this.x1 < this.x0) return;
+    const x = this.x0, y = this.y0, w = this.x1 - x + 1, h = this.y1 - y + 1;
+    ctx.drawImage(this.canvas, x, y, w, h, x, y, w, h);
+  }
   flush(ctx: CanvasRenderingContext2D) {
-    this.ctx.putImageData(this.img, 0, 0);
-    ctx.drawImage(this.canvas, 0, 0);
+    this.upload();
+    this.drawTo(ctx);
   }
 }
 

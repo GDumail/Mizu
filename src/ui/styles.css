@@ -33,7 +33,8 @@ html, body {
   font-family: var(--font); font-style: italic; font-weight: 550; color: var(--ink);
   user-select: none; -webkit-user-select: none; touch-action: none; overscroll-behavior: none;
 }
-#game { position: fixed; left: 0; top: 0; image-rendering: pixelated; image-rendering: crisp-edges; touch-action: none; }
+#game { position: fixed; left: 0; top: 0; image-rendering: pixelated; image-rendering: crisp-edges; touch-action: none; opacity: 0; transition: opacity .8s ease; }
+#game.ready { opacity: 1; }
 #ui { position: fixed; inset: 0; pointer-events: none; }
 /* overlays are click-through by default; only real controls opt back in */
 .title, .koi-card, .top-right, .env-card, .modal.on, .actions .act { pointer-events: auto; }
@@ -579,3 +580,19 @@ button { font: inherit; color: inherit; }
 /* ---------- settings: diagnostics journal ---------- */
 .diag-note { margin: 0 0 10px; font-size: 12px; line-height: 1.45; color: var(--ink-2); }
 .btns.one { grid-template-columns: minmax(0, 1fr); }
+.diag-note.bench-note { margin-top: 14px; }
+
+/* benchmark band */
+.bench {
+  position: fixed; left: 50%; top: calc(12px + var(--safe-t, 0px)); width: min(440px, calc(100vw - 32px)); z-index: 45;
+  transform: translate(-50%, -140%); opacity: 0; pointer-events: none;
+  background: var(--paper); color: var(--ink); border-radius: 18px; padding: 10px 12px 12px; box-shadow: var(--shadow);
+  transition: transform .6s cubic-bezier(.22,1,.36,1), opacity .4s ease;
+}
+.bench.on { transform: translate(-50%, 0); opacity: 1; pointer-events: auto; }
+.bench-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.bench-head b { font-weight: 800; font-size: 14px; }
+.bench-head .pill { padding: 6px 12px; font-size: 12px; }
+.bench-line { margin: 6px 0 8px; font-size: 12px; color: var(--ink-2); line-height: 1.35; }
+.bench-track { height: 6px; border-radius: 999px; background: var(--paper-2); overflow: hidden; }
+.bench-fill { height: 100%; width: 0; border-radius: 999px; background: linear-gradient(90deg, var(--accent), #f0b35a); transition: width .5s ease; }

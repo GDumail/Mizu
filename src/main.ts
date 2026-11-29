@@ -12,6 +12,9 @@ import { snack } from './ui/dom';
 import { Collection } from './ui/collection';
 import { Garden } from './ui/garden';
 import { Hud } from './ui/hud';
+import { Bench } from './game/bench';
+import { BenchBar } from './ui/bench';
+import { exportBench } from './core/diag';
 import { initParallax } from './ui/parallax';
 import { SettingsPanel } from './ui/settings';
 import { showTitle } from './ui/title';
@@ -69,7 +72,33 @@ const settings = new SettingsPanel(ui, {
     applySettings();
   },
   close: () => { game.paused = false; game.input.enabled = true; },
+  bench: () => startBench(),
 });
+
+// benchmark: the koi tours every area in every season, then the result goes into the downloads
+const bench = new Bench(game);
+const benchBar = new BenchBar(ui, () => bench.stop());
+let benchShown = 0;
+const benchLine = () => {
+  const s = bench.stops[bench.i];
+  if (s) benchBar.set(bench.i, bench.stops.length, s.biome, s.season, s.time, s.weather, bench.remaining);
+};
+bench.onStop = () => benchLine();
+bench.onDone = async text => {
+  benchBar.show(false);
+  hud.show(true); actions.show(true);
+  if (!text) { snack(t('bench.stopped')); return; }
+  const how = await exportBench(text);
+  snack(t(('diag.' + how) as Parameters<typeof t>[0]));
+};
+function startBench() {
+  if (bench.running) return;
+  settings.close();
+  hud.show(false); actions.show(false);
+  benchBar.show(true);
+  // let the settings sheet slide away before the (short) search for the areas
+  setTimeout(() => bench.start(), 450);
+}
 
 const openGarden = () => {
   if (!game.playing || settings.isOpen || collection.isOpen) return;
@@ -118,7 +147,7 @@ game.input.on('action', () => actions.fire(0));
 game.input.on('action2', () => actions.fire(1));
 game.input.on('menu', openSettings);
 
-if (import.meta.env.DEV) Object.assign(window, { game, sound, diag });
+if (import.meta.env.DEV) Object.assign(window, { game, sound, diag, bench });
 
 // main loop
 let last = performance.now();
@@ -135,11 +164,15 @@ function frame(now: number) {
   diag.lap('rest');
   const spent = performance.now() - t0;
   diag.end(raw, spent);
+  if (bench.running) {
+    bench.frame(dt, raw, spent);
+    if ((benchShown += dt) > 1) { benchShown = 0; benchLine(); }
+  }
   // auto quality: step down when frames get expensive, back up when there is headroom
   cost += (spent - cost) * 0.05;
   playFor = game.playing ? playFor + dt : 0;
   // the first seconds are always heavier (floor generation, JIT warm-up): never judge them
-  if (game.playing && !document.hidden && playFor > 8) {
+  if (game.playing && !document.hidden && playFor > 8 && !bench.running) {
     slowFor = cost > 13 ? slowFor + dt : 0;
     fastFor = cost < 5 ? fastFor + dt : 0;
     if (slowFor > 3 && game.quality > 0) { diag.event('quality', { to: game.quality - 1, cost: Math.round(cost * 10) / 10 }); game.quality--; slowFor = 0; game.resize(); game.render(0); game.particles.cap = game.quality ? 600 : 250; }

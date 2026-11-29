@@ -67,6 +67,7 @@ export class Game implements ActiveHost {
    * a hard stop made every koi freeze mid-stroke, which looked exactly like the game hanging.
    */
   private timeK = 1;
+  private shown = false;
   // the light veil over the currents: strength per 8-unit world cell, cached; redrawn as the view moves
   private veilCv = document.createElement('canvas');
   private veilCtx = this.veilCv.getContext('2d')!;
@@ -171,6 +172,8 @@ export class Game implements ActiveHost {
 
   // ---------------------------------------------------------------- auto play
   autoplay = false;
+  /** benchmark tour: the pilot only explores, no koi is befriended, nothing is saved */
+  benchMode = false;
   private manualT = -99;
   private autoTarget: Npc | null = null;
   private autoWander = 0;
@@ -203,8 +206,9 @@ export class Game implements ActiveHost {
       }
       this.autoTarget = best;
     }
+    if (this.benchMode) this.autoTarget = null;
     const n = this.autoTarget;
-    this.autoAbilities(n);
+    if (!this.benchMode) this.autoAbilities(n);
     if (!n) {
       // explore: long lazy curves through the pond, drifting toward unexplored areas
       this.autoWander += (vnoise(this.time * 0.08, 7) - 0.5) * dt * 1.6;
@@ -306,6 +310,9 @@ export class Game implements ActiveHost {
     const d = p.length * lengths;
     this.startTeleport(p.x + Math.cos(p.heading) * d, p.y + Math.sin(p.heading) * d, false);
   }
+
+  /** benchmark: a far warp to a chosen spot */
+  benchWarp(x: number, y: number) { this.startTeleport(x, y, true); }
 
   warp(distance: number) {
     const p = this.player.body;
@@ -643,7 +650,7 @@ export class Game implements ActiveHost {
     let dx = this.input.x, dy = this.input.y;
     // auto play: the pilot swims whenever the player isn't steering; touching the controls takes over
     if (Math.hypot(dx, dy) > 0.12) this.manualT = this.time;
-    if (this.autoplay && this.playing && !this.paused && this.time - this.manualT > 2.5) {
+    if (this.autoplay && this.playing && !this.paused && (this.benchMode || this.time - this.manualT > 2.5)) {
       const d = this.autopilot(dt);
       dx = d[0]; dy = d[1];
     }
@@ -918,6 +925,7 @@ export class Game implements ActiveHost {
   }
 
   persist() {
+    if (this.benchMode) return;
     this.save.env = this.env.s;
     this.save.pos = { x: this.player.body.x, y: this.player.body.y };
     persist(this.save);
@@ -1046,7 +1054,7 @@ export class Game implements ActiveHost {
       }
 
       // befriending progress
-      if (engaged && !n.dying) {
+      if (engaged && !n.dying && !this.benchMode) {
         const align = Math.cos(angleDiff(p.heading, b.heading));
         const still = this.mods.stillCapture && playerPace < 0.1;
         // while time is held the koi barely moves: staying beside it, facing the same way, is enough
@@ -1148,6 +1156,8 @@ export class Game implements ActiveHost {
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
     this.floor.draw(ctx, v, this.time);
+    // at launch the pond fades in once its floor is complete (never a half-built floor)
+    if (!this.shown && (this.floor.missing === 0 || this.time > 4)) { this.shown = true; this.cv.classList.add('ready'); diag.event('shown'); }
     diag.lap('floor');
     this.decor.quality = this.quality;
     this.decor.drawFloor(ctx, v, env, this.time);

@@ -52,13 +52,31 @@ export function profile(u: number): number {
 
 export class KoiSprite {
   canvas = document.createElement('canvas');
-  shadow = document.createElement('canvas');
   ox = 0; oy = 0; w = 0; h = 0;
   private ctx = this.canvas.getContext('2d')!;
-  private sctx = this.shadow.getContext('2d')!;
+  private shadowCv = document.createElement('canvas');
+  private sctx = this.shadowCv.getContext('2d')!;
+  private shadowOk = false;
   private img: ImageData | null = null;
-  private simg: ImageData | null = null;
   private mask = new Uint8Array(0);
+
+  /**
+   * The koi's shadow: its silhouette in dark water colour, made on the GPU from the sprite only
+   * when it is asked for (a koi out of view or a spirit never needs one).
+   */
+  get shadow(): HTMLCanvasElement {
+    if (!this.shadowOk) {
+      this.shadowOk = true;
+      const c = this.sctx, w = this.w, h = this.h;
+      c.globalCompositeOperation = 'copy';
+      c.drawImage(this.canvas, 0, 0, w, h, 0, 0, w, h);
+      c.globalCompositeOperation = 'source-in';
+      c.fillStyle = 'rgba(10,30,40,0.275)';
+      c.fillRect(0, 0, w, h);
+      c.globalCompositeOperation = 'source-over';
+    }
+    return this.shadowCv;
+  }
 
   /** raw RGBA buffer of the last rasterized frame (stride = pixels.width) */
   get pixels() { return this.img; }
@@ -66,18 +84,17 @@ export class KoiSprite {
   ensure(w: number, h: number) {
     if (!this.img || this.img.width < w || this.img.height < h) {
       const W = Math.max(w, (this.img?.width ?? 0)), H = Math.max(h, (this.img?.height ?? 0));
-      this.canvas.width = this.shadow.width = W;
-      this.canvas.height = this.shadow.height = H;
+      this.canvas.width = this.shadowCv.width = W;
+      this.canvas.height = this.shadowCv.height = H;
       this.img = this.ctx.createImageData(W, H);
-      this.simg = this.sctx.createImageData(W, H);
       this.mask = new Uint8Array(W * H);
     }
     this.w = w; this.h = h;
-    return { img: this.img!, simg: this.simg!, mask: this.mask };
+    return { img: this.img!, mask: this.mask };
   }
   commit() {
     this.ctx.putImageData(this.img!, 0, 0, 0, 0, this.w, this.h);
-    this.sctx.putImageData(this.simg!, 0, 0, 0, 0, this.w, this.h);
+    this.shadowOk = false;
   }
 }
 
@@ -92,6 +109,30 @@ const segBuf = new Float32Array(32 * 8);
 // per row: the columns worth shading, and the spine segments close enough to matter
 let rowX0 = new Int32Array(0), rowX1 = new Int32Array(0);
 const cand = new Int32Array(32);
+// per candidate segment: the columns it can reach on this row; merged spans of the row
+const cLo = new Float64Array(32), cHi = new Float64Array(32), cTail = new Uint8Array(32);
+const spanA = new Int32Array(48), spanB = new Int32Array(48);
+const finBox = new Float64Array(64), finQuad = new Float64Array(128);
+
+/** the columns where a horizontal line (y) crosses a convex quad (8 numbers from `o`), widened by 1.5 */
+function quadSpan(q: Float64Array, o: number, y: number, out: Float64Array) {
+  let lo = 1e9, hi = -1e9;
+  for (let e = 0; e < 4; e++) {
+    const x0 = q[o + e * 2], y0 = q[o + e * 2 + 1], x1 = q[o + ((e + 1) & 3) * 2], y1 = q[o + ((e + 1) & 3) * 2 + 1];
+    // the part of this edge within a pixel of the line counts (rows are a pixel tall)
+    const ya = Math.min(y0, y1), yb = Math.max(y0, y1);
+    if (y < ya - 1 || y > yb + 1) continue;
+    let xa: number, xb: number;
+    if (yb - ya < 1e-6) { xa = x0; xb = x1; }
+    else {
+      const ta = Math.max(0, Math.min(1, (y - 1 - y0) / (y1 - y0))), tb = Math.max(0, Math.min(1, (y + 1 - y0) / (y1 - y0)));
+      xa = x0 + (x1 - x0) * ta; xb = x0 + (x1 - x0) * tb;
+    }
+    lo = Math.min(lo, xa, xb); hi = Math.max(hi, xa, xb);
+  }
+  out[0] = lo - 1.5; out[1] = hi + 1.5;
+}
+const qs = new Float64Array(2);
 
 export function rasterizeKoi(sp: KoiSprite, b: KoiBody, g: KoiGenome, view: View, look: KoiLook, scale = 1) {
   const n = b.rx.length;
@@ -111,8 +152,8 @@ export function rasterizeKoi(sp: KoiSprite, b: KoiBody, g: KoiGenome, view: View
   const w = Math.ceil(maxX + margin) - ox, h = Math.ceil(maxY + margin) - oy;
   if (ox > view.w || oy > view.h || ox + w < 0 || oy + h < 0 || w > 2000 || h > 2000) { sp.w = 0; return; }
   sp.ox = ox; sp.oy = oy;
-  const { img, simg, mask } = sp.ensure(w, h);
-  const data = img.data, sdata = simg.data, IW = img.width;
+  const { img, mask } = sp.ensure(w, h);
+  const data = img.data, IW = img.width;
 
   // segments in sprite-local pixel space
   const ns = n - 1;
@@ -161,36 +202,88 @@ export function rasterizeKoi(sp: KoiSprite, b: KoiBody, g: KoiGenome, view: View
   const tailFan = Lpx * 0.16 * Math.sqrt(fl) * scale * (0.45 + 0.55 * asp);
   const fx = !!(g.prism || g.animHue);
 
-  // Nothing is ever drawn further than `reach` from the spine (body, tail fan, fins, outline). A
-  // big koi's box is mostly empty water: each row only shades the columns near the spine, testing
-  // only the segments near that row, and clears the rest at once. Same pixels, far less work.
-  let finReach = 0;
-  for (let f = 0; f < fins.length; f += 6) finReach = Math.max(finReach, fins[f + 4] + fins[f + 5]);
-  const reach = Math.max(halfMax + finReach, (tailW * 0.4 + tailFan) * 1.15) + 2, reach2 = reach * reach;
+  // A big koi's box is mostly empty water. The body and the tail fan are never further than
+  // `reach` from the spine; the fins stay inside their own small boxes. So each row only shades
+  // the columns near the spine (testing only the segments that can reach them) and those inside a
+  // fin's box, and clears the rest at once. Same pixels, far less work.
+  // the body is drawn within `bodyR` of the spine, the tail fan within `tailR` of the tail's segments
+  const bodyR = halfMax + 2, bodyR2 = bodyR * bodyR;
+  const tailR = Math.max(bodyR, (tailW * 0.4 + tailFan) * 1.15 + 2), tailR2 = tailR * tailR;
+  const nf = fins.length / 6;
+  // each fin lies inside a slanted rectangle (its length along its direction, its width across):
+  // its 4 corners, and the rows it spans
+  for (let f = 0; f < nf; f++) {
+    const o = f * 6, bx = fins[o], by = fins[o + 1], cx = fins[o + 2], cy = fins[o + 3], L = fins[o + 4], W = fins[o + 5] + 1;
+    const nx = -cy * W, ny = cx * W, ex = bx + cx * L, ey = by + cy * L, q = f * 8;
+    finQuad[q] = bx + nx; finQuad[q + 1] = by + ny; finQuad[q + 2] = ex + nx; finQuad[q + 3] = ey + ny;
+    finQuad[q + 4] = ex - nx; finQuad[q + 5] = ey - ny; finQuad[q + 6] = bx - nx; finQuad[q + 7] = by - ny;
+    finBox[f * 4 + 1] = Math.min(by + ny, ey + ny, ey - ny, by - ny) - 1;
+    finBox[f * 4 + 3] = Math.max(by + ny, ey + ny, ey - ny, by - ny) + 1;
+  }
   if (rowX0.length < h) { rowX0 = new Int32Array(h * 2); rowX1 = new Int32Array(h * 2); }
 
   for (let py = 0; py < h; py++) {
     const qy = py + 0.5;
-    let nc = 0, xl = 1e9, xr = -1e9;
+    // the segments that can reach this row, and the columns each can reach: only the part of a
+    // segment within `reach` of the row (vertically) matters, widened by `reach` on both sides
+    let nc = 0;
     for (let s = 0; s < ns; s++) {
-      const k = s * 8, ay = segBuf[k + 1], by = ay + segBuf[k + 3];
-      if (qy < Math.min(ay, by) - reach || qy > Math.max(ay, by) + reach) continue;
-      const ax = segBuf[k], bx = ax + segBuf[k + 2];
-      xl = Math.min(xl, Math.min(ax, bx) - reach); xr = Math.max(xr, Math.max(ax, bx) + reach);
+      const k = s * 8, ax = segBuf[k], ay = segBuf[k + 1], dx = segBuf[k + 2], dy = segBuf[k + 3];
+      const tail = segBuf[k + 6] > 0.86, reach = tail ? tailR : bodyR;
+      if (qy < Math.min(ay, ay + dy) - reach || qy > Math.max(ay, ay + dy) + reach) continue;
+      let t0 = 0, t1 = 1;
+      if (Math.abs(dy) > 1e-6) {
+        let a = (qy - reach - ay) / dy, b = (qy + reach - ay) / dy;
+        if (a > b) { const tmp = a; a = b; b = tmp; }
+        t0 = a < 0 ? 0 : a; t1 = b > 1 ? 1 : b;
+      }
+      const xa = ax + dx * t0, xb = ax + dx * t1;
+      cLo[nc] = Math.min(xa, xb) - reach; cHi[nc] = Math.max(xa, xb) + reach;
+      cTail[nc] = tail ? 1 : 0;
       cand[nc++] = s;
     }
-    const x0 = nc ? Math.max(0, Math.floor(xl)) : w, x1 = nc ? Math.min(w, Math.ceil(xr) + 1) : w;
-    rowX0[py] = x0; rowX1[py] = Math.max(x0, x1);
+    // merge those column ranges, and the fins' boxes crossing this row, into a few spans (sorted,
+    // clipped to the sprite)
+    let nsp = 0;
+    for (let c = 0; c < nc + nf; c++) {
+      let lo: number, hi: number;
+      if (c < nc) { lo = Math.max(0, Math.floor(cLo[c])); hi = Math.min(w, Math.ceil(cHi[c]) + 1); }
+      else {
+        const f = c - nc, o = f * 4;
+        if (qy < finBox[o + 1] || qy > finBox[o + 3]) continue;
+        quadSpan(finQuad, f * 8, qy, qs);
+        if (qs[1] < qs[0]) continue;
+        lo = Math.max(0, Math.floor(qs[0])); hi = Math.min(w, Math.ceil(qs[1]) + 1);
+      }
+      if (hi <= lo) continue;
+      // insert sorted by start, merging overlaps
+      let j = nsp;
+      while (j > 0 && spanA[j - 1] > lo) { spanA[j] = spanA[j - 1]; spanB[j] = spanB[j - 1]; j--; }
+      spanA[j] = lo; spanB[j] = hi; nsp++;
+    }
+    let m2 = 0;
+    for (let j = 0; j < nsp; j++) {
+      if (m2 && spanA[j] <= spanB[m2 - 1]) { if (spanB[j] > spanB[m2 - 1]) spanB[m2 - 1] = spanB[j]; }
+      else { spanA[m2] = spanA[j]; spanB[m2] = spanB[j]; m2++; }
+    }
+    nsp = m2;
     const row = py * IW;
-    if (x0 > 0) { mask.fill(0, row, row + x0); data.fill(0, row * 4, (row + x0) * 4); sdata.fill(0, row * 4, (row + x0) * 4); }
-    if (x1 < w) { const a0 = row + Math.max(x0, x1); mask.fill(0, a0, row + w); data.fill(0, a0 * 4, (row + w) * 4); sdata.fill(0, a0 * 4, (row + w) * 4); }
-    for (let px = x0; px < x1; px++) {
+    rowX0[py] = nsp ? spanA[0] : w; rowX1[py] = nsp ? spanB[nsp - 1] : w;
+    // clear what lies outside the spans at once
+    let cl = 0;
+    for (let j = 0; j <= nsp; j++) {
+      const ce = j < nsp ? spanA[j] : w;
+      if (ce > cl) { mask.fill(0, row + cl, row + ce); data.fill(0, (row + cl) * 4, (row + ce) * 4); }
+      if (j < nsp) cl = spanB[j];
+    }
+    for (let j = 0; j < nsp; j++) for (let px = spanA[j], x1 = spanB[j]; px < x1; px++) {
       const idx = row + px;
       const p4 = idx * 4;
       const qx = px + 0.5;
       // nearest spine segment
-      let best = 1e9, bu = 0, bd = 0;
+      let best = 1e9, bu = 0, bd = 0, bt = 0;
       for (let c = 0; c < nc; c++) {
+        if (qx < cLo[c] || qx > cHi[c]) continue; // too far from this segment to matter
         const k = cand[c] * 8;
         const rx = qx - segBuf[k], ry = qy - segBuf[k + 1];
         let t = (rx * segBuf[k + 2] + ry * segBuf[k + 3]) / segBuf[k + 4];
@@ -198,14 +291,30 @@ export function rasterizeKoi(sp: KoiSprite, b: KoiBody, g: KoiGenome, view: View
         const ex = rx - segBuf[k + 2] * t, ey = ry - segBuf[k + 3] * t;
         const d2 = ex * ex + ey * ey;
         if (d2 < best) {
-          best = d2;
+          best = d2; bt = cTail[c];
           bu = segBuf[k + 5] + (segBuf[k + 6] - segBuf[k + 5]) * t;
           bd = (segBuf[k + 2] * ry - segBuf[k + 3] * rx) * segBuf[k + 7];
         }
       }
-      // out of reach of anything drawn: empty water
-      if (best > reach2) { mask[idx] = 0; data[p4 + 3] = 0; sdata[p4 + 3] = 0; continue; }
-      const dist = Math.sqrt(best);
+      // in the tail fan's margin, out of the body's: a body segment skipped above could still be
+      // the nearest one, so check them all (only these few pixels)
+      if (bt && best > bodyR2) {
+        for (let s = 0; s < ns; s++) {
+          const k = s * 8;
+          const rx = qx - segBuf[k], ry = qy - segBuf[k + 1];
+          let t = (rx * segBuf[k + 2] + ry * segBuf[k + 3]) / segBuf[k + 4];
+          t = t < 0 ? 0 : t > 1 ? 1 : t;
+          const ex = rx - segBuf[k + 2] * t, ey = ry - segBuf[k + 3] * t;
+          const d2 = ex * ex + ey * ey;
+          if (d2 < best) {
+            best = d2;
+            bu = segBuf[k + 5] + (segBuf[k + 6] - segBuf[k + 5]) * t;
+            bd = (segBuf[k + 2] * ry - segBuf[k + 3] * rx) * segBuf[k + 7];
+          }
+        }
+      }
+      // out of reach of the body and the tail (only a fin may be there)
+      const dist = best <= tailR2 ? Math.sqrt(best) : 1e9;
       let r = 0, gg = 0, bb = 0, a = 0, m = 0;
 
       // the body's outline is only worth computing where the body could be
@@ -238,7 +347,7 @@ export function rasterizeKoi(sp: KoiSprite, b: KoiBody, g: KoiGenome, view: View
         a = 255; m = 2;
       } else {
         // ---------- tail fin ----------
-        if (bu > 0.86) {
+        if (dist < 1e9 && bu > 0.86) {
           const ut = clamp((bu - 0.86) / (TAIL_LEN + 0.14), 0, 1);
           let fw = tailW * 0.4 + tailFan * Math.pow(ut, 0.85);
           // forked caudal fin: notch grows near the tip
@@ -280,9 +389,8 @@ export function rasterizeKoi(sp: KoiSprite, b: KoiBody, g: KoiGenome, view: View
         // depth tint + global light
         r = (r + (wr - r) * tint) * light; gg = (gg + (wg - gg) * tint) * light; bb = (bb + (wb - bb) * tint) * light;
         data[p4] = r; data[p4 + 1] = gg; data[p4 + 2] = bb; data[p4 + 3] = a;
-        sdata[p4] = 10; sdata[p4 + 1] = 30; sdata[p4 + 2] = 40; sdata[p4 + 3] = m === 2 ? 70 : 32;
       } else {
-        data[p4 + 3] = 0; sdata[p4 + 3] = 0;
+        data[p4 + 3] = 0;
       }
     }
   }
