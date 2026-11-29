@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.3.0",
+    "title": "Same pixel art at every level",
+    "changes": [
+      "The world is now always drawn at the same pixel density as at level 1 (one art pixel per world unit): zooming out no longer shrinks the art onto fewer pixels",
+      "Instead, the canvas grows and each art pixel covers fewer screen pixels as your koi grows, so a level-10 koi is drawn with about twice as many pixels as a level-1 koi, and wild koi and the pond keep their original detail",
+      "Pixels always stay whole device pixels, so the art never looks uneven; the zoom moves in small steps as your koi levels up",
+      "Floor chunks and lily pads no longer need rebuilding when the zoom changes",
+      "Koi density, snow density and snowfall speed are kept the same on screen at every zoom level"
+    ]
+  },
+  {
     "version": "0.2.10",
     "title": "Finer logo",
     "changes": [

@@ -129,10 +129,11 @@ export class Surface {
     this.floaters = this.floaters.filter(f => f.age < f.life && Math.abs(f.x - v.camX) < viewW && Math.abs(f.y - v.camY) < viewH);
 
     // snow (screen space)
-    this.flakeAcc += w.snow * dt * 70 * (v.w * v.h) / 60000;
+    const z = v.zoom ?? 1; // screen-space snow keeps its on-screen density and speed at any zoom
+    this.flakeAcc += w.snow * dt * 70 * (v.w * v.h * z * z) / 60000;
     while (this.flakeAcc > 1) {
       this.flakeAcc--;
-      this.flakes.push({ x: Math.random() * (v.w + 40) - 20, y: -4, vy: 12 + Math.random() * 16 + w.snow * 10, ph: Math.random() * TAU, land: Math.random() * v.h, s: Math.random() < 0.25 ? 2 : 1 });
+      this.flakes.push({ x: Math.random() * (v.w + 40) - 20, y: -4, vy: (12 + Math.random() * 16 + w.snow * 10) / z, ph: Math.random() * TAU, land: Math.random() * v.h, s: Math.random() < 0.25 ? 2 : 1 });
     }
     for (const f of this.flakes) { f.y += f.vy * dt; f.x += (Math.sin(time * 1.3 + f.ph) * 6 + this.wind.x * 10) * dt; }
     this.flakes = this.flakes.filter(f => f.y < f.land);

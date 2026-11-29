@@ -285,14 +285,38 @@ export class Game implements ActiveHost {
     this.onMaxBonus?.(pick);
   }
 
+  /** CSS pixels per art pixel at level 1 (the game's reference pixel size). */
+  private baseCss = 4;
+  /** device pixels per art pixel currently used (shrinks as the camera zooms out). */
+  private dpp = 0;
+  /** effective zoom actually displayed (dpp-quantised), 1 at level 1 */
+  shownZoom = 1;
+
   resize() {
     const W = innerWidth, H = innerHeight;
     // pixel size is always automatic (the manual setting was removed)
-    this.scale = Math.max(2, Math.round(Math.min(W, H) / (SHORT_SIDE_PX - (2 - this.quality) * 28)));
-    const w = Math.ceil(W / this.scale), h = Math.ceil(H / this.scale);
+    this.baseCss = Math.max(2, Math.round(Math.min(W, H) / (SHORT_SIDE_PX - (2 - this.quality) * 28)));
+    this.scale = this.baseCss;
+    this.dpp = 0;
+    this.applyCanvas();
+  }
+
+  /**
+   * The world is always drawn at the same pixel density (1 art pixel = 1 world unit, like at
+   * level 1). Zooming out does not shrink the art: the canvas grows and each art pixel covers fewer
+   * device pixels, so a bigger koi simply gets more pixels. Pixels stay whole device pixels.
+   */
+  private applyCanvas() {
+    const dpr = window.devicePixelRatio || 1;
+    const dpp = Math.max(1, Math.round(this.baseCss * dpr * this.zoom));
+    if (dpp === this.dpp) return;
+    this.dpp = dpp;
+    this.shownZoom = dpp / (this.baseCss * dpr);
+    const W = innerWidth, H = innerHeight;
+    const w = Math.ceil((W * dpr) / dpp), h = Math.ceil((H * dpr) / dpp);
     this.cv.width = w; this.cv.height = h;
-    this.cv.style.width = w * this.scale + 'px';
-    this.cv.style.height = h * this.scale + 'px';
+    this.cv.style.width = (w * dpp) / dpr + 'px';
+    this.cv.style.height = (h * dpp) / dpr + 'px';
     this.view.w = w; this.view.h = h;
     this.ctx.imageSmoothingEnabled = false;
     const v = this.vignette;
@@ -413,7 +437,7 @@ export class Game implements ActiveHost {
     if (s < 0.08) { f.wakeAcc = 0; return; }
     f.wakeAcc = (f.wakeAcc ?? 0) + b.speed * dt;
     // one pair of dots every ~1.5 screen pixels travelled, whatever the zoom
-    const step = Math.max(0.6, 1.5 / this.view.ppu);
+    const step = 1.5;
     const strength = Math.min(1, s * 1.2) * (1 - f.depth * 0.75) * fade;
     let guard = 0;
     while (f.wakeAcc >= step && guard++ < 10) {
@@ -474,8 +498,10 @@ export class Game implements ActiveHost {
   private updateNpcs(dt: number, realDt: number, sf: number, playerPace: number) {
     const p = this.player.body;
     const v = this.view;
-    const viewR = Math.hypot(v.w, v.h) / 2 / this.zoom;
-    const want = Math.max(4, 7 + Math.round((v.w * v.h) / 30000) + this.mods.density - (2 - this.quality) * 2);
+    const viewR = Math.hypot(v.w, v.h) / 2;
+    // same koi density on screen as before: count from the screen area at the reference pixel size
+    const z2 = this.shownZoom * this.shownZoom;
+    const want = Math.max(4, 7 + Math.round((v.w * v.h * z2) / 30000) + this.mods.density - (2 - this.quality) * 2);
     while (this.npcs.filter(n => !n.dying).length < want) this.spawnNpc(p, viewR, sf);
 
     const mid = Math.floor(BODY_MID);
@@ -638,7 +664,9 @@ export class Game implements ActiveHost {
   render(dt: number) {
     const ctx = this.ctx;
     const v = this.view;
-    v.ppu = this.zoom;
+    this.applyCanvas();
+    v.ppu = 1;
+    v.zoom = this.shownZoom;
     v.camX = Math.round(this.cam.x * v.ppu) / v.ppu;
     v.camY = Math.round(this.cam.y * v.ppu) / v.ppu;
     const env = this.env, pal = env.palette, w = env.weather;
