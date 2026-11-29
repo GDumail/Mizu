@@ -1,6 +1,6 @@
 import type { AudioEngine } from './engine';
 
-export interface AmbMood { daylight: number; rain: number; storm: number; wind: number; season: number; snow: number; stream: number; beach: number }
+export interface AmbMood { daylight: number; rain: number; storm: number; wind: number; season: number; snow: number; stream: number; beach: number; deep: number; dayT: number }
 
 /** Living soundscape: water bed, rain, birds by day, crickets & frogs by night, wind gusts. */
 export class Ambience {
@@ -13,12 +13,15 @@ export class Ambience {
   private nextCricket = 1;
   private nextFrog = 6;
   private nextDrop = 0;
-  mood: AmbMood = { daylight: 1, rain: 0, storm: 0, wind: 0, season: 0, snow: 0, stream: 0, beach: 0 };
+  mood: AmbMood = { daylight: 1, rain: 0, storm: 0, wind: 0, season: 0, snow: 0, stream: 0, beach: 0, deep: 0, dayT: 0.3 };
   private started = false;
-  // beaches: a real recording of gulls (CC0, "Gulls on the Harbor" by Joseph Sardin, BigSoundBank),
-  // fetched the first time a beach is near and looped with a baked-in crossfade
-  private gullG: GainNode | null = null;
-  private gullLoading = false;
+  // real recordings (all CC0, BigSoundBank): gulls on the beach, cicadas on summer days, field
+  // crickets on autumn nights, wind bells, the temple bell at dawn and dusk, a singing bowl.
+  // Fetched the first time they are needed; loops get a baked-in crossfade so they never click.
+  private bufs = new Map<string, AudioBuffer | null>();
+  private loops = new Map<string, GainNode>();
+  private nextFurin = 4;
+  private lastDayT = -1;
 
   constructor(private eng: AudioEngine) {
     const c = eng.ctx;
@@ -60,33 +63,96 @@ export class Ambience {
     wn.start(0, 2);
   }
 
-  private async loadGulls() {
-    this.gullLoading = true;
-    try {
+  /** a recording, once it has arrived (starts fetching it the first time) */
+  private buf(name: string): AudioBuffer | null {
+    const b = this.bufs.get(name);
+    if (b !== undefined) return b;
+    this.bufs.set(name, null);
+    fetch(`${import.meta.env.BASE_URL}sfx/${name}.mp3`).then(r => r.arrayBuffer()).then(a => this.eng.ctx.decodeAudioData(a))
+      .then(d => this.bufs.set(name, d)).catch(() => { /* offline: that sound just stays silent */ });
+    return null;
+  }
+
+  /** set the level of a looping recording (started, seamless, the first time it is heard) */
+  private loop(name: string, level: number, t: number, fade = 1.5) {
+    let g = this.loops.get(name);
+    if (!g) {
+      if (level < 0.005) return;
+      const b = this.buf(name);
+      if (!b) return;
       const c = this.eng.ctx;
-      const res = await fetch(`${import.meta.env.BASE_URL}sfx/gulls.mp3`);
-      const buf = await c.decodeAudioData(await res.arrayBuffer());
       // fold the last seconds onto the start so the loop has no seam
-      const X = Math.floor(buf.sampleRate * 2.5), L = buf.length - X;
-      for (let ch = 0; ch < buf.numberOfChannels; ch++) {
-        const d = buf.getChannelData(ch);
+      const X = Math.floor(b.sampleRate * Math.min(2.5, b.duration / 6)), L = b.length - X;
+      for (let ch = 0; ch < b.numberOfChannels; ch++) {
+        const d = b.getChannelData(ch);
         for (let i = 0; i < X; i++) { const k = i / X; d[i] = d[i] * k + d[L + i] * (1 - k); }
       }
-      const src = c.createBufferSource(); src.buffer = buf; src.loop = true;
-      src.loopStart = 0; src.loopEnd = L / buf.sampleRate;
-      const g = c.createGain(); g.gain.value = 0;
+      const src = c.createBufferSource(); src.buffer = b; src.loop = true;
+      src.loopStart = 0; src.loopEnd = L / b.sampleRate;
+      g = c.createGain(); g.gain.value = 0;
       src.connect(g).connect(this.eng.amb);
       src.start(0, Math.random() * src.loopEnd);
-      this.gullG = g;
-    } catch { /* offline or decode failure: beaches just stay quieter */ }
+      this.loops.set(name, g);
+    }
+    g.gain.setTargetAtTime(level, t, fade);
+  }
+
+  /** play a recording once: pitch (`rate`), pan, reverb send, optional lowpass */
+  private once(name: string, gain: number, rate = 1, pan = 0, send = 0.4, lowpass = 0, when = 0) {
+    const b = this.buf(name);
+    if (!b) return false;
+    const c = this.eng.ctx;
+    const src = c.createBufferSource(); src.buffer = b; src.playbackRate.value = rate;
+    const out = this.eng.out(this.eng.amb, gain, pan, send);
+    if (lowpass) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = lowpass; src.connect(f).connect(out); }
+    else src.connect(out);
+    src.start(this.eng.now + 0.02 + when);
+    return true;
+  }
+
+  /** the singing bowl (meditation); false while the recording is still on its way */
+  bowl() { return this.once('bowl', 0.22, 1, 0, 0.7); }
+
+  /** a big temple bell: the gong, slowed down into a deep, long hum, far off */
+  templeBell(strikes = 1, vol = 0.42) {
+    let ok = false;
+    for (let i = 0; i < strikes; i++) ok = this.once('gong', vol * (i ? 0.85 : 1), 0.52, 0.25, 0.95, 1100, i * 7) || ok;
+    return ok;
   }
 
   update(dt: number) {
     if (!this.started) return;
     const m = this.mood, t = this.eng.now;
-    if (m.beach > 0.02 && !this.gullLoading) void this.loadGulls();
     // gulls mostly by day, hushed by rain and storms
-    if (this.gullG) this.gullG.gain.setTargetAtTime(m.beach * 0.55 * (0.25 + 0.75 * m.daylight) * (1 - m.rain * 0.6) * (1 - m.storm * 0.5), t, 1.5);
+    this.loop('gulls', m.beach * 0.55 * (0.25 + 0.75 * m.daylight) * (1 - m.rain * 0.6) * (1 - m.storm * 0.5), t);
+    // cicadas in the heat of summer days; field crickets on autumn nights (a few on summer nights)
+    const dry = (1 - m.rain) * (1 - m.storm);
+    const hot = m.season === 1 ? Math.max(0, (m.daylight - 0.55) / 0.45) : 0;
+    this.loop('cicadas', hot * dry * 0.3 * (1 - m.deep * 0.7), t, 3);
+    const nightK = Math.max(0, (0.6 - m.daylight) / 0.6);
+    this.loop('crickets', nightK * dry * (m.season === 2 ? 0.3 : m.season === 1 ? 0.12 : 0) * (1 - m.deep * 0.7), t, 3);
+    // wind bells (spring and summer): a ding now and then, little clusters when the wind gusts
+    this.nextFurin -= dt;
+    if (this.nextFurin <= 0) {
+      this.nextFurin = 5 + Math.random() * 12;
+      const warm = m.season === 1 ? 1 : m.season === 0 ? 0.5 : 0;
+      if (warm && m.daylight > 0.25 && Math.random() < warm * (0.5 + m.wind) * (1 - m.rain * 0.7)) {
+        const n = Math.random() < 0.35 ? 2 + Math.floor(Math.random() * 2) : 1, pan = Math.random() * 1.4 - 0.7;
+        for (let i = 0; i < n; i++) {
+          const name = Math.random() < 0.45 ? 'furin1' : Math.random() < 0.6 ? 'furin2' : 'chime';
+          this.once(name, 0.08 + Math.random() * 0.08, 0.92 + Math.random() * 0.3, pan, 0.55, 0, i * (0.25 + Math.random() * 0.5));
+        }
+      }
+    }
+    // the temple bell rings three times at dawn and at dusk
+    if (this.lastDayT >= 0) {
+      const crossed = (at: number) => this.lastDayT < at && m.dayT >= at;
+      if (crossed(0.255) || crossed(0.745)) this.templeBell(3, 0.36);
+    }
+    this.lastDayT = m.dayT;
+    // deep water muffles everything; snow felts the world
+    const muf = Math.max(m.deep * 0.85, m.snow * 0.45);
+    this.eng.muffle.frequency.setTargetAtTime(20000 * Math.pow(0.06, muf), t, 1.2);
     this.rainG.gain.setTargetAtTime(m.rain * 0.09, t, 0.8);
     this.rainHiG.gain.setTargetAtTime(m.rain * 0.35 + m.storm * 0.25, t, 0.8);
     const windAmt = 0.04 + m.wind * 0.22 + m.snow * 0.12 + m.storm * 0.15;
@@ -107,7 +173,7 @@ export class Ambience {
     this.nextCricket -= dt;
     if (this.nextCricket <= 0) {
       this.nextCricket = 0.6 + Math.random() * 1.6;
-      if (m.daylight < 0.4 && m.season < 3 && Math.random() < dryness) this.cricket();
+      if (m.daylight < 0.4 && m.season < 2 && Math.random() < dryness) this.cricket();
     }
     this.nextFrog -= dt;
     if (this.nextFrog <= 0) {

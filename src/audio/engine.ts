@@ -7,6 +7,8 @@ export class AudioEngine {
   amb: GainNode;
   reverb: ConvolverNode;
   reverbSend: GainNode;
+  /** lowpass over everything: muffled sound under deep water, felted under the snow */
+  muffle: BiquadFilterNode;
   private noiseBuf?: AudioBuffer;
 
   constructor() {
@@ -17,7 +19,9 @@ export class AudioEngine {
     comp.threshold.value = -14; comp.ratio.value = 3; comp.attack.value = 0.01; comp.release.value = 0.3;
     this.master = c.createGain();
     this.master.gain.value = 0.9;
-    this.master.connect(comp).connect(c.destination);
+    this.muffle = c.createBiquadFilter();
+    this.muffle.type = 'lowpass'; this.muffle.frequency.value = 20000; this.muffle.Q.value = 0.4;
+    this.master.connect(this.muffle).connect(comp).connect(c.destination);
     this.music = c.createGain(); this.sfx = c.createGain(); this.amb = c.createGain();
     for (const b of [this.music, this.sfx, this.amb]) b.connect(this.master);
     this.reverb = c.createConvolver();

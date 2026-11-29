@@ -84,6 +84,7 @@ export class Sound {
   /** meditation: a soft singing bowl at the start of each breath */
   bowl() {
     if (!this.eng) return;
+    if (this.amb?.bowl()) return;               // the real bowl, once it has arrived
     this.bellAt(0, this.eng.now + 0.02, 0.05, 0, 0.95, -1);
     this.bellAt(4, this.eng.now + 0.04, 0.025, 0, 0.95, -1);
   }
@@ -91,6 +92,7 @@ export class Sound {
   /** a big temple bell, struck under the water: deep, long, shimmering */
   templeBell() {
     if (!this.eng) return;
+    if (this.amb?.templeBell(1, 0.5)) return;   // the real (deepened) gong, once it has arrived
     const t = this.eng.now + 0.02;
     for (const [s, v, o] of [[0, 0.16, -1], [2, 0.08, -1], [4, 0.06, 0], [0, 0.05, 0]] as const) this.bellAt(s, t, v, 0, 1, o);
   }

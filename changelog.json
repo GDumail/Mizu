@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.18.0",
+    "title": "Real sounds of the seasons",
+    "changes": [
+      "Cicadas sing in the heat of summer days (real recording)",
+      "Field crickets chirp on autumn nights, a few on summer nights (real recording); the synthesized crickets now only sing in spring and summer",
+      "Wind bells on spring and summer days: small bronze bells and chimes ding now and then, in little clusters when the wind gusts, at varying pitches and from different sides",
+      "A temple bell rings three times at dawn and at dusk: a real gong, slowed down into a deep, long, distant hum; the secret temple bells ring with it too",
+      "Meditation's singing bowl is now a real Tibetan bowl",
+      "Under deep water every sound is muffled, and snow felts the world",
+      "All recordings are CC0 (public domain) from BigSoundBank: Bronze bell #1 and #8, Chimes Dream #1, Gong sweet, Tibetan Bowl Struck #1, Cicadas, Field cricket; they load the first time they are needed and loops never click"
+    ]
+  },
+  {
     "version": "0.17.0",
     "title": "Your garden, and young koi",
     "changes": [
