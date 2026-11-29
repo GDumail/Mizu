@@ -5,6 +5,7 @@ import { exportCode, importCode, type SaveData } from '../save/save';
 import { cbtn, el, ICONS, snack, tx } from './dom';
 import { haptic } from '../core/haptics';
 import { BIOMES } from '../game/world/biomes';
+import { exportDiag } from '../core/diag';
 
 declare const __APP_VERSION__: string;
 
@@ -179,6 +180,21 @@ export class SettingsPanel {
       }
       ss.appendChild(bars);
     }
+
+    // diagnostics: the journal of how the game runs, to send when something feels wrong
+    const dg = sec('settings.diag');
+    dg.appendChild(tx('settings.diagText', 'p', 'diag-note'));
+    const dbtns = el('div', 'btns one');
+    const dx = el('button', 'pill'); dx.append(tx('settings.diagExport'));
+    dx.onclick = async () => {
+      sound.tap(2); this.haptic();
+      dx.disabled = true;
+      const how = await exportDiag();
+      dx.disabled = false;
+      snack(t(('diag.' + how) as Key));
+    };
+    dbtns.appendChild(dx);
+    dg.appendChild(dbtns);
 
     // save data
     const sv = sec('settings.save');

@@ -1,6 +1,7 @@
 import '@fontsource-variable/montserrat/wght-italic.css';
 import './ui/styles.css';
 import { sound } from './audio/sound';
+import { diag } from './core/diag';
 import { effectName } from './game/effects';
 import { Game } from './game/game';
 import { setLang, t } from './i18n';
@@ -16,6 +17,8 @@ import { SettingsPanel } from './ui/settings';
 import { showTitle } from './ui/title';
 
 const ui = document.getElementById('ui')!;
+diag.watch();
+diag.event('start');
 initParallax();
 let save: SaveData = load();
 if (save.settings.lang) setLang(save.settings.lang);
@@ -98,6 +101,7 @@ hud.btnCollection.onclick = () => { sound.tap(1); openCollection(); };
 hud.btnGarden.onclick = () => { sound.tap(2); openGarden(); };
 const setAuto = (on: boolean, announce = true) => {
   game.autoplay = on;
+  diag.event('autoplay', { on: on ? 1 : 0 });
   save.settings.autoplay = on;
   hud.btnAuto.classList.toggle('on', on);
   persist(save);
@@ -114,26 +118,32 @@ game.input.on('action', () => actions.fire(0));
 game.input.on('action2', () => actions.fire(1));
 game.input.on('menu', openSettings);
 
-if (import.meta.env.DEV) Object.assign(window, { game, sound });
+if (import.meta.env.DEV) Object.assign(window, { game, sound, diag });
 
 // main loop
 let last = performance.now();
 let cost = 8, slowFor = 0, fastFor = 0, playFor = 0;
 function frame(now: number) {
-  const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
+  const raw = now - last;
+  const dt = Math.min(0.05, Math.max(0, raw / 1000));
   last = now;
   const t0 = performance.now();
+  diag.begin();
   game.update(dt);
+  diag.lap('update');
   game.render(dt);
+  diag.lap('rest');
+  const spent = performance.now() - t0;
+  diag.end(raw, spent);
   // auto quality: step down when frames get expensive, back up when there is headroom
-  cost += (performance.now() - t0 - cost) * 0.05;
+  cost += (spent - cost) * 0.05;
   playFor = game.playing ? playFor + dt : 0;
   // the first seconds are always heavier (floor generation, JIT warm-up): never judge them
   if (game.playing && !document.hidden && playFor > 8) {
     slowFor = cost > 13 ? slowFor + dt : 0;
     fastFor = cost < 5 ? fastFor + dt : 0;
-    if (slowFor > 3 && game.quality > 0) { game.quality--; slowFor = 0; game.resize(); game.render(0); game.particles.cap = game.quality ? 600 : 250; }
-    if (fastFor > 20 && game.quality < 2) { game.quality++; fastFor = 0; game.resize(); game.render(0); game.particles.cap = 600; }
+    if (slowFor > 3 && game.quality > 0) { diag.event('quality', { to: game.quality - 1, cost: Math.round(cost * 10) / 10 }); game.quality--; slowFor = 0; game.resize(); game.render(0); game.particles.cap = game.quality ? 600 : 250; }
+    if (fastFor > 20 && game.quality < 2) { diag.event('quality', { to: game.quality + 1, cost: Math.round(cost * 10) / 10 }); game.quality++; fastFor = 0; game.resize(); game.render(0); game.particles.cap = 600; }
   }
   requestAnimationFrame(frame);
 }
@@ -168,6 +178,7 @@ showTitle(ui).then(() => {
   sound.unlock().then(applySettings);
   applySettings();
   game.playing = true;
+  diag.event('play', { auto: game.autoplay ? 1 : 0 });
   hud.show(true);
   actions.show(true);
   const src = matchMedia('(pointer: coarse)').matches ? 'tip.moveTouch' : navigator.getGamepads?.().some(Boolean) ? 'tip.movePad' : 'tip.moveKeys';

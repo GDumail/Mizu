@@ -1,5 +1,21 @@
 [
   {
+    "version": "1.1.0",
+    "title": "Diagnostics journal",
+    "changes": [
+      "New Diagnostics section in the settings: Mizu keeps a light journal of how it runs on this device (the last 15 minutes) and exports it as a file to send when something feels wrong",
+      "On the phone the journal opens the share sheet with the file (mail, Drive, messages, save to files...); on the web it downloads; if neither works it is copied to the clipboard",
+      "Every second it records the frame rate, frame intervals and janks, the average cost of each part of the frame (floor, decor, koi drawing, water, surface, lily pads, sky, glows, particles...), their peaks, and a snapshot of the game (area, quality, view size, zoom, level, number of koi and particles, auto play, held time, meditation, teleport, season / weather / light, memory used)",
+      "Every slow frame is kept in detail with the cost of each of its parts and what happened in it",
+      "Notable events are logged: launch, play, koi chosen and its effects, abilities (and whether auto play cast them), held time, teleports, captures, level-ups, area changes, carrier currents, quality steps, long main-thread tasks, errors, the app going to the background and back, window resizes",
+      "Work done between frames is counted too: floor chunks arriving from the workers and their cost, floor chunks and decor tiles built on the main thread",
+      "The file starts with the device (platform, browser, screen, pixel ratio, cores, memory, GPU) and a digest of the whole recording",
+      "Nothing personal is recorded: no save content and no position history",
+      "Added the official Capacitor Filesystem and Share plugins for the export",
+      "Translated in French and English"
+    ]
+  },
+  {
     "version": "1.0.1",
     "title": "Smooth captures with time abilities and big koi",
     "changes": [

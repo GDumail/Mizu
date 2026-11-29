@@ -575,3 +575,7 @@ button { font: inherit; color: inherit; }
   .top-right > :nth-child(4) { grid-area: set; }
   .capt, .cap, .cap.on { top: calc(var(--pad) + var(--top-r) + var(--btn) * 2 + 24px); }
 }
+
+/* ---------- settings: diagnostics journal ---------- */
+.diag-note { margin: 0 0 10px; font-size: 12px; line-height: 1.45; color: var(--ink-2); }
+.btns.one { grid-template-columns: minmax(0, 1fr); }

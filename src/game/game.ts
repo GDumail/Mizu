@@ -20,6 +20,7 @@ import { Sky } from './world/sky';
 import { NightLife } from './world/nightlife';
 import { Fauna, type FaunaCtx } from './world/fauna';
 import { haptic, type Feel } from '../core/haptics';
+import { diag } from '../core/diag';
 import type { Stats } from '../save/save';
 
 interface Fish { body: KoiBody; genome: KoiGenome; species: Species; sprite: KoiSprite; depth: number; baseDepth: number; kissT: number; wakeAcc?: number; crestAcc?: number }
@@ -113,6 +114,17 @@ export class Game implements ActiveHost {
   quality = 2;
 
   constructor(public save: SaveData, public hud: Hud) {
+    diag.state = () => {
+      const v = this.view, p = this.player?.body;
+      return {
+        play: this.playing ? 1 : 0, paused: this.paused ? 1 : undefined, biome: this.biome, q: this.quality,
+        view: `${v.w}x${v.h}`, zoom: Math.round(this.shownZoom * 100) / 100,
+        lvl: this.owned?.level, speed: p ? Math.round(p.speed) : undefined, npcs: this.npcs.length, fx: this.particles.list.length,
+        auto: this.autoplay ? 1 : undefined, timeK: this.timeK < 1 ? Math.round(this.timeK * 100) / 100 : undefined,
+        med: this.med > 0.02 ? Math.round(this.med * 100) / 100 : undefined, tp: this.tp ? 1 : undefined,
+        world: `${this.env.season}/${this.env.weatherKind}/${Math.round(this.env.daylight * 100) / 100}`,
+      };
+    };
     this.cv = document.getElementById('game') as HTMLCanvasElement;
     this.ctx = this.cv.getContext('2d', { alpha: false })!;
     this.input = new Input(this.cv);
@@ -144,6 +156,7 @@ export class Game implements ActiveHost {
     const body = new KoiBody(prev?.x ?? this.save.pos.x, prev?.y ?? this.save.pos.y, prev?.heading ?? -Math.PI / 2, this.playerLength(o.level, genome));
     body.aspect = aspectFor(sizeFactor(o.level));
     this.player = { body, genome, species, sprite: new KoiSprite(), depth: 0.32, baseDepth: 0.3, kissT: 3 };
+    diag.event('koi', { r: species.rarity, lvl: o.level, len: Math.round(body.length), fx: [...effectsOf(species).map(e => e.id), ...(o.bonus ? [o.bonus] : [])] });
     this.zoom = 1 / sizeFactor(o.level);
     const bonus = o.bonus ? EFFECT_BY_ID.get(o.bonus) : undefined;
     const effects = bonus ? [...effectsOf(species), bonus] : effectsOf(species);
@@ -270,6 +283,7 @@ export class Game implements ActiveHost {
   useActive(i: number) {
     const a = this.actives[i];
     if (!a || a.cd > 0 || !this.playing || this.paused || this.tp) return false;
+    diag.event('ability', { id: a.effect.id, auto: this.autoplay && this.time - this.manualT > 2.5 ? 1 : 0 });
     a.effect.active!.use(this, a.power);
     a.cd = a.effect.active!.cd;
     this.buzz('light');
@@ -314,6 +328,7 @@ export class Game implements ActiveHost {
   get teleporting() { return !!this.tp; }
 
   private startTeleport(nx: number, ny: number, far: boolean) {
+    diag.event('teleport', { far: far ? 1 : 0, d: Math.round(Math.hypot(nx - this.player.body.x, ny - this.player.body.y)) });
     const p = this.player.body;
     const dist = Math.hypot(nx - p.x, ny - p.y);
     this.tp = {
@@ -454,6 +469,7 @@ export class Game implements ActiveHost {
 
   slowWorld(factor: number, seconds: number) {
     this.fx.slowT = seconds; this.fx.slowK = factor;
+    diag.event('timeHeld', { k: factor, s: Math.round(seconds * 10) / 10 });
     const p = this.player.body;
     for (let i = 0; i < 3; i++) setTimeout(() => this.surface.ripple(p.x, p.y, p.length * (2.4 - i * 0.6), 1, 2.2), i * 200);
     sound.chime(false);
@@ -537,6 +553,7 @@ export class Game implements ActiveHost {
       this.particles.burst(p.px[6], p.py[6], 26, p.length * 2.2, [255, 236, 170], 1);
       for (let i = 0; i < 3; i++) setTimeout(() => this.surface.ripple(p.x, p.y, p.length * (0.6 + i * 0.35), 1, 1.8), i * 180);
       sound.levelUp();
+      diag.event('levelUp', { lvl: o.level });
     }
     this.refreshHud();
     return up;
@@ -618,6 +635,7 @@ export class Game implements ActiveHost {
     this.time += dt;
     this.input.update();
     this.env.update(dt);
+    diag.lap('env');
     if (this.playing) this.save.playTime += dt;
 
     const p = this.player.body;
@@ -657,6 +675,7 @@ export class Game implements ActiveHost {
       const d = dominant(this.biomeW);
       if (d !== this.biome && this.biomeW[d] > 0.6) {
         this.biome = d;
+        diag.event('biome', { b: d });
         if (this.playing) { this.onBiome?.(d); if (!this.stats.biomes.includes(d)) this.stats.biomes.push(d); }
       }
     }
@@ -682,10 +701,12 @@ export class Game implements ActiveHost {
     if (this.playing && Math.abs(p.turnVel - prevTurn) > 0.12 && Math.abs(p.turnVel) > 2.2 && spd > 0.3) sound.swish(spd);
     if (this.playing && Math.random() < dt * 0.08) sound.bubble();
 
+    diag.lap('player');
     const tkWant = this.fx.slowT > 0 ? this.fx.slowK : 1;
     this.timeK = damp(this.timeK, tkWant, tkWant < this.timeK ? 5 : 2, dt);
     if (Math.abs(this.timeK - tkWant) < 0.002) this.timeK = tkWant;
     this.updateNpcs(dt * this.timeK, dt, sf, p.speed / (64 * sf * lvSpeed * this.mods.speed));
+    diag.lap('npcs');
     this.emitRarityFx(this.player, dt);
     this.particles.update(dt);
 
@@ -769,7 +790,7 @@ export class Game implements ActiveHost {
     const w = jetAt(b.x, b.y);
     if (b === this.player.body) {
       const inside = w > 0.5;
-      if (inside && !this.inJet && this.playing) { this.onJet?.(); this.stats.jets++; this.buzz('medium'); }
+      if (inside && !this.inJet && this.playing) { diag.event('jet'); this.onJet?.(); this.stats.jets++; this.buzz('medium'); }
       this.inJet = inside;
     }
     if (w < 0.02) return;
@@ -1082,6 +1103,7 @@ export class Game implements ActiveHost {
 
   private capture(n: Npc) {
     n.dying = true; n.captured = true; n.progress = 1;
+    diag.event('capture', { r: n.species.rarity, auto: this.autoplay && this.time - this.manualT > 2.5 ? 1 : 0, held: this.timeK < 0.9 ? 1 : 0 });
     const s = n.species, r = s.rarity, b = n.body;
     const col = rarityRGB[r];
     const mid = Math.floor(BODY_MID);
@@ -1126,8 +1148,10 @@ export class Game implements ActiveHost {
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
     this.floor.draw(ctx, v, this.time);
+    diag.lap('floor');
     this.decor.quality = this.quality;
     this.decor.drawFloor(ctx, v, env, this.time);
+    diag.lap('decorFloor');
     const fc: FaunaCtx = {
       v, env, time: this.time, dt, player: this.player.body, surface: this.surface,
       koi: [this.player.body, ...this.npcs.filter(n => !n.dying).map(n => n.body)],
@@ -1143,6 +1167,7 @@ export class Game implements ActiveHost {
       swish: () => { if (this.playing) { sound.swish(0.35); this.buzz('light'); } },
     };
     this.fauna.drawFloor(ctx, fc);
+    diag.lap('faunaFloor');
 
     // every biome has its own water: clearer over shallows, milky, golden, dark... (see WATER)
     const wl = waterLook(this.floorW);
@@ -1166,12 +1191,14 @@ export class Game implements ActiveHost {
     for (let y = -T + cy; y < v.h; y += T) for (let x = -T + cx; x < v.w; x += T) ctx.drawImage(this.clouds, Math.round(x), Math.round(y), T, T);
     ctx.globalAlpha = 1;
 
+    diag.lap('water');
     const look = { water: pal.water, depthTint: 0, light: 1, time: this.time };
     const fishes: Fish[] = [...this.npcs, this.player].sort((a, b) => b.depth - a.depth);
     for (const f of fishes) {
       look.depthTint = (0.05 + f.depth * 0.45) * (f.genome.glow ? 0.5 : 1);
       rasterizeKoi(f.sprite, f.body, f.genome, v, look);
     }
+    diag.lap('koiRaster');
     const fadeOf = (f: Fish) => ('fade' in f ? (f as Npc).fade * ((f as Npc).spirit ? 0.42 + 0.1 * Math.sin(this.time * 1.4 + f.body.x * 0.01) : 1) : 1);
     for (const f of fishes) {
       const s = f.sprite;
@@ -1188,13 +1215,18 @@ export class Game implements ActiveHost {
       ctx.drawImage(s.canvas, 0, 0, s.w, s.h, s.ox, s.oy, s.w, s.h);
     }
     ctx.globalAlpha = 1;
+    diag.lap('koiDraw');
     this.decor.drawHigh(ctx, v, env, this.time);
+    diag.lap('decorHigh');
     this.fauna.drawWater(ctx, fc);
+    diag.lap('faunaWater');
     this.drawCurrentVeil(ctx, v);
+    diag.lap('veil');
 
     this.surface.pads = this.lilies.lastDraws.map(d => ({ x: d.x + d.s.width / 2, y: d.y + d.s.height / 2, r: d.r }));
     this.surface.update(dt, v, env, this.time);
     this.surface.draw(ctx, v, env, this.time);
+    diag.lap('surface');
     this.drawCaptureRings(ctx, v);
     if (this.med > 0.02) {
       // the breath: soft rings swelling as the koi breathes in, settling as it breathes out
@@ -1211,6 +1243,7 @@ export class Game implements ActiveHost {
       ctx.globalAlpha = 1;
     }
     this.drawSenseMarkers(ctx, v);
+    diag.lap('rings');
 
     const pb = this.player.body;
     const psx = (pb.x - v.camX) * v.ppu + v.w / 2, psy = (pb.y - v.camY) * v.ppu + v.h / 2;
@@ -1218,12 +1251,16 @@ export class Game implements ActiveHost {
     const msx = (pb.px[mid] - v.camX) * v.ppu + v.w / 2, msy = (pb.py[mid] - v.camY) * v.ppu + v.h / 2;
     const pr = pb.length * v.ppu * 0.3;
     this.lilies.draw(ctx, v, env, this.time, dt, [{ x: psx, y: psy, r: pr }, { x: msx, y: msy, r: pr }]);
+    diag.lap('lilies');
     this.fauna.drawPads(ctx, fc);
     this.fauna.drawSky(ctx, fc);
+    diag.lap('faunaSky');
     this.decor.drawAir(ctx, v, env, this.time, dt, this.surface);
     this.sky.drawCloudShadows(ctx, v, env, this.time);
+    diag.lap('decorAir');
 
     this.surface.drawAir(ctx);
+    diag.lap('rain');
 
     if (w.fog > 0.02) {
       const ft = 128 * 3;
@@ -1260,13 +1297,18 @@ export class Game implements ActiveHost {
       ctx.globalAlpha = 1;
     }
     // the sky on the water: moon, stars, aurora, rainbow, golden hours
+    diag.lap('overlays');
     this.sky.draw(ctx, v, env, this.time, dt, this.lilies.lastDraws);
+    diag.lap('sky');
     // auras glow through the night
     this.drawAuras(ctx, v, fishes, fadeOf, 1 - env.daylight);
     this.surface.drawGlow(ctx, v, this.time);
     this.decor.drawGlow(ctx, v, env, this.time, dt);
+    diag.lap('glow');
     this.nightlife.draw(ctx, v, env, this.time, dt, this.player.body, this.npcs.map(n => n.body), this.floorW, this.particles);
+    diag.lap('nightlife');
     this.fauna.drawGlow(ctx, fc);
+    diag.lap('faunaGlow');
     // moonlight spirits: a pale halo, and motes of light drifting off them
     ctx.globalCompositeOperation = 'lighter';
     for (const n of this.npcs) {
@@ -1283,7 +1325,9 @@ export class Game implements ActiveHost {
       }
     }
     ctx.globalCompositeOperation = 'source-over';
+    diag.lap('spirits');
     this.particles.draw(ctx, v);
+    diag.lap('particles');
     // far warps: a water veil hides the skipped middle of the journey
     if (this.tp?.ph === 1 && this.tp.far) {
       const u = clamp(this.tp.t / this.tp.dur, 0, 1);

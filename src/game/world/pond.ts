@@ -1,3 +1,4 @@
+import { diag } from '../../core/diag';
 import { fbm, mulberry32, smoothstep, TAU, type RGB } from '../../core/math';
 import type { View } from '../koi/render';
 import { biomeAt, type BiomeW } from './biomes';
@@ -63,15 +64,18 @@ export class PondFloor {
           this.pending.delete(key);
           this.idle.push(w);
           const have = this.cache.get(key);
+          const t0 = performance.now();
           if (!have || have.q !== q) this.cache.set(key, this.finish(cx, cy, q, px));
+          diag.count('chunkIn'); diag.count('chunkInMs', performance.now() - t0);
         };
-        w.onerror = () => { this.workers = []; this.idle = []; this.pending.clear(); };
+        w.onerror = e => { diag.event('error', { msg: 'floor worker: ' + (e.message || 'failed') }); this.workers = []; this.idle = []; this.pending.clear(); };
         this.workers.push(w); this.idle.push(w);
       }
     } catch { this.workers = []; this.idle = []; }
   }
 
   private build(cx: number, cy: number, ppu: number): Chunk {
+    diag.count('floorSync');
     return this.finish(cx, cy, ppu, floorPixels(cx, cy, ppu));
   }
 

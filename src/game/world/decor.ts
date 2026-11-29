@@ -1,3 +1,4 @@
+import { diag } from '../../core/diag';
 import { fbm, hash2, mix, smoothstep, TAU, vnoise, type RGB } from '../../core/math';
 import type { View } from '../koi/render';
 import { biomeAt, KC, kelpAnchor, SAKURA_CELL, sakuraTree, type BiomeId, type BiomeW } from './biomes';
@@ -459,6 +460,7 @@ export class BiomeDecor {
       // a visible hole is filled right away; outdated or off-screen tiles wait for spare time
       if (!(visible && !e) && performance.now() - t0 > 3) continue;
       cache.set(key, { cv: build(tx, ty, T), lvl });
+      diag.count('tile');
     }
     for (let ty = r0; ty <= r1; ty++) for (let tx = c0; tx <= c1; tx++) {
       const e = cache.get(tx + ',' + ty);
