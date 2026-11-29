@@ -4,6 +4,8 @@ import { BIOMES, biomeAt, SHADERS, type BiomeW } from './biomes';
 import { PixelLayer } from './surface';
 
 export const CHUNK = 192;
+/** floor chunks are smaller so one rebuild never costs more than a few milliseconds */
+const FC = 96;
 /** 1 = the floor stays aligned with the world (biomes, currents and visuals always match) */
 export const FLOOR_PARALLAX = 1;
 
@@ -13,25 +15,23 @@ const MOSS: RGB = [118, 140, 88];
 const PEBBLES: RGB[] = [[170, 166, 156], [140, 132, 120], [196, 184, 160], [120, 118, 116], [178, 150, 120]];
 const ROCK: RGB = [128, 128, 124];
 
-interface Chunk { canvas: HTMLCanvasElement; plants: Plant[] }
+interface Chunk { canvas: HTMLCanvasElement; plants: Plant[]; q: number }
 interface Plant { x: number; y: number; h: number; blades: number; seed: number; hue: number }
 
 /** Infinite procedural pond floor rendered in pixel-art chunks. */
 export class PondFloor {
   private cache = new Map<string, Chunk>();
-  private bucket = -1;
-  private budget = 0;
 
   private quant(ppu: number) { return Math.pow(1.08, Math.round(Math.log(ppu) / Math.log(1.08))); }
 
   private build(cx: number, cy: number, ppu: number): Chunk {
-    const size = Math.ceil(CHUNK * ppu);
+    const size = Math.ceil(FC * ppu);
     const cv = document.createElement('canvas');
     cv.width = cv.height = size;
     const ctx = cv.getContext('2d')!;
     const img = ctx.createImageData(size, size);
     const d = img.data;
-    const x0 = cx * CHUNK, y0 = cy * CHUNK;
+    const x0 = cx * FC, y0 = cy * FC;
     const inv = 1 / ppu;
     const PEB = 7;   // pebble cell size
     const RCK = 64;  // rock cell size
@@ -132,9 +132,9 @@ export class PondFloor {
     // swaying plants anchored in this chunk
     const rnd = mulberry32((cx * 73856093) ^ (cy * 19349663));
     const plants: Plant[] = [];
-    const np = Math.floor(rnd() * 6);
+    const np = Math.floor(rnd() * 1.6); // smaller chunks: same plant density as before
     for (let i = 0; i < np; i++) {
-      const px = x0 + rnd() * CHUNK, py = y0 + rnd() * CHUNK;
+      const px = x0 + rnd() * FC, py = y0 + rnd() * FC;
       const bw = biomeAt(px, py, {} as BiomeW);
       if (bw.stream > 0.3) continue; // the current keeps streams clear
       const kelp = bw.deep > 0.5;
@@ -142,31 +142,35 @@ export class PondFloor {
       const cl = (kelp ? 3 : 1) + Math.floor(rnd() * 3);
       for (let j = 0; j < cl; j++) plants.push({ x: px + (rnd() - 0.5) * 20, y: py + (rnd() - 0.5) * 20, h: kelp ? 30 + rnd() * 28 : 10 + rnd() * 16, blades: 3 + Math.floor(rnd() * 4), seed: rnd() * 100, hue: kelp ? -0.6 : rnd() });
     }
-    return { canvas: cv, plants };
+    return { canvas: cv, plants, q: ppu };
   }
 
   /** Draw floor + plants. Builds at most a couple of chunks per frame to avoid hitches. */
   draw(ctx: CanvasRenderingContext2D, v: View, time: number) {
+    // Zoom changes (level-ups) no longer wipe the cache: chunks built at the previous zoom keep being
+    // drawn (scaled) while fresh ones are rebuilt within a small time budget, so nothing hitches.
     const q = this.quant(v.ppu);
-    if (q !== this.bucket) { this.cache.clear(); this.bucket = q; }
-    this.budget = 2;
+    const t0 = performance.now();
+    let staleRebuilds = 1;
     const camX = v.camX * FLOOR_PARALLAX, camY = v.camY * FLOOR_PARALLAX;
     const P = v.ppu;
     const halfW = v.w / 2 / P, halfH = v.h / 2 / P;
-    const c0 = Math.floor((camX - halfW) / CHUNK), c1 = Math.floor((camX + halfW) / CHUNK);
-    const r0 = Math.floor((camY - halfH) / CHUNK), r1 = Math.floor((camY + halfH) / CHUNK);
+    const c0 = Math.floor((camX - halfW) / FC), c1 = Math.floor((camX + halfW) / FC);
+    const r0 = Math.floor((camY - halfH) / FC), r1 = Math.floor((camY + halfH) / FC);
     const plants: Plant[] = [];
     for (let cy = r0; cy <= r1; cy++) for (let cx = c0; cx <= c1; cx++) {
       const key = cx + ',' + cy;
       let ch = this.cache.get(key);
-      if (!ch && this.budget-- > 0) { ch = this.build(cx, cy, q); this.cache.set(key, ch); }
-      const sx = Math.round((cx * CHUNK - camX) * P + v.w / 2), sy = Math.round((cy * CHUNK - camY) * P + v.h / 2);
-      const ex = Math.round(((cx + 1) * CHUNK - camX) * P + v.w / 2), ey = Math.round(((cy + 1) * CHUNK - camY) * P + v.h / 2);
+      const elapsed = performance.now() - t0;
+      if (!ch && (elapsed < 6 || this.cache.size === 0)) { ch = this.build(cx, cy, q); this.cache.set(key, ch); }
+      else if (ch && ch.q !== q && staleRebuilds > 0 && elapsed < 3) { staleRebuilds--; ch = this.build(cx, cy, q); this.cache.set(key, ch); }
+      const sx = Math.round((cx * FC - camX) * P + v.w / 2), sy = Math.round((cy * FC - camY) * P + v.h / 2);
+      const ex = Math.round(((cx + 1) * FC - camX) * P + v.w / 2), ey = Math.round(((cy + 1) * FC - camY) * P + v.h / 2);
       if (ch) { ctx.drawImage(ch.canvas, sx, sy, ex - sx, ey - sy); plants.push(...ch.plants); }
       else { ctx.fillStyle = '#9c9878'; ctx.fillRect(sx, sy, ex - sx, ey - sy); }
     }
     // evict far chunks
-    if (this.cache.size > 80) {
+    if (this.cache.size > 160) {
       for (const k of this.cache.keys()) {
         const [x, y] = k.split(',').map(Number);
         if (x < c0 - 3 || x > c1 + 3 || y < r0 - 3 || y > r1 + 3) this.cache.delete(k);

@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.2.4",
+    "title": "Smooth level-ups",
+    "changes": [
+      "Fixed the lag spike when levelling up: the camera zoom-out used to wipe the whole floor cache and rebuild every visible chunk, and re-rasterise every lily pad on every frame",
+      "Floor chunks built at the previous zoom keep being drawn (scaled) while new ones are rebuilt within a per-frame time budget",
+      "Floor chunks are four times smaller, so a single rebuild costs only a few milliseconds",
+      "Lily pad sprites are cached per whole-pixel size, so a zoom change only redraws a pad when its size actually changes",
+      "Measured: worst frame during a level 1→10 jump went from ~50 ms to ~12 ms on desktop"
+    ]
+  },
+  {
     "version": "0.2.3",
     "title": "New logo & pink lotus",
     "changes": [

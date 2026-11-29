@@ -325,8 +325,9 @@ export class LilyPads {
   }
 
   private sprite(p: Pad, ppu: number, pad: RGB, dark: RGB, flowerCol: RGB | null): HTMLCanvasElement {
-    const R = Math.max(2, p.r * ppu);
-    const key = `${p.id}|${R.toFixed(1)}|${pad.map(c => c | 0).join()}|${flowerCol ? flowerCol.map(c => c | 0).join() : '-'}`;
+    // whole-pixel radius: a zoom change only re-rasterises a pad when its size really changes
+    const R = Math.max(2, Math.round(p.r * ppu));
+    const key = `${p.id}|${R}|${pad.map(c => c | 0).join()}|${flowerCol ? flowerCol.map(c => c | 0).join() : '-'}`;
     let cv = this.cache.get(key);
     if (cv) return cv;
     const size = Math.ceil(R * 2 + 4);
