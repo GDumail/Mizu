@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.5.1",
+    "title": "Luck comes from your koi only",
+    "changes": [
+      "The odds of meeting rare koi no longer depend on where you swim: the hidden bonuses for the distance from home (up to +0.5 luck) and for some areas (up to +0.3 in the ruins and the crystal cave) are gone",
+      "Only your koi's luck skills change the odds now; without any, a legendary is 15 in ten thousand koi and a mythic 1 in ten thousand, everywhere in the pond"
+    ]
+  },
+  {
     "version": "1.5.0",
     "title": "Rare koi are rare again",
     "changes": [

@@ -6,9 +6,8 @@ export type BiomeW = Record<BiomeId, number>;
 
 const W = (o: Partial<BiomeW>): BiomeW => Object.fromEntries(BIOMES.map(b => [b, o[b] ?? 0])) as BiomeW;
 
-/** Lily pad density (none over beaches and the deep or dark biomes) and rarity luck per biome. */
+/** Lily pad density (none over beaches and the deep or dark biomes). */
 export const PAD_MUL: BiomeW = W({ garden: 1, temple: 1.3, ruins: 0.55, bamboo: 0.5, zen: 0.12, sakura: 0.6, lotus: 2, village: 0.22, mangrove: 0.35, frost: 0.15 });
-export const LUCK_MUL: BiomeW = W({ garden: 1, stream: 1.1, temple: 1.25, ruins: 1.6, bamboo: 1.1, deep: 1.35, reef: 1.4, beach: 1.05, zen: 1.2, sakura: 1.25, kelp: 1.3, lotus: 1.15, crystal: 1.6, village: 1.5, mangrove: 1.2, frost: 1.3, victoria: 1.2 });
 
 /**
  * How the water looks over each biome: `clear` whitens the water filter, `veil` thins the water

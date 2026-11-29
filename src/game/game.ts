@@ -12,7 +12,7 @@ import { defaultMods, EFFECT_BY_ID, EFFECTS, effectPower, effectsOf, type Active
 import { Particles } from './particles';
 import { aspectFor, BASE_LEN, expToNext, MAX_LEVEL, sizeFactor, speedFactor, WILD_SIZE } from './progression';
 import { Environment, newEnv, WEATHERS, type WeatherKind } from './world/environment';
-import { biomeAt, jetAt, jetFlow, streamAt, waterLook, dominant, LUCK_MUL, streamFlow, weighted, type BiomeId, type BiomeW } from './world/biomes';
+import { biomeAt, jetAt, jetFlow, streamAt, waterLook, dominant, streamFlow, type BiomeId, type BiomeW } from './world/biomes';
 import { Caustics, noiseTile, PondFloor } from './world/pond';
 import { LilyPads, Surface } from './world/surface';
 import { BiomeDecor } from './world/decor';
@@ -1091,10 +1091,8 @@ export class Game implements ActiveHost {
   private spawnNpc(p: KoiBody, viewR: number, _sf: number, forced?: ReturnType<typeof rollRarity>): Npc {
     const a = this.rng() * TAU, d = viewR * (1.05 + this.rng() * 0.5);
     const x = p.x + Math.cos(a) * d, y = p.y + Math.sin(a) * d;
-    // the pond grows a little more generous the further you wander from home, and in some areas;
-    // these add to the koi's luck (they no longer multiply it)
-    const far = Math.hypot(x, y);
-    const luck = this.mods.luck + 0.5 * Math.min(1, far / 25000) + (weighted(biomeAt(x, y, {} as BiomeW), LUCK_MUL) - 1) * 0.5;
+    // the odds only depend on the koi's own luck (not on the place)
+    const luck = this.mods.luck;
     // under a bright moon, very rarely, a spirit koi: translucent, glowing, of a rare kind
     const w = this.env.weather;
     const moonlit = 1 - this.env.daylight > 0.6 && this.sky.moonFullness(this.env) > 0.45 && w.cloud < 0.5 && w.rain < 0.1;
