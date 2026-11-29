@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.2.10",
+    "title": "Finer logo",
+    "changes": [
+      "The logo is now rendered at twice the resolution with the exact same composition: finer pixels and much more detail on the koi, fins, wake, lily pad and pond floor, closer to the in-game look (adaptive Android icon, legacy/round icons, web and maskable icons, splash screen)"
+    ]
+  },
+  {
     "version": "0.2.9",
     "title": "Cleaner koi sheet",
     "changes": [
