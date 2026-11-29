@@ -18,6 +18,7 @@ import { biomeAt, waterLook, dominant, LUCK_MUL, streamFlow, weighted, type Biom
 import { Caustics, noiseTile, PondFloor } from './world/pond';
 import { LilyPads, Surface } from './world/surface';
 import { BiomeDecor } from './world/decor';
+import { Sky } from './world/sky';
 
 interface Fish { body: KoiBody; genome: KoiGenome; species: Species; sprite: KoiSprite; depth: number; baseDepth: number; kissT: number; wakeAcc?: number; crestAcc?: number }
 interface Npc extends Fish {
@@ -44,6 +45,7 @@ export class Game implements ActiveHost {
   surface = new Surface();
   lilies = new LilyPads();
   decor = new BiomeDecor();
+  sky = new Sky();
   particles = new Particles();
   clouds = noiseTile(128, 5, 3, [18, 44, 52], 0.5, 0.72);
   fogTex = noiseTile(128, 9, 2.5, [236, 242, 242], 0.3, 0.78);
@@ -999,6 +1001,7 @@ export class Game implements ActiveHost {
     const pr = pb.length * v.ppu * 0.3;
     this.lilies.draw(ctx, v, env, this.time, dt, [{ x: psx, y: psy, r: pr }, { x: msx, y: msy, r: pr }]);
     this.decor.drawAir(ctx, v, env, this.time, dt, this.surface);
+    this.sky.drawCloudShadows(ctx, v, env, this.time);
 
     this.surface.drawAir(ctx);
 
@@ -1021,6 +1024,8 @@ export class Game implements ActiveHost {
       ctx.fillRect(0, 0, v.w, v.h);
       ctx.globalCompositeOperation = 'source-over';
     }
+    // the sky on the water: moon, stars, aurora, rainbow, golden hours
+    this.sky.draw(ctx, v, env, this.time, dt, this.lilies.lastDraws);
     // auras glow through the night
     this.drawAuras(ctx, v, fishes, fadeOf, 1 - env.daylight);
     this.surface.drawGlow(ctx, v, this.time);

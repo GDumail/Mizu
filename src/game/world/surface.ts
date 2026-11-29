@@ -384,6 +384,8 @@ export class LilyPads {
   private shadows = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
   private chunkPads = new Map<string, Pad[]>();
   private fade = new Map<number, number>();
+  /** pads drawn last frame (sprite and position), so reflections can avoid them */
+  lastDraws: { s: HTMLCanvasElement; x: number; y: number }[] = [];
 
   private padsFor(cx: number, cy: number): Pad[] {
     const key = cx + ',' + cy;
@@ -679,6 +681,7 @@ export class LilyPads {
     }
     for (const d of draws) { ctx.globalAlpha = d.vis; ctx.drawImage(this.shadowOf(d.s), d.x + d.so, d.y + Math.round(d.so * 1.3)); }
     for (const d of draws) { ctx.globalAlpha = d.a; ctx.drawImage(d.s, d.x, d.y); }
+    this.lastDraws = draws;
     ctx.globalAlpha = 1;
     if (this.fade.size > 2000) this.fade.clear();
   }

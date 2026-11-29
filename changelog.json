@@ -1,5 +1,20 @@
 [
   {
+    "version": "0.11.0",
+    "title": "The sky on the water",
+    "changes": [
+      "The moon is reflected on the water at night, trembling on the ripples with a soft halo and glints of moonlight around it",
+      "The moon has phases over an 8-day cycle (new, crescent, half, gibbous, full), with faint earthshine on its dark side",
+      "Stars are reflected too, twinkling, a few brighter ones as little crosses",
+      "Winter clear nights bring an aurora: slow curtains of green and violet light folding across the water",
+      "A rainbow appears on the water after the rain, then fades after a minute or so",
+      "Golden hours: warm light rakes the water at sunrise (from the right) and sunset (from the left)",
+      "At dawn, long shafts of sunlight fan out across the pond",
+      "Cloud shadows slide over the pond on cloudy days",
+      "Reflections stop at the lily pads and follow the viewer, not the world, like real reflections"
+    ]
+  },
+  {
     "version": "0.10.0",
     "title": "Mangrove, frozen lake, giant water lilies",
     "changes": [
