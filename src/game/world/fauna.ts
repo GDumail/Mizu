@@ -15,7 +15,8 @@ interface Crab { x: number; y: number; dir: number; walk: number; pause: number;
 interface Frog { state: 0 | 1 | 2; t: number; x: number; y: number; tx: number; ty: number; face: number; back: number }
 interface Dragonfly { x: number; y: number; tx: number; ty: number; hover: number; h: number; col: RGB; ph: number }
 interface Kingfisher { x: number; y: number; vx: number; vy: number; state: number; t: number; dive: number; s: number }
-interface Heron { x: number; y: number; a: number; t: number }
+/** world position; flies straight on (a gentle drift), beats its wings in bouts, then glides */
+interface Heron { x: number; y: number; a: number; t: number; ph: number; amp: number; flap: boolean; next: number; turn: number }
 interface Jelly { x: number; y: number; r: number; ph: number; h: number; fade: number; col: RGB }
 
 /** pond creatures that live around the koi (ambient, they never get in the way) */
@@ -447,27 +448,36 @@ export class Fauna {
     if (!this.heron && this.heronT <= 0) {
       this.heronT = 120 + Math.random() * 140;
       if (day > 0.4 && env.weather.rain < 0.4) {
-        const a = Math.random() * TAU;
-        this.heron = { x: v.w / 2 - Math.cos(a) * v.h, y: v.h / 2 - Math.sin(a) * v.h, a, t: 0 };
+        const a = Math.random() * TAU, r = v.h / v.ppu;
+        this.heron = { x: v.camX - Math.cos(a) * r, y: v.camY - Math.sin(a) * r, a, t: 0, ph: 0, amp: 1, flap: true, next: 1.5 + Math.random() * 2, turn: (Math.random() - 0.5) * 0.08 };
         c.swish();
       }
     }
     const h = this.heron;
     if (h) {
       h.t += dt;
-      h.x += Math.cos(h.a) * 52 * dt; h.y += Math.sin(h.a) * 52 * dt;
-      const frame = Math.floor(((Math.sin(h.t * 1.8) + 1) / 2) * 7.99);
-      const cv = this.heronShadow(frame);
+      // bouts of slow wingbeats, then long glides on still wings
+      h.next -= dt;
+      if (h.next <= 0) { h.flap = !h.flap; h.next = h.flap ? 1.5 + Math.random() * 2.5 : 2 + Math.random() * 3; }
+      h.amp += ((h.flap ? 1 : 0) - h.amp) * Math.min(1, dt * 2.5);
+      // a beat is always finished: the wings settle level, not frozen mid-stroke
+      if (h.flap || h.amp > 0.05 || Math.sin(h.ph) > 0.2) h.ph += dt * TAU * 1.5;
+      h.a += h.turn * dt;
+      const sp = (44 + h.amp * 10) / v.ppu;
+      h.x += Math.cos(h.a) * sp * dt; h.y += Math.sin(h.a) * sp * dt;
+      // wing elevation: down-stroke to up-stroke (seen from below, the span shortens as the wings rise or fall)
+      const lift = h.amp * (Math.sin(h.ph) * 50 + 10);
+      const cv = this.heronShadow(Math.round(lift / 4) * 4);
+      const sx = this.sx(v, h.x), sy = this.sy(v, h.y);
       ctx.save();
-      ctx.translate(Math.round(h.x), Math.round(h.y));
+      ctx.translate(Math.round(sx), Math.round(sy));
       ctx.rotate(h.a);
       ctx.globalAlpha = 0.34 * day;
       ctx.drawImage(cv, -cv.width / 2, -cv.height / 2);
       ctx.restore();
       ctx.globalAlpha = 1;
-      const wx = (h.x - v.w / 2) / v.ppu + v.camX, wy = (h.y - v.h / 2) / v.ppu + v.camY;
-      c.startle(wx, wy, 46);
-      if (Math.hypot(h.x - v.w / 2, h.y - v.h / 2) > v.h * 1.3 && h.t > 3) this.heron = null;
+      c.startle(h.x, h.y, 46);
+      if (Math.hypot(sx - v.w / 2, sy - v.h / 2) > v.h * 1.3 && h.t > 3) this.heron = null;
     }
   }
 
@@ -507,32 +517,38 @@ export class Fauna {
     put(4, 0, 30, 30, 34); put(5, 0, 30, 30, 34);
   }
 
-  /** the heron's shadow seen from below: broad wings (beating slowly), neck folded, legs trailing */
-  private heronShadow(frame: number): HTMLCanvasElement {
-    let cv = this.heronCv.get(frame);
+  /** the heron's shadow seen from below at a wing elevation (degrees): broad wings, neck folded, legs trailing.
+   *  Raised or lowered, the wings are foreshortened (shorter span) and their tips sweep back */
+  private heronShadow(deg: number): HTMLCanvasElement {
+    let cv = this.heronCv.get(deg);
     if (cv) return cv;
     const W = 90, H = 90;
     cv = document.createElement('canvas');
     cv.width = W; cv.height = H;
     const c = cv.getContext('2d')!;
     const img = c.createImageData(W, H);
-    const lift = frame / 7;                     // 0 wings down, 1 up: the span narrows a little
+    const el = deg * Math.PI / 180, fold = Math.abs(Math.sin(el));
+    const span = 40 * Math.cos(el) + 3, sweep = 0.06 + fold * 0.3;
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const u = x - W / 2, w = y - H / 2;        // u forward
+      const aw = Math.abs(w);
       const body = (u / 16) ** 2 + (w / 5) ** 2 < 1;
       const neck = u > 10 && u < 24 && Math.abs(w - Math.sin((u - 10) / 4) * 1.5) < 2.2;
       const head = (u - 25) ** 2 + (w - 1) ** 2 < 6 || (u > 26 && u < 34 && Math.abs(w - 1) < 0.8);
-      const legs = u < -14 && u > -32 && Math.abs(Math.abs(w) - 1.6) < 0.9;
-      const span = 40 - lift * 6, chord = 13 - Math.abs(w) / span * 8;
-      const wing = Math.abs(w) < span && u > -chord * 0.6 + Math.abs(w) * 0.12 && u < chord * 0.5 - Math.abs(w) * 0.05
-        && !(Math.abs(w) > span - 8 && ((Math.floor(u + 40) % 4) === 0));    // ragged primaries
+      const legs = u < -14 && u > -32 && Math.abs(aw - 1.6) < 0.9;
+      // broad, rounded heron wings: a deep chord most of the way out, fingered tips
+      const k = aw / span, chord = 17 * Math.sqrt(Math.max(0, 1 - k ** 4)) + 2;
+      const back = aw * sweep + k * k * fold * 6;  // tips swept back on the stroke
+      const le = 7 - back - (k > 0.35 && k < 0.6 ? 1 : 0);  // the wrist juts forward a little
+      const wing = aw < span && u < le && u > le - chord
+        && !(k > 0.78 && ((Math.floor(u + back + 40) % 4) === 0));    // ragged primaries
       if (body || neck || head || legs || wing) {
         const i = (y * W + x) * 4;
         img.data[i] = 10; img.data[i + 1] = 22; img.data[i + 2] = 28; img.data[i + 3] = 255;
       }
     }
     c.putImageData(img, 0, 0);
-    this.heronCv.set(frame, cv);
+    this.heronCv.set(deg, cv);
     return cv;
   }
 

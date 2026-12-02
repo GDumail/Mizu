@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.6.1",
+    "title": "The heron flies for real",
+    "changes": [
+      "The heron's shadow now crosses the pond itself: it used to be pinned to the screen, so as your koi swam it seemed to slide sideways; now it always moves straight ahead, the way its head points",
+      "The heron beats its wings: slow wingbeats for a couple of seconds, then a long glide on still, outstretched wings, then it beats again; a beat is always finished before the glide, so the wings never freeze mid-stroke",
+      "Seen from below, the wings shorten as they rise and fall and their tips sweep back on the stroke",
+      "Broader, rounded heron wings with fingered tips and a small wrist, instead of thin swept-back blades",
+      "It flies a little faster while beating and slows a touch while gliding, and its path curves very gently"
+    ]
+  },
+  {
     "version": "1.6.0",
     "title": "Rare koi light up from within",
     "changes": [
