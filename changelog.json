@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.9.1",
+    "title": "Empty ripples",
+    "changes": [
+      "Fixed: cells of the water's pattern still filled with light when two of them squeezed together; now only their outlines are drawn, always as thin, and the cells stay empty"
+    ]
+  },
+  {
     "version": "1.9.0",
     "title": "No two alike",
     "changes": [

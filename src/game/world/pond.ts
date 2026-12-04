@@ -226,6 +226,7 @@ export class Caustics {
   constructor() {
     const S = this.size, F = 32, N = 26;
     const rnd = mulberry32(42);
+    const ux = new Float32Array(N), uy = new Float32Array(N);
     const pts = Array.from({ length: N }, () => ({ x: rnd() * S, y: rnd() * S, r: 2 + rnd() * 3.5, p: rnd() * TAU, d: rnd() < 0.5 ? 1 : -1 }));
     for (let f = 0; f < F; f++) {
       const cv = document.createElement('canvas');
@@ -235,22 +236,25 @@ export class Caustics {
       const ph = (f / F) * TAU;
       const cur = pts.map(p => ({ x: p.x + Math.cos(ph * p.d + p.p) * p.r, y: p.y + Math.sin(ph * p.d + p.p) * p.r }));
       for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-        let f1 = 1e9, f2 = 1e9;
         // domain warp keeps the light lines wobbly and organic (periodic in x/y and time)
         const wx = x + Math.sin((y / S) * TAU * 2 + ph) * 1.6, wy = y + Math.sin((x / S) * TAU * 2 - ph) * 1.6;
-        cur.forEach(c => {
-          for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
-            const dx = wx - (c.x + ox * S), dy = wy - (c.y + oy * S);
-            const dd = dx * dx + dy * dy;
-            if (dd < f1) { f2 = f1; f1 = dd; } else if (dd < f2) f2 = dd;
-          }
-        });
-        const e = Math.sqrt(f2) - Math.sqrt(f1);
+        // every cell centre as seen from here, by the shortest way around the tile
+        let near = 0, f1 = 1e9;
+        for (let n = 0; n < N; n++) {
+          const dx = wx - cur[n].x, dy = wy - cur[n].y;
+          ux[n] = dx - Math.round(dx / S) * S; uy[n] = dy - Math.round(dy / S) * S;
+          const dd = ux[n] * ux[n] + uy[n] * uy[n];
+          if (dd < f1) { f1 = dd; near = n; }
+        }
+        // light only on the outline, always as thin: its true distance, to each neighbour's border. Two centres about to
+        // meet share one cell (their border fades): a cell never fills with light
+        let a = 0;
+        for (let n = 0; n < N; n++) {
+          if (n === near) continue;
+          const apart = Math.hypot(ux[n] - ux[near], uy[n] - uy[near]), e = (ux[n] * ux[n] + uy[n] * uy[n] - f1) / (2 * apart + 1e-6);
+          if (e < 1.05) a = Math.max(a, (e < 0.5 ? 1 : 0.4) * smoothstep(2.5, 6, apart));
+        }
         const k = (y * S + x) * 4;
-        let a = e < 0.8 ? 1 : e < 1.7 ? 0.4 : 0;
-        // a cell squeezed by its neighbours used to fill with light on every tile at once:
-        // fade those tiny cells out instead (cells stay empty: only their outlines ripple)
-        a *= smoothstep(1.2, 3.2, Math.sqrt(f1));
         img.data[k] = 235; img.data[k + 1] = 255; img.data[k + 2] = 245; img.data[k + 3] = a * 255;
       }
       ctx.putImageData(img, 0, 0);
