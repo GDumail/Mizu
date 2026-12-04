@@ -25,7 +25,7 @@ const blot = (x: number, y: number, seed: number) => fbm(x + vnoise(y * 1.7, x *
 // to the tip of the snout; the throat sweeps up to meet it in an S, leaving a thin, almost flat snout.
 // From above the oval of the body simply goes on to its end
 const SHAPE = [
-  [-0.445, 0.002, 0.002, 0.001], [-0.425, 0.012, 0.012, 0.007], [-0.395, 0.02, 0.02, 0.013], [-0.35, 0.03, 0.031, 0.022], [-0.24, 0.05, 0.052, 0.045],
+  [-0.435, 0.002, 0.002, 0.001], [-0.42, 0.0065, 0.0065, 0.006], [-0.395, 0.012, 0.012, 0.0115], [-0.35, 0.021, 0.0215, 0.0205], [-0.24, 0.046, 0.048, 0.044],
   [-0.1, 0.067, 0.08, 0.072], [0.04, 0.072, 0.107, 0.089], [0.13, 0.071, 0.12, 0.094], [0.2, 0.069, 0.121, 0.0925], [0.26, 0.068, 0.108, 0.0875],
   [0.31, 0.067, 0.083, 0.0805], [0.36, 0.066, 0.05, 0.0705], [0.4, 0.065, 0.026, 0.06], [0.44, 0.063, 0.008, 0.0465], [0.465, 0.0605, 0.0005, 0.0355],
   [0.477, 0.0575, -0.0045, 0.0305], [0.487, 0.053, -0.0115, 0.0245], [0.494, 0.0475, -0.019, 0.0182], [0.498, 0.0415, -0.0265, 0.0118], [0.5, 0.0345, -0.033, 0.004],
@@ -40,7 +40,7 @@ function curve(pts: number[][], k: number, x: number): number {
   const t2 = t * t, t3 = t2 * t;
   return (2 * t3 - 3 * t2 + 1) * b[k] + (t3 - 2 * t2 + t) * m0 + (3 * t2 - 2 * t3) * c[k] + (t3 - t2) * m1;
 }
-const LUT = 512, U0 = -0.445, U1 = 0.5;
+const LUT = 512, U0 = -0.435, U1 = 0.5;
 const FORM = [1, 2, 3].map(k => Float32Array.from({ length: LUT + 1 }, (_, n) => curve(SHAPE, k, U0 + (U1 - U0) * n / LUT)));
 const form = (k: number, u: number) => FORM[k][clamp(Math.round((u - U0) / (U1 - U0) * LUT), 0, LUT)];
 
@@ -121,12 +121,6 @@ export class Whale {
         const x = px / L, h = py / L / 0.03;
         if (h > 1 || x > 0.034 - 0.052 * Math.max(0, h) ** 0.8 || x < -0.024 - 0.008 * Math.max(0, h) + 0.012 * Math.sin(Math.PI * clamp(h, 0, 1))) return;
         ink(d, i, h > 0.86 ? 3.6 : 2.2 - h * 0.6, px | 0, py | 0);
-      }),
-      // the flukes seen edge-on: one thin blade
-      sheet(WRIST * L - 1.07 * K, -0.08 * K, 1.1 * K, 0.16 * K, (px, py, i, d) => {
-        const b = (WRIST * L - px) / K, w = 0.07 * Math.sqrt(Math.max(0, 1 - (b / 1.05) ** 2)) + 0.004;
-        if (b > 1.05 || Math.abs(py) / K > w) return;
-        ink(d, i, 1.6 - py / K / w * 0.9, px | 0, py | 0);
       }),
     ];
   }
@@ -234,7 +228,7 @@ export class Whale {
       let X = 0.12 * L, Y = bend * X * X / 2, z = 0;
       py[mid] = Y;
       for (let i = mid; dir > 0 ? i < N : i > 0; i += dir) {
-        const u = U0 * L + (i + dir / 2) * DS, q = clamp((0.12 * L - u) / (L * 0.6), 0, 1), f = clamp((u / L - 0.12) / 0.38, 0, 1);
+        const u = U0 * L + (i + dir / 2) * DS, q = clamp((0.12 * L - Math.max(u, HANG * L)) / (L * 0.6), 0, 1), f = clamp((u / L - 0.12) / 0.38, 0, 1);
         const s = (0.02 + 0.42 * q * q) * Math.sin(ph - q * 2.4) - 0.035 * f * Math.sin(ph + 0.6) + 0.13 * q;     // at rest, gently arched
         const along = Math.cos(s), side = Math.sin(s) * sr, b = bend * u, cb = Math.cos(b), sb = Math.sin(b);
         X += dir * DS * (along * cb - side * sb); Y += dir * DS * (along * sb + side * cb); z += dir * DS * Math.sin(s) * cr;
@@ -258,10 +252,25 @@ export class Whale {
 
     // ---- flukes, then whatever is on the far side
     const sx = 1 - 0.22 * Math.abs(cr) * (0.5 + 0.5 * Math.sin(ph - 2.4));
-    place(at(HANG), 0, 0, 1, 0.4 + 0.6 * smoothstep(0.16, 0.03, Math.abs(cr)));
-    part(this.sheets[6]);
-    place(at(HANG), 0, 0, thick(cr, 0.04), sx);
-    part(this.sheets[cr > 0 ? 3 : 4]);
+    // they have some thickness: a solid outline, which in profile closes into one thin blade (nothing can stick out of their
+    // notch), under their skin, seen only as far as they face us
+    const K = FLUKE * L, thin = Math.abs(sr) * 0.0045 * L;
+    place(at(HANG), 0, 0, cr, sx);
+    c.beginPath();
+    for (const [side, edge, dir] of [[1, 1, 1], [1, 2, -1], [-1, 2, 1], [-1, 1, -1]]) for (let n = 0; n <= 14; n++) {
+      const t = (dir > 0 ? n : 14 - n) / 14;
+      c.lineTo(WRIST * L - (curve(FLUKES, edge, t) - (edge > 1 ? 0.02 : -0.01)) * K, side * t * K);
+    }
+    c.closePath();
+    const tr = c.getTransform();
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.fillStyle = c.strokeStyle = `rgb(${RAMP[2].join()})`;
+    c.fill();
+    if (thin > 0.3) { c.lineWidth = thin * 2; c.lineJoin = 'round'; c.stroke(); }
+    c.setTransform(tr);
+    c.globalAlpha = smoothstep(0.05, 0.2, Math.abs(cr));
+    if (c.globalAlpha > 0) part(this.sheets[cr > 0 ? 3 : 4]);
+    c.globalAlpha = 1;
     const flip = (near: boolean) => {
       for (const side of [1, -1]) {
         const rx = side * form(2, 0.17) * L * 0.86, rz = -form(1, 0.17) * L * 0.36;       // the shoulder, across and up the body

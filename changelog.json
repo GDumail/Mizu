@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.8.4",
+    "title": "A clean notch",
+    "changes": [
+      "Nothing sticks out of the notch of the whale's tail any more, whichever way it turns",
+      "The tail has a real thickness: as the whale rolls to its profile, it closes smoothly into one thin blade",
+      "The end of the body is slimmer and follows the tail"
+    ]
+  },
+  {
     "version": "1.8.3",
     "title": "The whale's tail",
     "changes": [
