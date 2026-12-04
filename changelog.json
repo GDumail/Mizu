@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.8.2",
+    "title": "The whale's profile",
+    "changes": [
+      "In profile, the top of the whale's head stays level with its back all the way to the snout, which no longer droops",
+      "The throat sweeps up in an S under the mouth, leaving a thin, almost flat snout",
+      "The mouth runs straight along the snout, then dips under the eye"
+    ]
+  },
+  {
     "version": "1.8.1",
     "title": "A true whale's head",
     "changes": [
