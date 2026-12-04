@@ -1,5 +1,15 @@
 [
   {
+    "version": "1.8.1",
+    "title": "A true whale's head",
+    "changes": [
+      "The whale's head is no longer the tip of an oval: a long upper jaw curves down like a beak to a blunt, rounded snout, over a full throat",
+      "Seen from above, the head narrows behind the blowholes, with the lower lip showing on both sides",
+      "The mouth follows the curve of the beak, then dips under the eye, with a folded lower lip",
+      "The whole body is gently arched"
+    ]
+  },
+  {
     "version": "1.8.0",
     "title": "Giants of the deep",
     "changes": [

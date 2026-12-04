@@ -21,11 +21,13 @@ function ink(d: Uint8ClampedArray, i: number, tone: number, x: number, y: number
 /** uneven patches, warped so that no grid shows */
 const blot = (x: number, y: number, seed: number) => fbm(x + vnoise(y * 1.7, x * 1.7, seed + 40) * 1.6, y + vnoise(x * 1.7, y * 1.7, seed + 41) * 1.6, seed, 3);
 
-// u, height of the back, depth of the belly, half width
+// u, height of the back, depth of the belly (both from the spine), half width. The head is a long drooping beak: the upper
+// jaw slopes almost straight down to a blunt tip that hangs below the spine, over a full, rounded throat
 const SHAPE = [
-  [-0.47, 0.004, 0.004, 0.003], [-0.45, 0.0125, 0.0125, 0.009], [-0.42, 0.018, 0.018, 0.012], [-0.35, 0.03, 0.031, 0.022], [-0.24, 0.05, 0.054, 0.045], [-0.1, 0.067, 0.083, 0.073],
-  [0.06, 0.074, 0.104, 0.09], [0.18, 0.07, 0.112, 0.094], [0.29, 0.06, 0.102, 0.084], [0.38, 0.046, 0.083, 0.067], [0.445, 0.031, 0.059, 0.047],
-  [0.475, 0.021, 0.04, 0.032], [0.49, 0.0135, 0.025, 0.02], [0.497, 0.007, 0.013, 0.01], [0.5, 0.001, 0.002, 0.002],
+  [-0.47, 0.004, 0.004, 0.003], [-0.45, 0.0125, 0.0125, 0.009], [-0.42, 0.018, 0.018, 0.012], [-0.35, 0.03, 0.031, 0.022], [-0.24, 0.05, 0.052, 0.045],
+  [-0.1, 0.067, 0.08, 0.072], [0.06, 0.073, 0.106, 0.09], [0.17, 0.069, 0.122, 0.094], [0.25, 0.061, 0.124, 0.087], [0.3, 0.054, 0.118, 0.075],
+  [0.35, 0.042, 0.112, 0.062], [0.4, 0.03, 0.105, 0.053], [0.44, 0.016, 0.097, 0.047], [0.465, 0.001, 0.087, 0.039], [0.48, -0.012, 0.079, 0.031],
+  [0.49, -0.0235, 0.0705, 0.0225], [0.4965, -0.034, 0.061, 0.013], [0.5, -0.0455, 0.0495, 0.002],
 ];
 const LUT = 512, U0 = -0.47, U1 = 0.5;
 /** the shape, smoothly joined */
@@ -35,15 +37,15 @@ const FORM = [1, 2, 3].map(k => Float32Array.from({ length: LUT + 1 }, (_, n) =>
   while (i < SHAPE.length - 2 && u > SHAPE[i + 1][0]) i++;
   const at = (j: number) => SHAPE[clamp(j, 0, SHAPE.length - 1)];
   const [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)], h = c[0] - b[0], t = (u - b[0]) / h;
-  const m0 = i ? (c[k] - a[k]) / (c[0] - a[0]) * h : 0, m1 = c === d ? -b[k] * 1.6 : (d[k] - b[k]) / (d[0] - b[0]) * h;
+  const m0 = i ? (c[k] - a[k]) / (c[0] - a[0]) * h : 0, m1 = c === d ? c[k] - b[k] : (d[k] - b[k]) / (d[0] - b[0]) * h;
   const t2 = t * t, t3 = t2 * t;
-  return Math.max(0, (2 * t3 - 3 * t2 + 1) * b[k] + (t3 - 2 * t2 + t) * m0 + (3 * t2 - 2 * t3) * c[k] + (t3 - t2) * m1);
+  return (2 * t3 - 3 * t2 + 1) * b[k] + (t3 - 2 * t2 + t) * m0 + (3 * t2 - 2 * t3) * c[k] + (t3 - t2) * m1;
 }));
 const form = (k: number, u: number) => FORM[k][clamp(Math.round((u - U0) / (U1 - U0) * LUT), 0, LUT)];
 
 /** where the mouth runs, as an angle around the body from the middle of the back */
-const mouth = (u: number) => { const q = clamp((0.495 - u) / 0.235, 0, 1); return 1.3 + 0.16 * q + 0.42 * smoothstep(0.72, 1, q); };
-const EYE_U = 0.283, EYE_A = mouth(EYE_U) - 0.2;
+const mouth = (u: number) => { const q = clamp((0.495 - u) / 0.235, 0, 1); return 1.08 + 0.12 * q + 0.3 * smoothstep(0.16, 0, q) + 0.56 * smoothstep(0.55, 0.95, q); };
+const EYE_U = 0.283, EYE_A = mouth(EYE_U) - 0.3;
 
 /** how far the flippers reach, and how far apart the flukes' tips are from the middle */
 const FLIPPER = 0.27, FLUKE = 0.165;
@@ -132,7 +134,7 @@ export class Whale {
     }
     if (jaw || u > 0.24) {                                                            // the mouth: a dark line, a lit lip
       const g = (a - m) * Math.max(girth, 8);
-      if (Math.abs(g) < 2.2 + 0.0012 * L) t = 0.4; else if (g < 0 && g > -6) t += 1.2; else if (g > 0 && g < 8) t = Math.min(t, 4.2);
+      if (Math.abs(g) < (1.4 + 0.0012 * L) * smoothstep(0.238, 0.27, u)) t = 0.4; else if (g < 0 && g > -6) t += 1.2; else if (g > 0 && g < 0.011 * L) t = g > 0.0085 * L ? 2.4 : 4.4;    // the lower lip, with its own fold
     }
     // knobs on the head
     if (u > 0.31 && a < m - 0.14) {
@@ -213,7 +215,7 @@ export class Whale {
       py[mid] = Y;
       for (let i = mid; dir > 0 ? i < N : i > 0; i += dir) {
         const u = U0 * L + (i + dir / 2) * DS, q = clamp((0.12 * L - u) / (L * 0.6), 0, 1), f = clamp((u / L - 0.12) / 0.38, 0, 1);
-        const s = (0.02 + 0.42 * q * q) * Math.sin(ph - q * 2.4) - 0.035 * f * Math.sin(ph + 0.6);
+        const s = (0.02 + 0.42 * q * q) * Math.sin(ph - q * 2.4) - 0.035 * f * Math.sin(ph + 0.6) + 0.13 * q - 0.05 * f;     // at rest, gently arched
         const along = Math.cos(s), side = Math.sin(s) * sr, b = bend * u, cb = Math.cos(b), sb = Math.sin(b);
         X += dir * DS * (along * cb - side * sb); Y += dir * DS * (along * sb + side * cb); z += dir * DS * Math.sin(s) * cr;
         px[i + dir] = X; py[i + dir] = Y; th[i + dir] = b + Math.atan2(side, along); near[i + dir] = 1 + z / L * 0.8;
@@ -253,8 +255,9 @@ export class Whale {
     const w = this.wrap.canvas, V = this.V, x0 = Math.round((U0 + 0.5) * L);
     for (let i = 0; i < N; i++) {
       const u = U0 + (i + 0.5) * DS / L, T = form(0, u), B = form(1, u), S = form(2, u) * cr;
-      const up = Math.sqrt(S * S + ((sr > 0 ? B : T) * sr) ** 2) * L * near[i], dn = Math.sqrt(S * S + ((sr > 0 ? T : B) * sr) ** 2) * L * near[i];
-      const sx = x + px[i] * ch - py[i] * sh, sy = y + px[i] * sh + py[i] * ch, R = up + dn + 6;
+      // an oval section around its own middle, which sinks below the spine toward the snout
+      const hw = Math.sqrt(S * S + ((T + B) / 2 * sr) ** 2) * L * near[i], mid = (T - B) / 2 * sr * L * near[i], up = hw - mid, dn = hw + mid;
+      const sx = x + px[i] * ch - py[i] * sh, sy = y + px[i] * sh + py[i] * ch, R = hw + Math.abs(mid) + 6;
       if (up + dn < 0.5 || sx < -R || sy < -R || sx > vw + R || sy > vh + R) continue;
       const t = h + th[i], ct = Math.cos(t), st = Math.sin(t), k = i < N - 1 ? Math.hypot(px[i + 1] - px[i], py[i + 1] - py[i]) / DS : 1;
       c.setTransform(ct * k, st * k, -st, ct, sx, sy);
