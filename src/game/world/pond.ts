@@ -219,21 +219,10 @@ export class PondFloor {
 }
 
 /** Tileable animated caustics (Voronoi edges), pre-rendered frames. */
-interface CellLight { ix: number; iy: number; cell: number; age: number; life: number; peak: number }
-
 export class Caustics {
   frames: HTMLCanvasElement[] = [];
   readonly size = 64;
-  /** per frame: owner cell of every tile pixel, edge distance (x10) and cell centres */
-  private owner: Uint8Array[] = [];
-  private edge: Uint8Array[] = [];
-  private centres: { x: number; y: number }[][] = [];
-  private lights: CellLight[] = [];
-  private spawnAcc = 0;
-  private lastTime = 0;
-  private glow = new PixelLayer();
   private anchor = { x: 0, y: 0, px: 0, py: 0, ppu: 0 };
-  cellLights = true;
   constructor() {
     const S = this.size, F = 32, N = 26;
     const rnd = mulberry32(42);
@@ -245,30 +234,27 @@ export class Caustics {
       const img = ctx.createImageData(S, S);
       const ph = (f / F) * TAU;
       const cur = pts.map(p => ({ x: p.x + Math.cos(ph * p.d + p.p) * p.r, y: p.y + Math.sin(ph * p.d + p.p) * p.r }));
-      const own = new Uint8Array(S * S), edg = new Uint8Array(S * S);
       for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-        let f1 = 1e9, f2 = 1e9, bi = 0;
+        let f1 = 1e9, f2 = 1e9;
         // domain warp keeps the light lines wobbly and organic (periodic in x/y and time)
         const wx = x + Math.sin((y / S) * TAU * 2 + ph) * 1.6, wy = y + Math.sin((x / S) * TAU * 2 - ph) * 1.6;
-        cur.forEach((c, ci) => {
+        cur.forEach(c => {
           for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
             const dx = wx - (c.x + ox * S), dy = wy - (c.y + oy * S);
             const dd = dx * dx + dy * dy;
-            if (dd < f1) { f2 = f1; f1 = dd; bi = ci; } else if (dd < f2) f2 = dd;
+            if (dd < f1) { f2 = f1; f1 = dd; } else if (dd < f2) f2 = dd;
           }
         });
         const e = Math.sqrt(f2) - Math.sqrt(f1);
         const k = (y * S + x) * 4;
-        own[y * S + x] = bi; edg[y * S + x] = Math.min(255, Math.round(e * 10));
         let a = e < 0.8 ? 1 : e < 1.7 ? 0.4 : 0;
         // a cell squeezed by its neighbours used to fill with light on every tile at once:
-        // fade those tiny cells out instead (individual cells are lit on purpose below)
+        // fade those tiny cells out instead (cells stay empty: only their outlines ripple)
         a *= smoothstep(1.2, 3.2, Math.sqrt(f1));
         img.data[k] = 235; img.data[k + 1] = 255; img.data[k + 2] = 245; img.data[k + 3] = a * 255;
       }
       ctx.putImageData(img, 0, 0);
       this.frames.push(cv);
-      this.owner.push(own); this.edge.push(edg); this.centres.push(cur);
     }
   }
 
@@ -326,57 +312,7 @@ export class Caustics {
     ctx.globalCompositeOperation = 'lighter';
     ctx.drawImage(L, 0, 0);
     ctx.globalAlpha = 1;
-    if (this.cellLights) this.drawCellLights(ctx, v, time, alpha, bx, by);
     ctx.globalCompositeOperation = 'source-over';
-  }
-
-  /**
-   * Individual tiles light up at random: ~3-4 new cells every 200 ms anywhere on screen,
-   * each filling with light (following its animated shape exactly) and fading out again.
-   */
-  private drawCellLights(ctx: CanvasRenderingContext2D, v: View, time: number, alpha: number, bx: number, by: number) {
-    const S = this.size, F = this.frames.length;
-    const fi = Math.floor(time * 6) % F;
-    const dt = Math.min(0.1, Math.max(0, time - this.lastTime));
-    this.lastTime = time;
-    const tilesX = Math.ceil(v.w / S) + 2, tilesY = Math.ceil(v.h / S) + 2;
-    const ix0 = Math.floor(bx / S) - 1, iy0 = Math.floor(by / S) - 1;
-    this.spawnAcc += dt * 18 * Math.min(1.6, (tilesX * tilesY) / 20);
-    while (this.spawnAcc > 1 && this.lights.length < 70) {
-      this.spawnAcc--;
-      this.lights.push({
-        ix: ix0 + Math.floor(Math.random() * tilesX), iy: iy0 + Math.floor(Math.random() * tilesY),
-        cell: Math.floor(Math.random() * this.centres[0].length), age: 0, life: 0.8 + Math.random() * 0.9, peak: 0.7 + Math.random() * 0.3,
-      });
-    }
-    if (!this.lights.length) return;
-    const L = this.glow;
-    L.resize(v.w, v.h);
-    L.clear();
-    const own = this.owner[fi], edg = this.edge[fi], cen = this.centres[fi];
-    const strength = Math.min(1, alpha * 2.4);
-    for (const l of this.lights) {
-      l.age += dt;
-      const k = Math.sin(Math.PI * Math.min(1, l.age / l.life));
-      const a = Math.min(200, 255 * 0.42 * strength * k * k * l.peak * 4);
-      if (a < 2) continue;
-      const c = cen[l.cell];
-      const ox = l.ix * S - bx, oy = l.iy * S - by;  // tile instance origin on screen
-      const cx = Math.round(c.x), cy = Math.round(c.y);
-      for (let y = cy - 24; y < cy + 24; y++) {
-        const sy = Math.round(oy + y);
-        if (sy < 0 || sy >= v.h) continue;
-        const ty = ((y % S) + S) % S;
-        for (let x = cx - 24; x < cx + 24; x++) {
-          const tx = ((x % S) + S) % S, i = ty * S + tx;
-          if (own[i] !== l.cell || edg[i] < 8) continue;
-          L.put(ox + x, sy, 235, 255, 245, a);
-        }
-      }
-    }
-    this.lights = this.lights.filter(l => l.age < l.life);
-    ctx.globalCompositeOperation = 'lighter';
-    L.flush(ctx);
   }
 }
 

@@ -1178,6 +1178,9 @@ export class Game implements ActiveHost {
         }
       },
       swish: () => { if (this.playing) { sound.swish(0.35); this.buzz('light'); } },
+      cutKoi: (c, x, y) => {
+        for (const { sprite: s } of [...this.npcs, this.player]) if (s.w) c.drawImage(s.canvas, 0, 0, s.w, s.h, s.ox + x, s.oy + y, s.w, s.h);
+      },
     };
     this.fauna.drawFloor(ctx, fc);
     diag.lap('faunaFloor');
@@ -1192,9 +1195,8 @@ export class Game implements ActiveHost {
     ctx.fillRect(0, 0, v.w, v.h);
 
     // caustics are part of the pond's identity: always drawn (moonlight keeps them alive at night,
-    // the night tint applied later dims them naturally); only the extra cell lights follow quality
+    // the night tint applied later dims them naturally)
     const sunOrMoon = 0.6 + 0.4 * env.daylight;
-    this.caustics.cellLights = this.quality > 0;
     this.causticT += dt * (1 - this.med * 0.7);
     this.caustics.draw(ctx, v, this.causticT, 0.042 * pal.caustic * Math.max(0.1, 1 + wl.caustic) * sunOrMoon * (1 - w.cloud * 0.35) * (1 + w.fog * 0.6));
 

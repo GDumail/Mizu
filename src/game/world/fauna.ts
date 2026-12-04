@@ -3,6 +3,7 @@ import type { KoiBody } from '../koi/body';
 import type { View } from '../koi/render';
 import { biomeAt, type BiomeW } from './biomes';
 import { seasonal } from './decor';
+import { DeepLife, joinHeading, startPass, stepPass, type Pass } from './deeplife';
 import type { Environment } from './environment';
 import { PixelLayer, type Surface } from './surface';
 
@@ -15,8 +16,8 @@ interface Crab { x: number; y: number; dir: number; walk: number; pause: number;
 interface Frog { state: 0 | 1 | 2; t: number; x: number; y: number; tx: number; ty: number; face: number; back: number }
 interface Dragonfly { x: number; y: number; tx: number; ty: number; hover: number; h: number; col: RGB; ph: number }
 interface Kingfisher { x: number; y: number; vx: number; vy: number; state: number; t: number; dive: number; s: number }
-/** world position; flies straight on (a gentle drift), beats its wings in bouts, then glides */
-interface Heron { x: number; y: number; a: number; t: number; ph: number; amp: number; flap: boolean; next: number; turn: number }
+/** world position; flies straight on, beats its wings in bouts, then glides */
+interface Heron extends Pass { ph: number; amp: number; flap: boolean; next: number }
 interface Jelly { x: number; y: number; r: number; ph: number; h: number; fade: number; col: RGB }
 
 /** pond creatures that live around the koi (ambient, they never get in the way) */
@@ -28,6 +29,8 @@ export interface FaunaCtx {
   /** koi around (x, y) within r scatter for a moment */
   startle: (x: number, y: number, r: number) => void;
   swish: () => void;
+  /** draws every koi's silhouette into a layer whose origin is at (-x, -y) */
+  cutKoi: (c: CanvasRenderingContext2D, x: number, y: number) => void;
 }
 
 /**
@@ -45,6 +48,7 @@ export class Fauna {
   private frogs = new Map<number, Frog>();
   private L = new PixelLayer();
   private spawnT = 0;
+  readonly deep = new DeepLife();
 
   private sx(v: View, x: number) { return (x - v.camX) * v.ppu + v.w / 2; }
   private sy(v: View, y: number) { return (y - v.camY) * v.ppu + v.h / 2; }
@@ -89,6 +93,7 @@ export class Fauna {
   // ================================================================ on the floor (under the water tint)
   drawFloor(ctx: CanvasRenderingContext2D, c: FaunaCtx) {
     const { v, time, dt } = c;
+    this.deep.draw(ctx, v, c.player, dt);
     this.spawnT -= dt;
     if (this.spawnT <= 0) { this.spawnT = 2.5; this.spawn(c); }
     if (!this.crabs.length) return this.seahorses(ctx, c);
@@ -364,6 +369,7 @@ export class Fauna {
   private heron: Heron | null = null;
   private heronT = 90;
   private heronCv = new Map<number, HTMLCanvasElement>();
+  private heronZ = 0;
 
   /** dragonflies, a kingfisher now and then, and the rare heron's shadow gliding over */
   drawSky(ctx: CanvasRenderingContext2D, c: FaunaCtx) {
@@ -444,40 +450,36 @@ export class Fauna {
     }
     if (any) L.flush(ctx);
     // ---- the heron: a long slow shadow gliding over; the koi below scatter
+    const z = 1 / (v.zoom || 1);                 // as big on screen whatever the koi's size
     this.heronT -= dt;
     if (!this.heron && this.heronT <= 0) {
       this.heronT = 120 + Math.random() * 140;
       if (day > 0.4 && env.weather.rain < 0.4) {
-        const a = Math.random() * TAU, r = v.h / v.ppu;
-        this.heron = { x: v.camX - Math.cos(a) * r, y: v.camY - Math.sin(a) * r, a, t: 0, ph: 0, amp: 1, flap: true, next: 1.5 + Math.random() * 2, turn: (Math.random() - 0.5) * 0.08 };
+        this.heron = { ...startPass(v, joinHeading(c.player, 0.7), 45 * z), ph: 0, amp: 1, flap: true, next: 1.5 + Math.random() * 2 };
         c.swish();
       }
     }
     const h = this.heron;
     if (h) {
-      h.t += dt;
       // bouts of slow wingbeats, then long glides on still wings
       h.next -= dt;
       if (h.next <= 0) { h.flap = !h.flap; h.next = h.flap ? 1.5 + Math.random() * 2.5 : 2 + Math.random() * 3; }
       h.amp += ((h.flap ? 1 : 0) - h.amp) * Math.min(1, dt * 2.5);
       // a beat is always finished: the wings settle level, not frozen mid-stroke
       if (h.flap || h.amp > 0.05 || Math.sin(h.ph) > 0.2) h.ph += dt * TAU * 1.5;
-      h.a += h.turn * dt;
-      const sp = (44 + h.amp * 10) / v.ppu;
-      h.x += Math.cos(h.a) * sp * dt; h.y += Math.sin(h.a) * sp * dt;
       // wing elevation: down-stroke to up-stroke (seen from below, the span shortens as the wings rise or fall)
       const lift = h.amp * (Math.sin(h.ph) * 50 + 10);
-      const cv = this.heronShadow(Math.round(lift / 4) * 4);
+      const cv = this.heronShadow(Math.round(lift / 4) * 4, Math.round(z * 4) / 4);
       const sx = this.sx(v, h.x), sy = this.sy(v, h.y);
       ctx.save();
       ctx.translate(Math.round(sx), Math.round(sy));
-      ctx.rotate(h.a);
+      ctx.rotate(h.h);
       ctx.globalAlpha = 0.34 * day;
       ctx.drawImage(cv, -cv.width / 2, -cv.height / 2);
       ctx.restore();
       ctx.globalAlpha = 1;
-      c.startle(h.x, h.y, 46);
-      if (Math.hypot(sx - v.w / 2, sy - v.h / 2) > v.h * 1.3 && h.t > 3) this.heron = null;
+      c.startle(h.x, h.y, 46 * z);
+      if (!stepPass(h, v, c.player, (50 + h.amp * 10) * z, 45 * z, dt)) this.heron = null;
     }
   }
 
@@ -519,10 +521,11 @@ export class Fauna {
 
   /** the heron's shadow seen from below at a wing elevation (degrees): broad wings, neck folded, legs trailing.
    *  Raised or lowered, the wings are foreshortened (shorter span) and their tips sweep back */
-  private heronShadow(deg: number): HTMLCanvasElement {
+  private heronShadow(deg: number, z: number): HTMLCanvasElement {
+    if (z !== this.heronZ) { this.heronZ = z; this.heronCv.clear(); }
     let cv = this.heronCv.get(deg);
     if (cv) return cv;
-    const W = 90, H = 90;
+    const W = Math.ceil(90 * z), H = W;
     cv = document.createElement('canvas');
     cv.width = W; cv.height = H;
     const c = cv.getContext('2d')!;
@@ -530,7 +533,7 @@ export class Fauna {
     const el = deg * Math.PI / 180, fold = Math.abs(Math.sin(el));
     const span = 40 * Math.cos(el) + 3, sweep = 0.06 + fold * 0.3;
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      const u = x - W / 2, w = y - H / 2;        // u forward
+      const u = (x - W / 2) / z, w = (y - H / 2) / z;        // u forward
       const aw = Math.abs(w);
       const body = (u / 16) ** 2 + (w / 5) ** 2 < 1;
       const neck = u > 10 && u < 24 && Math.abs(w - Math.sin((u - 10) / 4) * 1.5) < 2.2;
@@ -592,6 +595,7 @@ export class Fauna {
   /** soft glows of the night creatures (after the night tint) */
   drawGlow(ctx: CanvasRenderingContext2D, c: FaunaCtx) {
     const { v, time } = c;
+    this.deep.drawGlow(ctx, v, 1 - c.env.daylight, c.cutKoi);
     if (!this.jellies.length) return;
     ctx.globalCompositeOperation = 'lighter';
     for (const j of this.jellies) {

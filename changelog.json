@@ -1,5 +1,18 @@
 [
   {
+    "version": "1.7.0",
+    "title": "Visitors from the deep",
+    "changes": [
+      "Very rarely, a large creature passes right under your koi in the deep waters (deep lake, kelp forest, crystal waters): usually a ray, sometimes a whale",
+      "Rays: three outlines and five kinds of pattern (spots, rings, chevrons, marbling, slashes) drawn at random in several colours; about one in three has a softly luminous pattern, brighter at night",
+      "Whales: immense, sized to the screen so the whole animal shows as it passes under the koi; the tail beats and the long flippers scull slowly",
+      "Visitors come from behind a swimming koi and overtake it, only when the water stays deep ahead, and fade away over shallows",
+      "Fixed: the heron's shadow was no longer seen since 1.6.1 (it flew slower than the koi and was left behind off screen); it now always flies over the view, overtaking the koi",
+      "The heron's shadow keeps the same size on screen whatever the size of your koi",
+      "The water's cells no longer light up: only their outlines ripple"
+    ]
+  },
+  {
     "version": "1.6.1",
     "title": "The heron flies for real",
     "changes": [
