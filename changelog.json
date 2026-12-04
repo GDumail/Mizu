@@ -1,5 +1,15 @@
 [
   {
+    "version": "1.8.3",
+    "title": "The whale's tail",
+    "changes": [
+      "The whale's tail is redrawn: it flares out of the body and sweeps back to two curled tips, with a notch in the middle, a scalloped rear edge and long strokes fanning out",
+      "The whale is drawn in bigger, crisp pixels (when the view is zoomed out), which travel with it instead of crawling over its body",
+      "Seen from above or below, the snout continues the oval of the body to a soft point",
+      "In full profile, the tail is a single thin blade"
+    ]
+  },
+  {
     "version": "1.8.2",
     "title": "The whale's profile",
     "changes": [

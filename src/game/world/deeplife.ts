@@ -137,7 +137,7 @@ function raySkin(R: number, seed: number, lit: boolean): Skin {
 // ---------------------------------------------------------------- the visitors
 
 /** `roll`: which side of a whale we see; `spin`: how fast it turns over (rad/s) */
-interface Visitor { whale: Whale | null; skin: Skin | null; roll: number; spin: number; len: number; half: number; base: number; pass: Pass | null; h: number; off: number; ph: number; bend: number; fade: number; met: boolean; tries: number }
+interface Visitor { /** art pixels per pixel of its picture */ chunk: number; whale: Whale | null; skin: Skin | null; roll: number; spin: number; len: number; half: number; base: number; pass: Pass | null; h: number; off: number; ph: number; bend: number; fade: number; met: boolean; tries: number }
 
 const tmpW = {} as BiomeW;
 const deepness = (x: number, y: number) => { const w = biomeAt(x, y, tmpW, true); return w.deep + w.kelp + w.crystal; };
@@ -159,13 +159,14 @@ export class DeepLife {
   private look = 0;
   private layers: CanvasRenderingContext2D[] = [];
 
-  /** a transparent layer as big as the view */
-  private layer(i: number, v: View): CanvasRenderingContext2D {
+  /** a transparent layer as big as the view, drawn in pixels `chunk` times bigger */
+  private layer(i: number, v: View, chunk = 1): CanvasRenderingContext2D {
     const c = (this.layers[i] ??= document.createElement('canvas').getContext('2d')!);
-    if (c.canvas.width !== v.w || c.canvas.height !== v.h) { c.canvas.width = v.w; c.canvas.height = v.h; }
+    const w = chunk > 1 ? Math.ceil(v.w / chunk) + 2 : v.w, h = chunk > 1 ? Math.ceil(v.h / chunk) + 2 : v.h;
+    if (c.canvas.width !== w || c.canvas.height !== h) { c.canvas.width = w; c.canvas.height = h; }
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.globalCompositeOperation = 'source-over';
-    c.clearRect(0, 0, v.w, v.h);
+    c.clearRect(0, 0, w, h);
     c.imageSmoothingEnabled = true;
     return c;
   }
@@ -179,10 +180,11 @@ export class DeepLife {
       // its back, its profile (either side), its belly, or slowly turning over
       const roll = r < 0.28 ? tilt : r < 0.56 ? (Math.random() < 0.5 ? 1 : -1) * Math.PI / 2 + tilt : r < 0.72 ? Math.PI + tilt : Math.random() * TAU;
       const spin = r < 0.72 ? 0 : (Math.random() < 0.5 ? -1 : 1) * (0.28 + Math.random() * 0.17);
-      this.who = { ...any, whale: new Whale(len, seed), skin: null, roll, spin, len, half: len / 2, base: 32 * z };
+      const chunk = Math.max(1, Math.round(1.2 * z));
+      this.who = { ...any, chunk, whale: new Whale(Math.round(len / chunk), seed), skin: null, roll, spin, len, half: len / 2, base: 32 * z };
     } else {
       const R = Math.round((34 + Math.random() * 24) * z);
-      this.who = { ...any, whale: null, roll: 0, spin: 0, len: R * 2, half: R * 1.75, base: (36 + Math.random() * 12) * z, skin: raySkin(R, seed, Math.random() < 0.35) };
+      this.who = { ...any, chunk: 1, whale: null, roll: 0, spin: 0, len: R * 2, half: R * 1.75, base: (36 + Math.random() * 12) * z, skin: raySkin(R, seed, Math.random() < 0.35) };
     }
   }
 
@@ -235,15 +237,18 @@ export class DeepLife {
     // it sinks out of sight where the water gets shallow (a whale is too long to judge by its middle: where the koi is)
     a.fade = damp(a.fade, (a.whale ? deepness(player.x, player.y) : deepness(p.x, p.y)) > 0.3 ? 1 : 0, a.whale ? 0.8 : 1.5, dt);
     if (x < -a.half || y < -a.half || x > v.w + a.half || y > v.h + a.half || a.fade < 0.01) return;
-    const L = this.layer(0, v), S = this.layer(1, v);
-    this.pose(L, a, x, y, false);
+    const k = a.chunk, L = this.layer(0, v, k), S = this.layer(1, v, k), W = L.canvas.width, H = L.canvas.height;
+    // big pixels travel with the whale (the layer itself slides), so they never crawl over its body
+    const gx = Math.floor(x / k), gy = Math.floor(y / k), dx = k > 1 ? Math.round(x - gx * k) - k : 0, dy = k > 1 ? Math.round(y - gy * k) - k : 0;
+    L.imageSmoothingEnabled = !a.whale;        // crisp pixels for the whale
+    if (k > 1) this.pose(L, a, gx + 1, gy + 1, false); else this.pose(L, a, x, y, false);
     S.drawImage(L.canvas, 0, 0);
-    S.globalCompositeOperation = 'source-in'; S.fillStyle = '#06141c'; S.fillRect(0, 0, v.w, v.h);
+    S.globalCompositeOperation = 'source-in'; S.fillStyle = '#06141c'; S.fillRect(0, 0, W, H);
     const off = Math.round(a.len * (a.whale ? 0.02 : 0.1));
     ctx.globalAlpha = 0.3 * a.fade;
-    ctx.drawImage(S.canvas, off, Math.round(off * 1.3));
+    ctx.drawImage(S.canvas, dx + off, dy + Math.round(off * 1.3), W * k, H * k);
     ctx.globalAlpha = 0.93 * a.fade;
-    ctx.drawImage(L.canvas, 0, 0);
+    ctx.drawImage(L.canvas, dx, dy, W * k, H * k);
     ctx.globalAlpha = 1;
   }
 
@@ -265,7 +270,7 @@ export class DeepLife {
   }
 
   private pose(c: CanvasRenderingContext2D, a: Visitor, x: number, y: number, glow: boolean) {
-    if (a.whale) return a.whale.draw(c, x, y, a.pass!.h, a.ph, a.roll + 0.07 * Math.sin(a.ph * 0.37), a.bend);
+    if (a.whale) return a.whale.draw(c, x, y, a.pass!.h, a.ph, a.roll + 0.07 * Math.sin(a.ph * 0.37), a.bend * a.chunk);
     c.translate(x, y);
     c.rotate(a.pass!.h);
     this.ray(c, a, c.getTransform(), glow);

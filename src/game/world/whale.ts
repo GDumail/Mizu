@@ -22,25 +22,26 @@ function ink(d: Uint8ClampedArray, i: number, tone: number, x: number, y: number
 const blot = (x: number, y: number, seed: number) => fbm(x + vnoise(y * 1.7, x * 1.7, seed + 40) * 1.6, y + vnoise(x * 1.7, y * 1.7, seed + 41) * 1.6, seed, 3);
 
 // u, height of the back, depth of the belly (both from the spine), half width. The top of the head runs level with the back
-// to the tip of the snout; the throat sweeps up to meet it in an S, leaving a thin, almost flat beak
+// to the tip of the snout; the throat sweeps up to meet it in an S, leaving a thin, almost flat snout.
+// From above the oval of the body simply goes on to its end
 const SHAPE = [
-  [-0.47, 0.004, 0.004, 0.003], [-0.45, 0.0125, 0.0125, 0.009], [-0.42, 0.018, 0.018, 0.012], [-0.35, 0.03, 0.031, 0.022], [-0.24, 0.05, 0.052, 0.045],
-  [-0.1, 0.067, 0.08, 0.072], [0.04, 0.072, 0.107, 0.089], [0.13, 0.071, 0.12, 0.094], [0.2, 0.069, 0.121, 0.092], [0.26, 0.068, 0.108, 0.085],
-  [0.31, 0.067, 0.083, 0.073], [0.36, 0.066, 0.05, 0.06], [0.4, 0.065, 0.026, 0.053], [0.44, 0.063, 0.008, 0.047], [0.465, 0.0605, 0.0005, 0.039],
-  [0.477, 0.0575, -0.0045, 0.032], [0.487, 0.053, -0.0115, 0.024], [0.494, 0.0475, -0.019, 0.015], [0.498, 0.0415, -0.0265, 0.008], [0.5, 0.0345, -0.033, 0.002],
+  [-0.445, 0.002, 0.002, 0.001], [-0.425, 0.012, 0.012, 0.007], [-0.395, 0.02, 0.02, 0.013], [-0.35, 0.03, 0.031, 0.022], [-0.24, 0.05, 0.052, 0.045],
+  [-0.1, 0.067, 0.08, 0.072], [0.04, 0.072, 0.107, 0.089], [0.13, 0.071, 0.12, 0.094], [0.2, 0.069, 0.121, 0.0925], [0.26, 0.068, 0.108, 0.0875],
+  [0.31, 0.067, 0.083, 0.0805], [0.36, 0.066, 0.05, 0.0705], [0.4, 0.065, 0.026, 0.06], [0.44, 0.063, 0.008, 0.0465], [0.465, 0.0605, 0.0005, 0.0355],
+  [0.477, 0.0575, -0.0045, 0.0305], [0.487, 0.053, -0.0115, 0.0245], [0.494, 0.0475, -0.019, 0.0182], [0.498, 0.0415, -0.0265, 0.0118], [0.5, 0.0345, -0.033, 0.004],
 ];
-const LUT = 512, U0 = -0.47, U1 = 0.5;
-/** the shape, smoothly joined */
-const FORM = [1, 2, 3].map(k => Float32Array.from({ length: LUT + 1 }, (_, n) => {
-  const u = U0 + (U1 - U0) * n / LUT;
+/** a smooth curve through points [x, ...values] */
+function curve(pts: number[][], k: number, x: number): number {
   let i = 0;
-  while (i < SHAPE.length - 2 && u > SHAPE[i + 1][0]) i++;
-  const at = (j: number) => SHAPE[clamp(j, 0, SHAPE.length - 1)];
-  const [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)], h = c[0] - b[0], t = (u - b[0]) / h;
-  const m0 = i ? (c[k] - a[k]) / (c[0] - a[0]) * h : 0, m1 = c === d ? c[k] - b[k] : (d[k] - b[k]) / (d[0] - b[0]) * h;
+  while (i < pts.length - 2 && x > pts[i + 1][0]) i++;
+  const at = (j: number) => pts[clamp(j, 0, pts.length - 1)];
+  const [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)], h = c[0] - b[0], t = clamp((x - b[0]) / h, 0, 1);
+  const m0 = i ? (c[k] - a[k]) / (c[0] - a[0]) * h : c[k] - b[k], m1 = c === d ? c[k] - b[k] : (d[k] - b[k]) / (d[0] - b[0]) * h;
   const t2 = t * t, t3 = t2 * t;
   return (2 * t3 - 3 * t2 + 1) * b[k] + (t3 - 2 * t2 + t) * m0 + (3 * t2 - 2 * t3) * c[k] + (t3 - t2) * m1;
-}));
+}
+const LUT = 512, U0 = -0.445, U1 = 0.5;
+const FORM = [1, 2, 3].map(k => Float32Array.from({ length: LUT + 1 }, (_, n) => curve(SHAPE, k, U0 + (U1 - U0) * n / LUT)));
 const form = (k: number, u: number) => FORM[k][clamp(Math.round((u - U0) / (U1 - U0) * LUT), 0, LUT)];
 
 /** where the mouth runs, as an angle around the body from the middle of the back */
@@ -48,7 +49,15 @@ const mouth = (u: number) => { const q = clamp((0.495 - u) / 0.235, 0, 1); retur
 const EYE_U = 0.283, EYE_A = mouth(EYE_U) - 0.3;
 
 /** how far the flippers reach, and how far apart the flukes' tips are from the middle */
-const FLIPPER = 0.27, FLUKE = 0.165;
+const FLIPPER = 0.27, FLUKE = 0.2;
+/** the flukes, in half spans: for each distance from the middle, where they begin and end behind the wrist of the tail.
+ *  The front edge flares out of the tail and sweeps back to curled tips; the rear edge runs from a notch in the middle */
+const FLUKES = [
+  [0, -0.06, 0.64], [0.05, -0.05, 0.715], [0.1, -0.02, 0.76], [0.15, 0.1, 0.79], [0.22, 0.185, 0.81], [0.32, 0.255, 0.825], [0.52, 0.375, 0.85],
+  [0.74, 0.575, 0.905], [0.89, 0.755, 0.97], [0.97, 0.9, 1.03], [1, 1.0, 1.07], [1.015, 1.075, 1.085],
+];
+/** where the flukes hang on the spine, and the wrist of the tail just ahead of it */
+const HANG = -0.4, WRIST = 0.055;
 
 interface Sheet { cv: HTMLCanvasElement; img: ImageData; x: number; y: number; row: number; paint: (px: number, py: number, i: number, d: Uint8ClampedArray) => void }
 
@@ -86,27 +95,38 @@ export class Whale {
       ink(d, i, t, px | 0, py | 0);
     };
     const fluke = (under: boolean): Sheet['paint'] => (px, py, i, d) => {
-      const t = Math.abs(py) / K, x = px / L;
-      if (t > 1) return;
-      const lead = 0.012 - 0.1 * t ** 1.25, back = -0.052 - 0.036 * t - 0.022 * Math.sin(Math.PI * Math.min(1, t * 1.06)) + 0.016 * Math.max(0, 1 - t * 9);
-      if (x > lead || x < back) return;
-      const n = blot(px * 0.03, Math.abs(py) * 0.03 + 30, seed + 1), e = (lead - x) * L, b = (x - back) * L;
-      let tone = under ? 5.4 + (n - 0.5) * 3.4 - smoothstep(0.6, 1, t) * 2.4 : 2.3 + (n - 0.5) * 1.2 + t * 0.5;
-      if (e < 2.4) tone = under ? 3 : 4.8;
-      if (b < 2) tone -= 1.4;
+      const t = Math.abs(py) / K, b = (WRIST * L - px) / K;
+      if (t > 1.015) return;
+      const lead = curve(FLUKES, 1, t);
+      // the rear edge is scalloped, more so in its middle
+      const back = curve(FLUKES, 2, t) + 0.016 * Math.sin(t * 34) * Math.sin(Math.PI * clamp((t - 0.08) / 0.85, 0, 1));
+      if (b < lead || b > back) return;
+      const n = blot(px * 0.03, Math.abs(py) * 0.03 + 30, seed + 1), e = (b - lead) * K, r = (back - b) * K;
+      let tone = under ? 5.2 + (n - 0.5) * 2.6 - smoothstep(0.6, 1, t) * 2 : 1.35 + (n - 0.5) * 0.6;
+      // long strokes fanning out from the tail toward the rear edge
+      const fan = Math.atan2(t, b + 0.25) * 17 + (n - 0.5) * 1.2, k = fan - Math.floor(fan), far = Math.hypot(t, b);
+      const run = vnoise(far * 7 + Math.floor(fan) * 5.3, Math.floor(fan) * 3.1, seed + 12);
+      if (t > 0.12 && k < 0.5 && run > 0.36 && e > 0.03 * K && r > 0.03 * K) tone += under ? -1.7 : 1.9;
+      if (e < 1.5 || r < 1.5) tone = under ? 2.4 : 0.3;
       ink(d, i, tone, px | 0, py | 0);
     };
     this.sheets = [
       sheet(0, 0, L, this.TH / 2 + 1, (px, py, i, d) => this.hide(px, py, i, d, seed)),
       sheet(-0.5 * F, -0.12 * F, 0.72 * F, 1.13 * F, flipper(false)),
       sheet(-0.5 * F, -0.12 * F, 0.72 * F, 1.13 * F, flipper(true)),
-      sheet(-0.125 * L, -K - 1, 0.14 * L, 2 * K + 2, fluke(false)),
-      sheet(-0.125 * L, -K - 1, 0.14 * L, 2 * K + 2, fluke(true)),
+      sheet(WRIST * L - 1.1 * K, -1.03 * K, 1.17 * K, 2.06 * K, fluke(false)),
+      sheet(WRIST * L - 1.1 * K, -1.03 * K, 1.17 * K, 2.06 * K, fluke(true)),
       // the small hooked fin on its back, its base along x
       sheet(-0.05 * L, -0.012 * L, 0.09 * L, 0.045 * L, (px, py, i, d) => {
         const x = px / L, h = py / L / 0.03;
         if (h > 1 || x > 0.034 - 0.052 * Math.max(0, h) ** 0.8 || x < -0.024 - 0.008 * Math.max(0, h) + 0.012 * Math.sin(Math.PI * clamp(h, 0, 1))) return;
         ink(d, i, h > 0.86 ? 3.6 : 2.2 - h * 0.6, px | 0, py | 0);
+      }),
+      // the flukes seen edge-on: one thin blade
+      sheet(WRIST * L - 1.07 * K, -0.08 * K, 1.1 * K, 0.16 * K, (px, py, i, d) => {
+        const b = (WRIST * L - px) / K, w = 0.07 * Math.sqrt(Math.max(0, 1 - (b / 1.05) ** 2)) + 0.004;
+        if (b > 1.05 || Math.abs(py) / K > w) return;
+        ink(d, i, 1.6 - py / K / w * 0.9, px | 0, py | 0);
       }),
     ];
   }
@@ -207,7 +227,7 @@ export class Whale {
     const L = this.len, cr = Math.cos(roll), sr = Math.sin(roll), ch = Math.cos(h), sh = Math.sin(h), vw = c.canvas.width, vh = c.canvas.height;
     this.turn(roll, h);
     // ---- the spine: each stroke runs down to the flukes. Seen from above it only shortens the tail; in profile it swings
-    const DS = 3, N = Math.floor((U1 - U0) * L / DS), px = new Float32Array(N + 1), py = new Float32Array(N + 1), th = new Float32Array(N + 1), near = new Float32Array(N + 1);
+    const DS = 2, N = Math.floor((U1 - U0) * L / DS), px = new Float32Array(N + 1), py = new Float32Array(N + 1), th = new Float32Array(N + 1), near = new Float32Array(N + 1);
     const mid = Math.round((0.12 - U0) * L / DS);
     px[mid] = 0.12 * L; near[mid] = 1;
     for (const dir of [1, -1]) {
@@ -237,7 +257,10 @@ export class Whale {
     const thick = (k: number, min: number) => (k < 0 ? -1 : 1) * Math.sqrt(k * k + min * min);
 
     // ---- flukes, then whatever is on the far side
-    place(at(-0.44), 0, 0, thick(cr, 0.2), 1 - 0.25 * Math.abs(cr) * (0.5 + 0.5 * Math.sin(ph - 2.6)));
+    const sx = 1 - 0.22 * Math.abs(cr) * (0.5 + 0.5 * Math.sin(ph - 2.4));
+    place(at(HANG), 0, 0, 1, 0.4 + 0.6 * smoothstep(0.16, 0.03, Math.abs(cr)));
+    part(this.sheets[6]);
+    place(at(HANG), 0, 0, thick(cr, 0.04), sx);
     part(this.sheets[cr > 0 ? 3 : 4]);
     const flip = (near: boolean) => {
       for (const side of [1, -1]) {
