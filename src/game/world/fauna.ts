@@ -3,7 +3,7 @@ import type { KoiBody } from '../koi/body';
 import type { View } from '../koi/render';
 import { biomeAt, type BiomeW } from './biomes';
 import { seasonal } from './decor';
-import { DeepLife, joinHeading, startPass, stepPass, type Pass } from './deeplife';
+import { DeepLife, joinHeading, screenX, screenY, startPass, stepPass, type Pass } from './deeplife';
 import type { Environment } from './environment';
 import { PixelLayer, type Surface } from './surface';
 
@@ -29,8 +29,8 @@ export interface FaunaCtx {
   /** koi around (x, y) within r scatter for a moment */
   startle: (x: number, y: number, r: number) => void;
   swish: () => void;
-  /** draws every koi's silhouette into a layer whose origin is at (-x, -y) */
-  cutKoi: (c: CanvasRenderingContext2D, x: number, y: number) => void;
+  /** draws every koi as it is on screen (to cut them out of a layer) */
+  cutKoi: (c: CanvasRenderingContext2D) => void;
 }
 
 /**
@@ -455,7 +455,7 @@ export class Fauna {
     if (!this.heron && this.heronT <= 0) {
       this.heronT = 120 + Math.random() * 140;
       if (day > 0.4 && env.weather.rain < 0.4) {
-        this.heron = { ...startPass(v, joinHeading(c.player, 0.7), 45 * z), ph: 0, amp: 1, flap: true, next: 1.5 + Math.random() * 2 };
+        this.heron = { ...startPass(v, c.player, joinHeading(c.player, 0.7), 55 * z, 45 * z), ph: 0, amp: 1, flap: true, next: 1.5 + Math.random() * 2 };
         c.swish();
       }
     }
@@ -470,7 +470,7 @@ export class Fauna {
       // wing elevation: down-stroke to up-stroke (seen from below, the span shortens as the wings rise or fall)
       const lift = h.amp * (Math.sin(h.ph) * 50 + 10);
       const cv = this.heronShadow(Math.round(lift / 4) * 4, Math.round(z * 4) / 4);
-      const sx = this.sx(v, h.x), sy = this.sy(v, h.y);
+      const sx = screenX(v, h.x), sy = screenY(v, h.y);
       ctx.save();
       ctx.translate(Math.round(sx), Math.round(sy));
       ctx.rotate(h.h);
@@ -479,7 +479,7 @@ export class Fauna {
       ctx.restore();
       ctx.globalAlpha = 1;
       c.startle(h.x, h.y, 46 * z);
-      if (!stepPass(h, v, c.player, (50 + h.amp * 10) * z, 45 * z, dt)) this.heron = null;
+      if (!stepPass(h, v, c.player, (50 + h.amp * 10) * z, 45 * z, 0.3, dt)) this.heron = null;
     }
   }
 

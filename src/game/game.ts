@@ -1154,6 +1154,7 @@ export class Game implements ActiveHost {
     v.zoom = this.shownZoom;
     v.camX = Math.round(this.cam.x * v.ppu) / v.ppu;
     v.camY = Math.round(this.cam.y * v.ppu) / v.ppu;
+    v.subX = this.cam.x - v.camX; v.subY = this.cam.y - v.camY;
     const env = this.env, pal = env.palette, w = env.weather;
 
     ctx.globalCompositeOperation = 'source-over';
@@ -1178,8 +1179,8 @@ export class Game implements ActiveHost {
         }
       },
       swish: () => { if (this.playing) { sound.swish(0.35); this.buzz('light'); } },
-      cutKoi: (c, x, y) => {
-        for (const { sprite: s } of [...this.npcs, this.player]) if (s.w) c.drawImage(s.canvas, 0, 0, s.w, s.h, s.ox + x, s.oy + y, s.w, s.h);
+      cutKoi: c => {
+        for (const { sprite: s } of [...this.npcs, this.player]) if (s.w) c.drawImage(s.canvas, 0, 0, s.w, s.h, s.ox, s.oy, s.w, s.h);
       },
     };
     this.fauna.drawFloor(ctx, fc);

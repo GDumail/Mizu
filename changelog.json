@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.7.1",
+    "title": "Whales and rays swim freely",
+    "changes": [
+      "Whales and rays are animated continuously, on every frame: a wave runs down the whale's body to its flukes and its flippers scull on their own; the rays' wings ripple from the shoulders to the tips and their tail trails behind in slow waves",
+      "They glide without trembling: they are placed more finely than the pixel, following the camera's exact position (the heron too)",
+      "They come from any direction, curve gently as they swim (their body bends into the turn) and pass near the koi, not always right under it",
+      "Light and shadow roll over their body as it moves, and they beat faster when they swim faster",
+      "Whales are sized for the direction they take, so they can show whole, and swim more slowly",
+      "If the koi swims off before a visitor is seen, another one comes by soon after"
+    ]
+  },
+  {
     "version": "1.7.0",
     "title": "Visitors from the deep",
     "changes": [

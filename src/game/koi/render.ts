@@ -2,7 +2,7 @@ import { clamp, hash2, TAU, type RGB } from '../../core/math';
 import { KoiBody, TAIL_LEN } from './body';
 import { patternColor, type KoiGenome } from './genome';
 
-export interface View { camX: number; camY: number; ppu: number; w: number; h: number; /** on-screen zoom (art pixel size vs level 1) */ zoom?: number }
+export interface View { camX: number; camY: number; /** what rounding took off the camera's exact position */ subX?: number; subY?: number; ppu: number; w: number; h: number; /** on-screen zoom (art pixel size vs level 1) */ zoom?: number }
 
 const NU = 96, NV = 25;
 const texCache = new WeakMap<KoiGenome, Float32Array>();
