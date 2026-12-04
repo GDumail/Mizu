@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.9.0",
+    "title": "No two alike",
+    "changes": [
+      "Whales are no longer the same on both sides: mottling, barnacles, scratches, knobs, the edge of the white belly, flippers and flukes all differ from left to right",
+      "Every whale has its own blue, from dark to pale, and its own details: more or less mottled, more or fewer barnacles, finer or wider throat pleats, a belly that reaches further back or not, old scratches",
+      "Rays are asymmetrical too: their spots, rings, stripes, marbling and slashes differ from one wing to the other, one wing is a touch shorter, and the two never beat quite alike"
+    ]
+  },
+  {
     "version": "1.8.4",
     "title": "A clean notch",
     "changes": [

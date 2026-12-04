@@ -95,15 +95,16 @@ const RAYS: [RGB, RGB][] = [
 ];
 const LIGHTS: RGB[] = [[120, 240, 255], [170, 150, 255], [130, 255, 190], [255, 170, 225]];
 
-/** a ray of half-span R: one of three outlines, one of five patterns (mirrored), sometimes luminous */
+/** a ray of half-span R: one of three outlines, one of five patterns, never quite the same on both wings, sometimes luminous */
 function raySkin(R: number, seed: number, lit: boolean): Skin {
   const r = (k: number) => hash2(seed, k, 811);
   const shape = Math.floor(r(1) * 3), kind = Math.floor(r(2) * 5), [back, pat] = RAYS[Math.floor(r(3) * RAYS.length)];
   const mark = lit ? LIGHTS[Math.floor(r(4) * LIGHTS.length)] : pat;
-  const cell = 0.15 + r(5) * 0.1, freq = 9 + r(6) * 8;
+  const cell = 0.15 + r(5) * 0.1, freq = 9 + r(6) * 8, lop = (r(7) - 0.5) * 0.1;
   const W = Math.ceil(R * 2.45), H = R * 2 + 4;
   return new Skin(Math.round(R * 0.65) - W, -H / 2, W, H, (px, py, o) => {
-    const u = px / R, t = Math.abs(py) / R;
+    // one wing a touch shorter than the other; w: across the body, signed
+    const u = px / R, w = py / R, t = Math.abs(w) * (w * lop > 0 ? 1 + Math.abs(lop) : 1), warp = vnoise(u * 4 + 60, w * 4 + 60, seed + 9) - 0.5;
     let lead: number, trail: number;
     if (shape === 0) { lead = 0.42 - 0.55 * t ** 1.6; trail = -0.5 + 0.37 * t ** 0.7; }              // manta
     else if (shape === 1) { lead = 0.5 - 0.72 * t ** 1.15; trail = -0.46 + 0.24 * t ** 1.4; }         // eagle ray
@@ -112,18 +113,18 @@ function raySkin(R: number, seed: number, lit: boolean): Skin {
     const horn = shape === 0 && u >= lead && u < 0.57 && t > 0.09 && t < 0.17;
     const tail = u <= trail && u > -1.75 && t < 0.042;
     if (!body && !horn && !tail) return false;
-    let l = 1.12 - t * 0.32 + (t < 0.16 ? 0.1 : 0);
+    let l = 1.12 - t * 0.32 + (t < 0.16 ? 0.1 : 0) + warp * 0.22;
     if (body && Math.min(lead - u, u - trail) < 1.6 / R) l *= 0.62;                                    // outline
     let m = 0;
     if (body && Math.min(lead - u, u - trail) > 0.05) {
       if (kind < 2) {                                                                                  // spots, or rings
-        const a = Math.floor(u / cell), b = Math.floor(t / cell);
-        const d = Math.hypot(u - (a + 0.3 + 0.4 * hash2(a, b, seed)) * cell, t - (b + 0.3 + 0.4 * hash2(a, b, seed + 1)) * cell) / cell;
+        const a = Math.floor(u / cell), b = Math.floor(w / cell);
+        const d = Math.hypot(u - (a + 0.3 + 0.4 * hash2(a, b, seed)) * cell, w - (b + 0.3 + 0.4 * hash2(a, b, seed + 1)) * cell) / cell;
         const s = 0.18 + 0.2 * hash2(a, b, seed + 2);
         m = kind === 0 ? (d < s ? 1 : 0) : d < s + 0.1 && d > s - 0.08 ? 1 : 0;
-      } else if (kind === 2) m = Math.sin((u + t * 0.9) * freq * 1.6) > 0.55 ? 1 : 0;                  // chevrons
-      else if (kind === 3) m = Math.abs(vnoise(u * 5 + 40, t * 5 + 40, seed) - 0.5) < 0.06 ? 1 : 0;    // marbling
-      else m = Math.hypot((u + t * 0.5 - 0.22) * 2.6, t - 0.42) < 0.24 || t < 0.045 - u * u * 0.4 ? 1 : 0; // a slash on each wing
+      } else if (kind === 2) m = Math.sin((u + t * 0.9 + warp * 0.16) * freq * 1.6) > 0.5 + warp * 0.5 ? 1 : 0;                  // chevrons
+      else if (kind === 3) m = Math.abs(vnoise(u * 5 + 40, w * 5 + 40, seed) - 0.5) < 0.06 ? 1 : 0;    // marbling
+      else m = Math.hypot((u + t * 0.5 - 0.22 + (w > 0 ? lop : -lop)) * 2.6, t - 0.42 + lop * Math.sign(w)) < 0.24 + warp * 0.12 + lop * Math.sign(w) || t < 0.045 - u * u * 0.4 ? 1 : 0; // a slash on each wing
     }
     const eye = body && Math.hypot(u - (shape === 2 ? 0.28 : 0.3), t - 0.13) < 0.035 + 0.4 / R;
     const c = m ? mark : back;
@@ -298,7 +299,8 @@ export class DeepLife {
     for (const side of [1, -1]) {
       let w = 0, z = 0;
       for (let i = 0; i < N; i++) {
-        const q = (i + 0.5) / N, roll = 0.95 * Math.min(1, q * 1.7) * Math.sin(ph - q * 1.5) + side * bend * R * 0.5;
+        const q = (i + 0.5) / N, roll = (0.95 + side * 0.06) * Math.min(1, q * 1.7) * Math.sin(ph - q * (1.5 + side * 0.22))     // the two wings never beat quite alike
+          + side * bend * R * 0.5;
         const k = Math.max(0.35, Math.cos(roll)), t0 = i * dw;
         z += Math.sin(roll) * dw;
         c.setTransform(m);

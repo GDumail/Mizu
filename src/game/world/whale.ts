@@ -12,14 +12,26 @@ import { clamp, fbm, hash2, smoothstep, TAU, vnoise, type RGB } from '../../core
 /** from the darkest blue of the back to the white of the throat */
 const RAMP: RGB[] = [[18, 32, 66], [26, 46, 92], [36, 64, 122], [50, 88, 152], [76, 120, 184], [118, 166, 212], [172, 210, 234], [226, 242, 246]];
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+/** the same tones for one whale: a darker or paler blue, leaning very slightly one way or the other */
+const tinted = (shade: number, hue: number): RGB[] => RAMP.map((c, i) => {
+  const k = shade < 0 ? -shade * 0.4 * (1 - i / 9) : shade * 0.36 * (1 - i / 7), to = shade < 0 ? [4, 10, 26] : [160, 196, 220];
+  return c.map((v, j) => Math.round(v + (to[j] - v) * k + [3, -4, 1][j] * hue)) as RGB;
+});
 /** a tone (0-7) at a pixel: flat steps, dithered into each other */
-function ink(d: Uint8ClampedArray, i: number, tone: number, x: number, y: number) {
-  const c = RAMP[clamp(Math.floor(tone + (BAYER[(y & 3) * 4 + (x & 3)] / 16 - 0.5) * 0.55 + 0.5), 0, 7)];
+function dither(ramp: RGB[], d: Uint8ClampedArray, i: number, tone: number, x: number, y: number) {
+  const c = ramp[clamp(Math.floor(tone + (BAYER[(y & 3) * 4 + (x & 3)] / 16 - 0.5) * 0.55 + 0.5), 0, 7)];
   d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = 255;
 }
 
 /** uneven patches, warped so that no grid shows */
 const blot = (x: number, y: number, seed: number) => fbm(x + vnoise(y * 1.7, x * 1.7, seed + 40) * 1.6, y + vnoise(x * 1.7, y * 1.7, seed + 41) * 1.6, seed, 3);
+
+/** noise around the body (s: signed angle from the back): different on each side, joined without a seam along the belly */
+function around(x: number, s: number, f: number, seed: number): number {
+  const v = vnoise(x, s * f, seed), m = Math.PI - Math.abs(s);
+  if (m > 0.5) return v;
+  return v + (vnoise(x, (s - Math.sign(s) * TAU) * f, seed) - v) * 0.5 * (1 - m / 0.5);
+}
 
 // u, height of the back, depth of the belly (both from the spine), half width. The top of the head runs level with the back
 // to the tip of the snout; the throat sweeps up to meet it in an S, leaving a thin, almost flat snout.
@@ -68,8 +80,19 @@ export class Whale {
   private sheets: Sheet[];
   private TH: number; private V: number;
   ready = false;
+  /** its own blues, and what else tells it from the next whale */
+  private ramp: RGB[];
+  private look: { mottle: number; navel: number; pleat: number; crust: number; lop: number[]; scars: number[][] };
 
   constructor(readonly len: number, seed: number) {
+    const r = (k: number) => hash2(seed, k, 831);
+    this.ramp = tinted(r(1) * 2 - 1, r(2) * 2 - 1);
+    this.look = {
+      mottle: 0.6 + r(3) * 0.9, navel: (r(4) - 0.5) * 0.16, pleat: 0.102 + r(5) * 0.028, crust: 0.64 + r(6) * 0.13, lop: [(r(7) - 0.5) * 0.4, (r(8) - 0.5) * 0.4],
+      // old scratches, anywhere: u, angle around the body, slant, length
+      scars: Array.from({ length: 2 + Math.floor(r(9) * 5) }, (_, k) => [r(20 + k) * 0.6 - 0.32, (r(30 + k) - 0.5) * 4.4, (r(40 + k) - 0.5) * 1.6, 0.012 + r(50 + k) * 0.04]),
+    };
+    const ink = (d: Uint8ClampedArray, i: number, tone: number, x: number, y: number) => dither(this.ramp, d, i, tone, x, y);
     this.TH = Math.round(len * 0.25) * 2;
     this.V = Math.round(len * 0.2);
     const sheet = (x: number, y: number, w: number, h: number, paint: Sheet['paint']): Sheet => {
@@ -78,20 +101,20 @@ export class Whale {
       return { cv, img: new ImageData(Math.ceil(w), Math.ceil(h)), x: Math.floor(x), y: Math.floor(y), row: 0, paint };
     };
     const L = len, F = FLIPPER * L, K = FLUKE * L;
-    const flipper = (under: boolean): Sheet['paint'] => (px, py, i, d) => {
+    const flipper = (under: boolean, side: number): Sheet['paint'] => (px, py, i, d) => {
       const s = py / F, x = px / F;
       if (s > 1 || s < -0.12) return;
       const root = s < 0.12 ? Math.sqrt(Math.max(0, 1 - ((0.12 - s) / 0.24) ** 2)) : 1;                    // rounded into the body
       const p = Math.max(0, s), xc = -0.3 * p ** 1.35, ch = (0.135 - 0.05 * p) * Math.sqrt(Math.max(0, 1 - p ** 7)) * root;
       // the front edge is knobbly
-      const lead = xc + ch + 0.012 * Math.abs(Math.sin(p * 17)) * (1 - p * 0.4), back = xc - ch;
+      const lead = xc + ch + 0.012 * Math.abs(Math.sin(p * (17 + side * 1.6) + side)) * (1 - p * 0.4), back = xc - ch;
       if (x > lead || x < back) return;
-      const n = blot(px * 0.035 + 9, py * 0.035, seed), e = (lead - x) * F, b = (x - back) * F;
+      const n = blot(px * 0.035 + 9 + side * 50, py * 0.035, seed), e = (lead - x) * F, b = (x - back) * F;
       let t = under ? 5.6 + (n - 0.5) * 2.2 - p * 0.4 : 2.4 + (n - 0.5) * 1.3 - (x - xc) * 4;
       if (e < 3.2) t = under ? 4.2 : 6.4;                                  // a pale rim of light along the front
       else if (e < 5) t = under ? 5 : 4.6;
       if (b < 1.8) t -= 1.6;
-      if (hash2(Math.floor(px / 3), Math.floor(py / 3), seed + 5) > 0.975) t += 1.4;
+      if (hash2(Math.floor(px / 3), Math.floor(py / 3), seed + 5 + side) > 0.975) t += 1.4;
       ink(d, i, t, px | 0, py | 0);
     };
     const fluke = (under: boolean): Sheet['paint'] => (px, py, i, d) => {
@@ -99,21 +122,21 @@ export class Whale {
       if (t > 1.015) return;
       const lead = curve(FLUKES, 1, t);
       // the rear edge is scalloped, more so in its middle
-      const back = curve(FLUKES, 2, t) + 0.016 * Math.sin(t * 34) * Math.sin(Math.PI * clamp((t - 0.08) / 0.85, 0, 1));
+      const back = curve(FLUKES, 2, t) + 0.016 * Math.sin(t * (py > 0 ? 34 : 29) + (py > 0 ? 0 : 1)) * Math.sin(Math.PI * clamp((t - 0.08) / 0.85, 0, 1));
       if (b < lead || b > back) return;
-      const n = blot(px * 0.03, Math.abs(py) * 0.03 + 30, seed + 1), e = (b - lead) * K, r = (back - b) * K;
+      const n = blot(px * 0.03, py * 0.03 + 30, seed + 1), e = (b - lead) * K, r = (back - b) * K;
       let tone = under ? 5.2 + (n - 0.5) * 2.6 - smoothstep(0.6, 1, t) * 2 : 1.35 + (n - 0.5) * 0.6;
       // long strokes fanning out from the tail toward the rear edge
-      const fan = Math.atan2(t, b + 0.25) * 17 + (n - 0.5) * 1.2, k = fan - Math.floor(fan), far = Math.hypot(t, b);
+      const fan = Math.atan2(t, b + 0.25) * 17 + (n - 0.5) * 1.2 + (py > 0 ? 0 : 60.4), k = fan - Math.floor(fan), far = Math.hypot(t, b);
       const run = vnoise(far * 7 + Math.floor(fan) * 5.3, Math.floor(fan) * 3.1, seed + 12);
       if (t > 0.12 && k < 0.5 && run > 0.36 && e > 0.03 * K && r > 0.03 * K) tone += under ? -1.7 : 1.9;
       if (e < 1.5 || r < 1.5) tone = under ? 2.4 : 0.3;
       ink(d, i, tone, px | 0, py | 0);
     };
     this.sheets = [
-      sheet(0, 0, L, this.TH / 2 + 1, (px, py, i, d) => this.hide(px, py, i, d, seed)),
-      sheet(-0.5 * F, -0.12 * F, 0.72 * F, 1.13 * F, flipper(false)),
-      sheet(-0.5 * F, -0.12 * F, 0.72 * F, 1.13 * F, flipper(true)),
+      sheet(0, 0, L, this.TH, (px, py, i, d) => this.hide(px, py, i, d, seed)),
+      sheet(-0.5 * F, -0.12 * F, 0.72 * F, 1.13 * F, flipper(false, 0)),
+      sheet(-0.5 * F, -0.12 * F, 0.72 * F, 1.13 * F, flipper(true, 0)),
       sheet(WRIST * L - 1.1 * K, -1.03 * K, 1.17 * K, 2.06 * K, fluke(false)),
       sheet(WRIST * L - 1.1 * K, -1.03 * K, 1.17 * K, 2.06 * K, fluke(true)),
       // the small hooked fin on its back, its base along x
@@ -122,26 +145,31 @@ export class Whale {
         if (h > 1 || x > 0.034 - 0.052 * Math.max(0, h) ** 0.8 || x < -0.024 - 0.008 * Math.max(0, h) + 0.012 * Math.sin(Math.PI * clamp(h, 0, 1))) return;
         ink(d, i, h > 0.86 ? 3.6 : 2.2 - h * 0.6, px | 0, py | 0);
       }),
+      // the other flipper
+      sheet(-0.5 * F, -0.12 * F, 0.72 * F, 1.13 * F, flipper(false, 1)),
+      sheet(-0.5 * F, -0.12 * F, 0.72 * F, 1.13 * F, flipper(true, 1)),
     ];
   }
 
   /** one point of the unrolled skin */
   private hide(px: number, py: number, i: number, d: Uint8ClampedArray, seed: number) {
-    const L = this.len, u = px / L - 0.5, a = py / this.TH * TAU;                    // a: 0 = back, pi = belly
-    const girth = form(2, u) * L, n = vnoise(px * 0.02, a * 5, seed), f = vnoise(px * 0.11, a * 24, seed + 2);
+    const L = this.len, u = px / L - 0.5, look = this.look;
+    // s: around the body from the middle of the back, signed; a: the same on either side (0 = back, pi = belly)
+    const s = py / this.TH * TAU - (py > this.TH / 2 ? TAU : 0), a = Math.abs(s), side = s < 0 ? 1 : 0;
+    const girth = form(2, u) * L, n = around(px * 0.02, s, 5, seed), f = around(px * 0.11, s, 24, seed + 2);
     // the back and flanks: deep blue, mottled, a little lighter down the sides and toward the head
-    let t = 2.1 + 0.95 * Math.sin(Math.min(a, 1.7)) + (n - 0.5) * 1.7 + (f - 0.5) * 0.7 + smoothstep(0, 0.45, u) * 0.6 - smoothstep(-0.15, -0.45, u) * 0.8;
+    let t = 2.1 + 0.95 * Math.sin(Math.min(a, 1.7)) + ((n - 0.5) * 1.7 + (f - 0.5) * 0.7) * look.mottle + smoothstep(0, 0.45, u) * 0.6 - smoothstep(-0.15, -0.45, u) * 0.8;
     if (a * girth < 2 && u < 0.28) t += 0.7;                                          // ridge of the spine
     const m = mouth(u), jaw = u > 0.26;
     // throat and belly: white, its edge broken into flecks, narrowing to nothing toward the tail
-    const edge = jaw ? m : m + smoothstep(0.02, -0.36, u) * 1.45;
+    const edge = m + (jaw ? 0 : smoothstep(0.02, -0.36, u + look.navel) * 1.45 + look.lop[side] * smoothstep(0.26, 0.12, u) * smoothstep(2.9, 2.2, a));
     const pale = smoothstep(jaw ? 0 : -0.16, jaw ? 0.1 : 0.2, a - edge + (jaw ? 0 : (f - 0.5) * 0.5));
     if (pale > 0) {
       let w = 6.9 - smoothstep(0.08, -0.35, u) * 2.6 - smoothstep(0.35, 0, a - edge) * 1.1 + (n - 0.5) * 0.8;
       // long pleats from the chin to the navel, each a pale fold beside a blue furrow
-      const run = smoothstep(-0.1, -0.03, u + (hash2(Math.floor(a / 0.115), 3, seed) - 0.5) * 0.09);
+      const run = smoothstep(-0.1, -0.03, u + (hash2(Math.floor(a / look.pleat), 3 + side, seed) - 0.5) * 0.09);
       if (run > 0) {
-        const fold = (a + (vnoise(px * 0.012, a * 2, seed + 4) - 0.5) * 0.03) / 0.115, k = fold - Math.floor(fold);
+        const fold = (a + (around(px * 0.012, s, 2, seed + 4) - 0.5) * 0.04) / look.pleat, k = fold - Math.floor(fold);
         if (k < 0.3) w -= 2.7 * run; else if (k < 0.45) w -= 1 * run;
       }
       t += (w - t) * pale;
@@ -153,12 +181,17 @@ export class Whale {
     // knobs on the head
     if (u > 0.31 && a < m - 0.14) {
       const cx = 0.021 * L, ca = 0.3, gx = Math.floor(px / cx), ga = Math.floor(a / ca);
-      const ox = (px / cx - gx - 0.5) * cx, oy = (a / ca - ga - 0.5) * ca * girth, r = Math.hypot(ox, oy), R = 0.0035 * L + 1;
-      if (hash2(gx, ga, seed + 7) > 0.35) { if (r < R) t += ox > 0 ? 1.9 : 1.2; else if (r < R + 1.6) t -= 1; }
+      const j = (k: number) => (hash2(gx + k, ga, seed + 60 + side) - 0.5) * 0.45;
+      const ox = (px / cx - gx - 0.5 + j(0)) * cx, oy = (a / ca - ga - 0.5 + j(90)) * ca * girth, r = Math.hypot(ox, oy), R = 0.0035 * L + 1;
+      if (hash2(gx, ga, seed + 7 + side) > 0.35) { if (r < R) t += ox > 0 ? 1.9 : 1.2; else if (r < R + 1.6) t -= 1; }
     }
     if (a * girth > 0.004 * L && a * girth < 0.0095 * L && Math.abs(u - 0.305 + a * 0.02) < 0.012) t = 0;       // blowholes
     // barnacles, in patches
-    if (vnoise(px * 0.025 + 70, a * 6, seed + 8) > 0.7 && hash2(Math.floor(px / 3), Math.floor(py / 3), seed + 9) > 0.8) t += 1.8;
+    if (around(px * 0.025 + 70, s, 6, seed + 8) > look.crust && hash2(Math.floor(px / 3), Math.floor(py / 3), seed + 9) > 0.8) t += 1.8;
+    for (const [su, sa, slant, long] of look.scars) {
+      const du = u - su;
+      if (Math.abs(du) < long && Math.abs((s - sa) * girth - du * slant * L) < 0.9 && a < 2.4) t += 1.5;
+    }
     // the eye
     const ex = (u - EYE_U) * L, ey = (a - EYE_A) * girth, R = 0.0082 * L, r = Math.hypot(ex * 0.82, ey);
     if (r < R * 2.1) {
@@ -168,7 +201,7 @@ export class Whale {
         return;
       }
     }
-    ink(d, i, t, px | 0, py | 0);
+    dither(this.ramp, d, i, t, px | 0, py | 0);
   }
 
   /** paints for at most `ms` (called every frame until it returns true: no hitch when the whale appears) */
@@ -186,14 +219,12 @@ export class Whale {
         s.cv.getContext('2d')!.putImageData(s.img, 0, 0);
       }
     }
-    // the other side is the mirror of the painted one
-    const half = this.sheets[0].cv, c = this.skin.getContext('2d')!, TH = this.TH, pad = Math.ceil(TH * 0.12);
-    this.skin.width = half.width; this.skin.height = TH + pad;
-    c.setTransform(1, 0, 0, -1, 0, TH); c.drawImage(half, 0, 0);
-    c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(half, 0, 0);
-    c.drawImage(half, 0, 0, half.width, pad, 0, TH, half.width, pad);
-    this.wrap.canvas.width = half.width; this.wrap.canvas.height = this.V;
-    half.width = half.height = 0;
+    const all = this.sheets[0].cv, c = this.skin.getContext('2d')!, TH = this.TH, pad = Math.ceil(TH * 0.12);
+    this.skin.width = all.width; this.skin.height = TH + pad;
+    c.drawImage(all, 0, 0);
+    c.drawImage(all, 0, 0, all.width, pad, 0, TH, all.width, pad);
+    this.wrap.canvas.width = all.width; this.wrap.canvas.height = this.V;
+    all.width = all.height = 0;
     this.ready = true;
     return true;
   }
@@ -264,7 +295,7 @@ export class Whale {
     c.closePath();
     const tr = c.getTransform();
     c.setTransform(1, 0, 0, 1, 0, 0);
-    c.fillStyle = c.strokeStyle = `rgb(${RAMP[2].join()})`;
+    c.fillStyle = c.strokeStyle = `rgb(${this.ramp[2].join()})`;
     c.fill();
     if (thin > 0.3) { c.lineWidth = thin * 2; c.lineJoin = 'round'; c.stroke(); }
     c.setTransform(tr);
@@ -277,7 +308,7 @@ export class Whale {
         if ((-rx * sr + rz * cr > 0) !== near) continue;
         const drop = 0.5 + 0.2 * Math.sin(ph * 0.5 + side * 0.3), k = side * Math.cos(drop + side * roll);
         place(at(0.17), rx * cr + rz * sr, 0.16 * Math.sin(ph * 0.5 - 0.9 + side * 0.3) * 1, thick(k, 0.1));
-        part(this.sheets[k * side > 0 ? 1 : 2]);
+        part(this.sheets[(k * side > 0 ? 1 : 2) + (side > 0 ? 0 : 5)]);
       }
     };
     const dorsal = () => { place(at(-0.17), form(0, -0.17) * L * 0.93 * sr, 0, thick(sr, 0.05)); part(this.sheets[5]); };
