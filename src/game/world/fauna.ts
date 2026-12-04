@@ -479,7 +479,7 @@ export class Fauna {
       ctx.restore();
       ctx.globalAlpha = 1;
       c.startle(h.x, h.y, 46 * z);
-      if (!stepPass(h, v, c.player, (50 + h.amp * 10) * z, 45 * z, 0.3, dt)) this.heron = null;
+      if (!stepPass(h, v, c.player, (50 + h.amp * 10) * z, 0.3, dt)) this.heron = null;
     }
   }
 

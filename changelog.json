@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.8.0",
+    "title": "Giants of the deep",
+    "changes": [
+      "Whales are redrawn in the round: deep blue back, pleated white throat, long mouth line, amber eye, knobs on the head, barnacles, knobbly flippers with a pale edge, pale undersides",
+      "Whales are about three times bigger: far longer than the screen, they go by like a landscape",
+      "Each whale shows a different side: its back, its profile, its belly, or it slowly turns over as it passes",
+      "Flippers, flukes and dorsal fin follow the roll: they foreshorten and pass in front of the body or behind it; in profile the tail is seen swinging up and down",
+      "While a visitor has not been seen yet, it finds a better way in if the koi changes course",
+      "A whale no longer fades because its middle is over the shallows while the koi is in deep water"
+    ]
+  },
+  {
     "version": "1.7.1",
     "title": "Whales and rays swim freely",
     "changes": [

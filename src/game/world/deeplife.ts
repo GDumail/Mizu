@@ -2,12 +2,15 @@ import { clamp, damp, hash2, TAU, vnoise, type RGB } from '../../core/math';
 import type { KoiBody } from '../koi/body';
 import type { View } from '../koi/render';
 import { biomeAt, type BiomeW } from './biomes';
+import { Whale } from './whale';
 
 // ---------------------------------------------------------------- crossing the view
 
 /** something crossing the pond under (or over) the koi: it only ever moves the way it points (`h`), and
  *  passes beside the middle of the view, by (ox, oy). `turn`: how fast it is turning (rad/s) */
-export interface Pass { x: number; y: number; h: number; sp: number; turn: number; ox: number; oy: number }
+export interface Pass { x: number; y: number; h: number; sp: number; turn: number; ox: number; oy: number;
+  /** half the room it takes on screen */ ex: number; ey: number;
+  /** how far from its mark it will pass, as things stand (infinite once gone by) */ miss: number }
 
 /** on-screen position, from the camera's exact place (the view's own is rounded to whole pixels, which would make
  *  something gliding along with the camera tremble) */
@@ -18,20 +21,22 @@ export const screenY = (v: View, y: number) => (y - v.camY - (v.subY ?? 0)) * v.
 const cruise = (h: number, player: KoiBody, base: number) => Math.max(base + player.speed * 0.5, player.speed * Math.cos(player.heading - h) + base);
 
 /** starts just out of sight, placed so that its path and the koi's meet */
-export function startPass(v: View, player: KoiBody, h: number, base: number, half: number, off = 0): Pass {
+export function startPass(v: View, player: KoiBody, h: number, base: number, half: number, off = 0, wide = half): Pass {
+  const ac = Math.abs(Math.cos(h)), as = Math.abs(Math.sin(h)), ex = ac * half + as * wide, ey = as * half + ac * wide;
   const sp = cruise(h, player, base), ox = -Math.sin(h) * off, oy = Math.cos(h) * off;
   let rx = Math.cos(h) * sp - Math.cos(player.heading) * player.speed, ry = Math.sin(h) * sp - Math.sin(player.heading) * player.speed;
   const n = Math.hypot(rx, ry) || 1;
   rx /= n; ry /= n;
-  const d = Math.min((v.w / 2 + half + Math.abs(ox)) / Math.max(Math.abs(rx), 1e-3), (v.h / 2 + half + Math.abs(oy)) / Math.max(Math.abs(ry), 1e-3)) + 8;
-  return { x: v.camX + ox - rx * d, y: v.camY + oy - ry * d, h, sp, turn: 0, ox, oy };
+  const d = Math.min((v.w / 2 + ex + Math.abs(ox)) / Math.max(Math.abs(rx), 1e-3), (v.h / 2 + ey + Math.abs(oy)) / Math.max(Math.abs(ry), 1e-3)) + 8;
+  return { x: v.camX + ox - rx * d, y: v.camY + oy - ry * d, h, sp, turn: 0, ox, oy, ex, ey, miss: 0 };
 }
 
 /** swims on, curving gently (at most `agile` rad/s) toward where the koi is heading. False once it has gone by */
-export function stepPass(p: Pass, v: View, player: KoiBody, base: number, half: number, agile: number, dt: number): boolean {
+export function stepPass(p: Pass, v: View, player: KoiBody, base: number, agile: number, dt: number): boolean {
   const x = p.x - v.camX, y = p.y - v.camY;
   const rx = Math.cos(p.h) * p.sp - Math.cos(player.heading) * player.speed, ry = Math.sin(p.h) * p.sp - Math.sin(player.heading) * player.speed;
   const dx = x - p.ox, dy = y - p.oy, eta = -(dx * rx + dy * ry) / Math.max(1, rx * rx + ry * ry);
+  p.miss = eta > 0 ? Math.hypot(dx + rx * eta, dy + ry * eta) : Infinity;
   let want = 0;
   if (eta > 0.6) {
     const miss = -Math.sin(p.h) * (dx + rx * eta) + Math.cos(p.h) * (dy + ry * eta);
@@ -42,8 +47,8 @@ export function stepPass(p: Pass, v: View, player: KoiBody, base: number, half: 
   p.sp = damp(p.sp, cruise(p.h, player, base), 0.8, dt);
   p.x += Math.cos(p.h) * p.sp * dt;
   p.y += Math.sin(p.h) * p.sp * dt;
-  const out = Math.abs(x) > v.w / 2 + half + 10 || Math.abs(y) > v.h / 2 + half + 10;
-  return !(out && eta <= 0) && Math.hypot(x, y) < (v.w + v.h + half) * 1.6;
+  const out = Math.abs(x) > v.w / 2 + p.ex + 10 || Math.abs(y) > v.h / 2 + p.ey + 10;
+  return !(out && eta <= 0) && Math.hypot(x, y) < (v.w + v.h + p.ex + p.ey) * 1.6;
 }
 
 /** comes from behind a swimming koi and overtakes it */
@@ -129,79 +134,20 @@ function raySkin(R: number, seed: number, lit: boolean): Skin {
   }, lit);
 }
 
-const HULL: [number, number][] = [[-0.5, 0.012], [-0.42, 0.013], [-0.36, 0.024], [-0.24, 0.052], [-0.08, 0.084], [0.1, 0.1], [0.24, 0.097], [0.36, 0.078], [0.45, 0.045], [0.49, 0.018], [0.5, 0]];
-/** half width of the whale's body along its length (both in body lengths) */
-function hull(u: number): number {
-  for (let i = 1; i < HULL.length; i++) if (u <= HULL[i][0]) {
-    const [a, x] = HULL[i - 1], [b, y] = HULL[i], k = (u - a) / (b - a);
-    return x + (y - x) * k * (i < HULL.length - 1 ? 1 : k);
-  }
-  return 0;
-}
-const WHALES: RGB[] = [[78, 104, 132], [70, 88, 104], [92, 112, 128]];
-/** half span of the whale with its flippers out, in body lengths */
-const WHALE_SPAN = 0.24;
-
-/** the whale's body, and one of its flippers (drawn apart: they move on their own) */
-function whaleSkins(len: number, seed: number): Skin[] {
-  const base = WHALES[Math.floor(hash2(seed, 1, 821) * WHALES.length)];
-  const paint = (part: 'body' | 'fin'): Px => (px, py, o) => {
-    const u = px / len, t = Math.abs(py) / len, edge = 1.6 / len;
-    const hw = hull(u), body = part === 'body' && t < hw && u > -0.463;
-    // flukes: swept back, with a notch between them
-    const ft = t / 0.13, fl = -0.405 - 0.075 * ft ** 1.2, fb = -0.465 - 0.02 * ft - 0.014 * Math.sin(Math.PI * ft);
-    const fluke = part === 'body' && ft < 1 && u < fl && u > fb;
-    // long flippers trailing from behind the head
-    const s = (t - 0.075) / (WHALE_SPAN - 0.075), fc = 0.2 - 0.17 * Math.max(0, s) ** 1.15, ch = 0.036 * Math.sqrt(Math.max(0, 1 - s ** 3)) + 0.002;
-    const fin = part === 'fin' && s > -0.2 && s < 1 && Math.abs(u - fc) < ch;
-    if (!body && !fluke && !fin) return false;
-    const n = vnoise(px * 0.09, py * 0.09, seed);
-    let l: number;
-    if (body) {
-      const k = t / Math.max(hw, 1e-4);
-      l = 1.2 - 0.42 * k * k + (n - 0.5) * 0.16;
-      if (t < 0.004 && u < 0.3) l += 0.12;                                                             // ridge of the back
-      if (u > 0.2 && Math.abs(t - hw * 0.72) < 0.0035) l *= 0.72;                                      // jaw line
-      if (Math.abs(u - 0.31) < 0.013 && Math.abs(t - 0.008) < 0.004) l *= 0.4;                         // blowholes
-      if (u > -0.2 && u < -0.13 && t < (u + 0.2) * 0.12) l *= 0.6;                                     // small dorsal fin
-      if (u > 0.34 && hash2(Math.floor(px / 4), Math.floor(Math.abs(py) / 4), seed) > 0.86) l *= 1.28; // bumps on the head
-      if (hash2(Math.floor(px / 2), Math.floor(py / 2), seed + 3) > 0.992) l *= 1.5;                   // barnacles
-      if (hw - t < edge) l *= 0.66;
-    } else {
-      l = fin ? 1.12 + s * 0.3 : 0.98;
-      if (fin ? ch - Math.abs(u - fc) < edge : Math.min(fl - u, u - fb) < edge) l *= 0.7;
-    }
-    l = Math.round(l * 14) / 14;                                                                        // flat pixel-art tones
-    o[0] = base[0] * l; o[1] = base[1] * l; o[2] = base[2] * l;
-    return true;
-  };
-  const H = Math.ceil(len * 0.14) * 2, x = Math.floor(len * -0.02), y = Math.floor(len * 0.04);
-  return [
-    new Skin(-Math.ceil(len / 2), -H / 2, Math.ceil(len / 2) * 2, H, paint('body')),
-    new Skin(x, y, Math.ceil(len * 0.28), Math.ceil(len * 0.21), paint('fin')),
-  ];
-}
-
 // ---------------------------------------------------------------- the visitors
 
-interface Visitor { whale: boolean; len: number; half: number; base: number; skins: Skin[]; pass: Pass | null; h: number; off: number; ph: number; bend: number; fade: number; met: boolean }
+/** `roll`: which side of a whale we see; `spin`: how fast it turns over (rad/s) */
+interface Visitor { whale: Whale | null; skin: Skin | null; roll: number; spin: number; len: number; half: number; base: number; pass: Pass | null; h: number; off: number; ph: number; bend: number; fade: number; met: boolean; tries: number }
 
 const tmpW = {} as BiomeW;
 const deepness = (x: number, y: number) => { const w = biomeAt(x, y, tmpW, true); return w.deep + w.kelp + w.crystal; };
-
-/** half the width and height a whale of length 1 takes up, pointing along h (nose, flukes, flippers) */
-function whaleBox(h: number): [number, number] {
-  const c = Math.abs(Math.cos(h)), s = Math.abs(Math.sin(h));
-  const ext = (a: number, b: number) => Math.max(a * 0.5, a * 0.49 + b * 0.13, a * 0.06 + b * WHALE_SPAN);
-  return [ext(c, s), ext(s, c)];
-}
 
 /** lighter (>0) or darker (<0) veil for a slope of the body */
 const veil = (l: number) => (l > 0 ? `rgba(190,225,240,${(l * 0.8).toFixed(3)})` : `rgba(4,16,26,${(-l).toFixed(3)})`);
 
 /**
  * Rare visitors of the deep waters, passing near or under the koi from any direction: rays (each with its own
- * pattern, some faintly luminous) and, rarer still, a whale: immense, yet never longer than the view.
+ * pattern, some faintly luminous) and, rarer still, an immense whale.
  *
  * Their skin is cut into thin slices laid along a moving body every frame, so every beat is continuous.
  */
@@ -226,18 +172,23 @@ export class DeepLife {
 
   /** calls a visitor (kept off-stage until its skin is painted) */
   call(v: View, whale: boolean) {
-    const z = 1 / (v.zoom || 1), seed = Math.floor(Math.random() * 1e6), any = { pass: null, ph: Math.random() * TAU, bend: 0, fade: 0, met: false };
+    const z = 1 / (v.zoom || 1), seed = Math.floor(Math.random() * 1e6), any = { pass: null, h: Math.random() * TAU, ph: Math.random() * TAU, bend: 0, fade: 0, met: false, tries: 0, off: (Math.random() * 2 - 1) * Math.min(v.w, v.h) * 0.36 };
     if (whale) {
-      // any direction, with a preference for those where the screen leaves it room to be huge
-      const size = (h: number) => { const [bx, by] = whaleBox(h); return 0.79 * Math.min(v.w / bx, v.h / by) / 2; };
-      const a = Math.random() * TAU, b = Math.random() * TAU, h = size(a) > size(b) ? a : b, len = Math.floor(size(h)), [bx, by] = whaleBox(h);
-      // beside the koi as far as it still shows whole
-      const room = Math.min((v.w / 2 - bx * len) / Math.max(0.05, Math.abs(Math.sin(h))), (v.h / 2 - by * len) / Math.max(0.05, Math.abs(Math.cos(h))), len * 0.3);
-      this.who = { ...any, whale, len, half: len / 2, base: 32 * z, skins: whaleSkins(len, seed), h, off: (Math.random() * 2 - 1) * room };
+      // far longer than the screen: it goes by like a landscape
+      const len = Math.min(1500, Math.round(Math.sqrt(v.w * v.h) * 2.5)), r = Math.random(), tilt = (Math.random() - 0.5) * 0.6;
+      // its back, its profile (either side), its belly, or slowly turning over
+      const roll = r < 0.28 ? tilt : r < 0.56 ? (Math.random() < 0.5 ? 1 : -1) * Math.PI / 2 + tilt : r < 0.72 ? Math.PI + tilt : Math.random() * TAU;
+      const spin = r < 0.72 ? 0 : (Math.random() < 0.5 ? -1 : 1) * (0.28 + Math.random() * 0.17);
+      this.who = { ...any, whale: new Whale(len, seed), skin: null, roll, spin, len, half: len / 2, base: 32 * z };
     } else {
       const R = Math.round((34 + Math.random() * 24) * z);
-      this.who = { ...any, whale, len: R * 2, half: R * 1.75, base: (36 + Math.random() * 12) * z, skins: [raySkin(R, seed, Math.random() < 0.35)], h: Math.random() * TAU, off: (Math.random() * 2 - 1) * Math.min(v.w, v.h) * 0.36 };
+      this.who = { ...any, whale: null, roll: 0, spin: 0, len: R * 2, half: R * 1.75, base: (36 + Math.random() * 12) * z, skin: raySkin(R, seed, Math.random() < 0.35) };
     }
+  }
+
+  private enter(a: Visitor, v: View, player: KoiBody) {
+    a.tries++;
+    a.pass = startPass(v, player, a.h, a.base, a.half, a.off, a.whale ? a.len * 0.3 : a.half);
   }
 
   /** on the floor, under the water tint and every koi */
@@ -259,31 +210,36 @@ export class DeepLife {
       return;
     }
     if (!a.pass) {
-      let ready = true;
-      for (const s of a.skins) if (ready) ready = s.build(a.whale ? 14 : 24);
-      if (!ready) return;
-      a.pass = startPass(v, player, a.h, a.base, a.half, a.off);
+      if (!(a.whale ? a.whale.build(2) : a.skin!.build(24))) return;
+      this.enter(a, v, player);
       a.fade = deepness(player.x, player.y) > 0.4 ? 1 : 0;
     }
-    const p = a.pass;
-    if (!stepPass(p, v, player, a.base, a.half, a.whale ? 0.07 : 0.3, dt)) {
+    // not seen yet, and the koi has changed its course: it comes from a better place
+    if (!a.met && a.pass!.miss > Math.min(v.w, v.h) * 0.6 && a.tries < 40) this.enter(a, v, player);
+    const p = a.pass!;
+    if (!stepPass(p, v, player, a.base, a.whale ? 0.05 : 0.3, dt)) {
       if (!a.met) this.next = Math.min(this.next, 10);   // the koi swam off another way: one more try soon
       this.who = null;
       return;
     }
     const x = screenX(v, p.x), y = screenY(v, p.y);
-    if (x > 0 && y > 0 && x < v.w && y < v.h) a.met = true;
+    // any part of it in view?
+    for (let k = -0.5; k <= 0.5 && !a.met; k += 0.1) {
+      const m = a.len * (a.whale ? 0.12 : 0.6), X = x + Math.cos(p.h) * k * a.len, Y = y + Math.sin(p.h) * k * a.len;
+      a.met = X > -m && Y > -m && X < v.w + m && Y < v.h + m;
+    }
     // the faster it swims, the faster it beats
-    a.ph += dt * (a.whale ? 1.5 : 2.9) * (0.75 + 0.25 * Math.min(2, p.sp / a.base));
+    a.roll += a.spin * dt;
+    a.ph += dt * (a.whale ? 0.85 : 2.9) * (0.75 + 0.25 * Math.min(2, p.sp / a.base));
     a.bend = damp(a.bend, p.turn / Math.max(30, p.sp), 2, dt);
-    // it sinks out of sight where the water gets shallow
-    a.fade = damp(a.fade, deepness(p.x, p.y) > 0.3 ? 1 : 0, 1.5, dt);
+    // it sinks out of sight where the water gets shallow (a whale is too long to judge by its middle: where the koi is)
+    a.fade = damp(a.fade, (a.whale ? deepness(player.x, player.y) : deepness(p.x, p.y)) > 0.3 ? 1 : 0, a.whale ? 0.8 : 1.5, dt);
     if (x < -a.half || y < -a.half || x > v.w + a.half || y > v.h + a.half || a.fade < 0.01) return;
     const L = this.layer(0, v), S = this.layer(1, v);
     this.pose(L, a, x, y, false);
     S.drawImage(L.canvas, 0, 0);
     S.globalCompositeOperation = 'source-in'; S.fillStyle = '#06141c'; S.fillRect(0, 0, v.w, v.h);
-    const off = Math.round(a.len * (a.whale ? 0.03 : 0.1));
+    const off = Math.round(a.len * (a.whale ? 0.02 : 0.1));
     ctx.globalAlpha = 0.3 * a.fade;
     ctx.drawImage(S.canvas, off, Math.round(off * 1.3));
     ctx.globalAlpha = 0.93 * a.fade;
@@ -294,7 +250,7 @@ export class DeepLife {
   /** the luminous patterns, after the night tint; `cut` removes the koi swimming above */
   drawGlow(ctx: CanvasRenderingContext2D, v: View, night: number, cut: (c: CanvasRenderingContext2D) => void) {
     const a = this.who;
-    if (!a?.pass || !a.skins[0].glow || a.fade < 0.02) return;
+    if (!a?.pass || !a.skin?.glow || a.fade < 0.02) return;
     const x = screenX(v, a.pass.x), y = screenY(v, a.pass.y);
     if (x < -a.half || y < -a.half || x > v.w + a.half || y > v.h + a.half) return;
     const L = this.layer(2, v);
@@ -309,53 +265,16 @@ export class DeepLife {
   }
 
   private pose(c: CanvasRenderingContext2D, a: Visitor, x: number, y: number, glow: boolean) {
+    if (a.whale) return a.whale.draw(c, x, y, a.pass!.h, a.ph, a.roll + 0.07 * Math.sin(a.ph * 0.37), a.bend);
     c.translate(x, y);
     c.rotate(a.pass!.h);
-    const m = c.getTransform();
-    if (a.whale) this.whale(c, a, m); else this.ray(c, a, m, glow);
+    this.ray(c, a, c.getTransform(), glow);
     c.setTransform(1, 0, 0, 1, 0, 0);
-  }
-
-  /** the wave of each stroke runs down the body to the flukes, which rise and fall; the long flippers scull */
-  private whale(c: CanvasRenderingContext2D, a: Visitor, m: DOMMatrix) {
-    const { len, ph, bend } = a, [skin, fin] = a.skins;
-    for (const side of [1, -1]) {
-      c.setTransform(m);
-      c.scale(1, side);
-      c.translate(len * 0.19, len * 0.08);
-      c.rotate(0.13 * Math.sin(ph * 0.5 + side * 0.25) + side * bend * len * 0.15);
-      c.scale(1, 0.95 + 0.05 * Math.cos(ph * 0.5 + side * 0.25));   // rising or sinking, a flipper looks shorter
-      c.translate(-len * 0.19, -len * 0.08);
-      c.drawImage(fin.cv, fin.x, fin.y);
-    }
-    const N = 72, ds = len / N, at = len * 0.12, stops: [number, number][] = [];
-    const slope = (u: number) => { const q = clamp((at - u) / (len * 0.62), 0, 1); return (0.03 + 0.62 * q * q) * Math.sin(ph - q * 2.6); };
-    // from the shoulders outward: forward to the nose, back to the flukes
-    for (const dir of [1, -1]) {
-      let px = at, py = bend * at * at / 2, z = 0;
-      for (let u = at; dir > 0 ? u < len / 2 : u > -len / 2; u += dir * ds) {
-        const s = slope(u + dir * ds / 2), th = bend * u, k = Math.cos(s);
-        z += -dir * Math.sin(s) * ds;
-        const nx = px + dir * Math.cos(th) * ds * k, ny = py + dir * Math.sin(th) * ds * k;
-        const u0 = dir > 0 ? u : u - ds, sx = u0 - skin.x;
-        c.setTransform(m);
-        c.translate(dir > 0 ? px : nx, dir > 0 ? py : ny);
-        c.rotate(th);
-        c.scale(k, 1 + z / len * 0.9);
-        // each slice runs a little under the next: no seam between them
-        const from = Math.max(0, sx - 1), w = Math.min(skin.w - from, ds + 2);
-        if (w > 0) c.drawImage(skin.cv, from, 0, w, skin.h, from - sx, skin.y, w, skin.h);
-        stops.push([clamp(0.5 + nx / len, 0, 1), s * 0.5]);
-        px = nx; py = ny;
-      }
-    }
-    c.setTransform(m);
-    this.shade(c, c.createLinearGradient(-len / 2, 0, len / 2, 0), stops.filter((_, i) => i % 4 === 0), len);
   }
 
   /** the wings ripple from the shoulders out, the tips a beat late; the tail trails behind in slow waves */
   private ray(c: CanvasRenderingContext2D, a: Visitor, m: DOMMatrix, glow: boolean) {
-    const R = a.len / 2, { ph, bend } = a, skin = a.skins[0], img = glow ? skin.glow! : skin.cv;
+    const R = a.len / 2, { ph, bend } = a, skin = a.skin!, img = glow ? skin.glow! : skin.cv;
     const cut = Math.round(-0.62 * R - skin.x);                    // where the tail begins, in the texture
     // tail, from its root
     const step = Math.max(2, R * 0.05), th0 = 0.11 * R + 2;
