@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.9.2",
+    "title": "Shorter auto play notice",
+    "changes": [
+      "Turning auto play on now simply shows \"Auto play on\" (and \"Auto play off\" when turned off), in French and English"
+    ]
+  },
+  {
     "version": "1.9.1",
     "title": "Empty ripples",
     "changes": [

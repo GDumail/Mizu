@@ -154,7 +154,7 @@ export const en = {
   'coll.emptyFav': 'No favourites yet — tap ★ on a koi.',
   'coll.bonus': 'Lv.10',
   'capture.maxBonus': 'Level 10 · new effect',
-  'auto.on': 'Auto play on — touch the controls anytime to take over',
+  'auto.on': 'Auto play on',
   'auto.off': 'Auto play off',
   'coll.noEffect': 'No special effect — a calm, honest koi.',
   'coll.active': 'Active',
