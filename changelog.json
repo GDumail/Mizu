@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.10.1",
+    "title": "Cloud shadows only",
+    "changes": [
+      "Clouds no longer show white on the pond by day: only their shadow remains, a dark translucent shape, day and night alike",
+      "The shadow is a little deeper at night and under rain or storm, when the water around it is darker too",
+      "The twenty pixel-art cloud shapes are unchanged; their white shading, inner lines and highlight colours were removed, so each cloud is now painted as a single silhouette"
+    ]
+  },
+  {
     "version": "1.10.0",
     "title": "Pixel-art clouds",
     "changes": [
