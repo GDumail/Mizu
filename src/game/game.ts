@@ -14,6 +14,7 @@ import { aspectFor, BASE_LEN, expToNext, MAX_LEVEL, sizeFactor, speedFactor, WIL
 import { Environment, newEnv, WEATHERS, type WeatherKind } from './world/environment';
 import { biomeAt, jetAt, jetFlow, streamAt, waterLook, dominant, streamFlow, type BiomeId, type BiomeW } from './world/biomes';
 import { Caustics, noiseTile, PondFloor } from './world/pond';
+import { Clouds } from './world/clouds';
 import { LilyPads, Surface } from './world/surface';
 import { BiomeDecor } from './world/decor';
 import { Sky } from './world/sky';
@@ -80,7 +81,7 @@ export class Game implements ActiveHost {
   buzz(f: Feel) { if (this.save.settings.haptics) haptic(f); }
   get stats(): Stats { return (this.save.stats ??= { dist: 0, caught: 0, born: 0, med: 0, medBest: 0, jets: 0, biomes: [], byBiome: {} }); }
   particles = new Particles();
-  clouds = noiseTile(128, 5, 3, [18, 44, 52], 0.5, 0.72);
+  clouds = new Clouds();
   fogTex = noiseTile(128, 9, 2.5, [236, 242, 242], 0.3, 0.78);
   vignette = document.createElement('canvas');
   input: Input;
@@ -1201,11 +1202,6 @@ export class Game implements ActiveHost {
     this.causticT += dt * (1 - this.med * 0.7);
     this.caustics.draw(ctx, v, this.causticT, 0.042 * pal.caustic * Math.max(0.1, 1 + wl.caustic) * sunOrMoon * (1 - w.cloud * 0.35) * (1 + w.fog * 0.6));
 
-    const T = 128 * 4;
-    const cx = ((this.time * 3 - v.camX * v.ppu) % T + T) % T, cy = ((this.time * 1.2 - v.camY * v.ppu) % T + T) % T;
-    ctx.globalAlpha = 0.06 + w.cloud * 0.2;
-    for (let y = -T + cy; y < v.h; y += T) for (let x = -T + cx; x < v.w; x += T) ctx.drawImage(this.clouds, Math.round(x), Math.round(y), T, T);
-    ctx.globalAlpha = 1;
 
     diag.lap('water');
     const look = { water: pal.water, depthTint: 0, light: 1, time: this.time };
@@ -1278,7 +1274,7 @@ export class Game implements ActiveHost {
     this.fauna.drawSky(ctx, fc);
     diag.lap('faunaSky');
     this.decor.drawAir(ctx, v, env, this.time, dt, this.surface);
-    this.sky.drawCloudShadows(ctx, v, env, this.time);
+    this.clouds.draw(ctx, v, env, this.time);
     diag.lap('decorAir');
 
     this.surface.drawAir(ctx);

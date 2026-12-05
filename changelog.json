@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.10.0",
+    "title": "Pixel-art clouds",
+    "changes": [
+      "Replaced the noisy cloud shadows (two tiled noise layers, one under the koi and one over the pond) with real clouds drifting over the water",
+      "Twenty different pixel-art clouds, painted from a reference: rounded cumulus heaps on a flat base, towers, long flat banks, small puffs and twin heaps, with flat wisps trailing off their sides",
+      "Each cloud is lit from the upper left (cream highlights, white body, lavender shade towards its base), and its nearer puffs stand in front of the farther ones with a thin arc along their top",
+      "By day the whole cloud shows on the pond, white and translucent with its inner lines; at night and under rain or storm only its shape remains, as a dark shadow, with a smooth blend between the two",
+      "More clouds the greyer the sky: a few fair-weather clouds on clear days, the sky full of them in a storm; fog veils them",
+      "Clouds drift with the wind at slightly different speeds and stay put on the water as the koi swims; each is painted once, the first time it is needed"
+    ]
+  },
+  {
     "version": "1.9.2",
     "title": "Shorter auto play notice",
     "changes": [

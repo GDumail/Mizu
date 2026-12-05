@@ -15,7 +15,7 @@ const FW_COLS: [number, number, number][] = [[255, 90, 110], [255, 190, 70], [12
 
 /**
  * The sky, as the pond sees it: reflections on the water (moon with its phases, stars, aurora,
- * rainbow) and the light the sky throws on it (golden hours, dawn rays, cloud shadows).
+ * rainbow) and the light the sky throws on it (golden hours, dawn rays).
  * Reflections follow the viewer, not the world, so they stay put on screen while the koi swims.
  */
 export class Sky {
@@ -23,7 +23,6 @@ export class Sky {
   private lctx = this.layer.getContext('2d')!;
   private halo: HTMLCanvasElement | null = null;
   private curtain: HTMLCanvasElement | null = null;
-  private shadowTex: HTMLCanvasElement | null = null;
   // rainbow: how wet the last while was, and the bow's own life
   private wet = 0;
   private bowLeft = 0;
@@ -267,37 +266,5 @@ export class Sky {
       }
     }
     ctx.globalCompositeOperation = 'source-over';
-  }
-
-  // ------------------------------------------------------------------ cloud shadows
-  /** big soft cloud shapes (tileable), used as their shadows */
-  private shadows(): HTMLCanvasElement {
-    if (this.shadowTex) return this.shadowTex;
-    const S = 256, cv = document.createElement('canvas');
-    cv.width = cv.height = S;
-    const c = cv.getContext('2d')!;
-    const img = c.createImageData(S, S);
-    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-      // tileable noise: sample on a torus
-      const ax = (x / S) * Math.PI * 2, ay = (y / S) * Math.PI * 2;
-      const n = vnoise(Math.cos(ax) * 2.2 + 5, Math.sin(ax) * 2.2 + Math.cos(ay) * 2.2, 590) * 0.6 + vnoise(Math.sin(ay) * 4.4 + 9, Math.cos(ax) * 4.4, 591) * 0.4;
-      const a = clamp((n - 0.52) / 0.12, 0, 1);
-      const i = (y * S + x) * 4;
-      img.data[i] = 14; img.data[i + 1] = 30; img.data[i + 2] = 40; img.data[i + 3] = a * 255;
-    }
-    c.putImageData(img, 0, 0);
-    return (this.shadowTex = cv);
-  }
-
-  /** cloud shadows sliding over the pond on cloudy days (drawn over the koi and the pads) */
-  drawCloudShadows(ctx: CanvasRenderingContext2D, v: View, env: Environment, time: number) {
-    const w = env.weather;
-    const k = clamp((w.cloud - 0.15) / 0.5, 0, 1) * env.daylight * (1 - w.rain * 0.6);
-    if (k <= 0.02) return;
-    const tex = this.shadows(), T = 512;
-    const ox = ((time * 9 - v.camX * v.ppu) % T + T) % T, oy = ((time * 4 - v.camY * v.ppu) % T + T) % T;
-    ctx.globalAlpha = 0.28 * k;
-    for (let y = -T + oy; y < v.h; y += T) for (let x = -T + ox; x < v.w; x += T) ctx.drawImage(tex, Math.round(x), Math.round(y), T, T);
-    ctx.globalAlpha = 1;
   }
 }
