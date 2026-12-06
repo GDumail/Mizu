@@ -643,8 +643,13 @@ export class Game implements ActiveHost {
   /** effective zoom actually displayed (dpp-quantised), 1 at level 1 */
   shownZoom = 1;
 
+  private sized = '';
   resize() {
     const W = innerWidth, H = innerHeight;
+    // nothing changed (settings applied again, say): keep the canvas, as resizing it clears it to black
+    const key = `${W}x${H}@${window.devicePixelRatio || 1}q${this.quality}`;
+    if (key === this.sized) return;
+    this.sized = key;
     // pixel size is always automatic (the manual setting was removed)
     this.baseCss = Math.max(2, Math.round(Math.min(W, H) / (SHORT_SIDE_PX - (2 - this.quality) * 28)));
     this.scale = this.baseCss;

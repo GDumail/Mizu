@@ -151,6 +151,9 @@ setAuto(!!save.settings.autoplay, false);
 /** shortest time between two frames (ms): 30 per second unless Wallpaper Engine says otherwise */
 let wallpaperGap = 1000 / 30 - 3;
 let wallpaperPaused = false;
+/** Mizu's own frame rate from the panel (0: follow Wallpaper Engine's setting, `engineFps`) */
+let ownFps = 0, engineFps = 30;
+const pace = () => { wallpaperGap = Math.max(0, 1000 / (ownFps || engineFps) - 3); };
 if (WALLPAPER) {
   document.body.classList.add('wallpaper');
   game.input.joystick = false;
@@ -207,9 +210,10 @@ if (WALLPAPER) {
       setAuto(o.control !== 'mouse', false);
       document.body.classList.toggle('wp-noui', !o.ui);
       document.body.classList.toggle('wp-btns-on', o.buttons);
+      ownFps = o.fps; pace();
       applySettings();
     },
-    fps: n => { wallpaperGap = Math.max(0, 1000 / n - 3); },
+    fps: n => { engineFps = n; pace(); },
     paused: on => {
       wallpaperPaused = on;
       sound.pause(on);

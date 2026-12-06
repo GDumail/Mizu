@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.14.0",
+    "title": "60 fps wallpaper, no black flashes",
+    "changes": [
+      "Fixed: clicking a button on the wallpaper (music, sounds) flashed the pond black: applying the settings again resized the canvas, which clears it, even with nothing changed; the canvas is now only rebuilt when the window size, pixel density or quality really changes",
+      "Wallpaper Engine panel: a \"Frames per second\" option for Mizu alone: Wallpaper Engine's setting (default), 30 (lighter) or 60 (smoother); at 60 the wallpaper takes about 90% of one CPU core instead of about 60%"
+    ]
+  },
+  {
     "version": "1.13.8",
     "title": "Workshop preview and description",
     "changes": [

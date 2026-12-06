@@ -36,6 +36,26 @@
         "type": "bool",
         "value": false
       },
+      "fps": {
+        "order": 101,
+        "text": "ui_mizu_fps",
+        "type": "combo",
+        "value": "0",
+        "options": [
+          {
+            "label": "ui_mizu_fps_we",
+            "value": "0"
+          },
+          {
+            "label": "ui_mizu_fps_30",
+            "value": "30"
+          },
+          {
+            "label": "ui_mizu_fps_60",
+            "value": "60"
+          }
+        ]
+      },
       "collection": {
         "order": 102,
         "text": "ui_mizu_collection",
@@ -240,7 +260,11 @@
         "ui_mizu_collection": "Buttons on the pond (music, sounds, collection)",
         "ui_mizu_musicon": "Music",
         "ui_mizu_soundon": "Sounds (ambience and effects)",
-        "ui_mizu_savecode": "Import a save: paste a code copied from the game's settings"
+        "ui_mizu_savecode": "Import a save: paste a code copied from the game's settings",
+        "ui_mizu_fps": "Frames per second",
+        "ui_mizu_fps_we": "Wallpaper Engine's setting",
+        "ui_mizu_fps_30": "30 (lighter)",
+        "ui_mizu_fps_60": "60 (smoother)"
       },
       "fr-fr": {
         "ui_mizu_control": "Koi",
@@ -278,7 +302,11 @@
         "ui_mizu_collection": "Boutons sur l'étang (musique, sons, collection)",
         "ui_mizu_musicon": "Musique",
         "ui_mizu_soundon": "Sons (ambiance et effets)",
-        "ui_mizu_savecode": "Importer une sauvegarde : coller un code copié depuis les réglages du jeu"
+        "ui_mizu_savecode": "Importer une sauvegarde : coller un code copié depuis les réglages du jeu",
+        "ui_mizu_fps": "Images par seconde",
+        "ui_mizu_fps_we": "Réglage de Wallpaper Engine",
+        "ui_mizu_fps_30": "30 (plus léger)",
+        "ui_mizu_fps_60": "60 (plus fluide)"
       }
     }
   },

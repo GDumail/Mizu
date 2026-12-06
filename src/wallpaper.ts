@@ -26,6 +26,8 @@ export interface WallpaperOptions {
   music: number; ambience: number; sfx: number;
   /** a save code pasted in the panel ('' none) */
   code: string;
+  /** frames a second: 0 = Wallpaper Engine's own setting */
+  fps: number;
 }
 
 /**
@@ -54,6 +56,7 @@ function read(v: Record<string, unknown>, sw: AudioSwitches): WallpaperOptions {
     musicOn: sw.music, soundOn: sw.sound,
     music: num('music', 0) / 100, ambience: num('ambience', 0) / 100, sfx: num('sfx', 0) / 100,
     code: typeof v.savecode === 'string' ? v.savecode.trim() : '',
+    fps: num('fps', 0),
   };
 }
 
