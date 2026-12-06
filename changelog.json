@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.13.7",
+    "title": "Rays, whales and herons can be followed",
+    "changes": [
+      "Rays, whales and the heron's shadow can be followed as long as you like: once they come into view they stop steering toward the koi's path and stop speeding up to overtake it; they go their own way at their own pace",
+      "They only leave once a whole screen away from the view (no longer as soon as they have gone by)",
+      "Rays and whales no longer fade out where the water gets shallow: they rise into sight, then stay"
+    ]
+  },
+  {
     "version": "1.13.6",
     "title": "No clicks through other windows",
     "changes": [

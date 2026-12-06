@@ -10,7 +10,8 @@ import { Whale } from './whale';
  *  passes beside the middle of the view, by (ox, oy). `turn`: how fast it is turning (rad/s) */
 export interface Pass { x: number; y: number; h: number; sp: number; turn: number; ox: number; oy: number;
   /** half the room it takes on screen */ ex: number; ey: number;
-  /** how far from its mark it will pass, as things stand (infinite once gone by) */ miss: number }
+  /** how far from its mark it will pass, as things stand (infinite once gone by) */ miss: number;
+  /** it has come into view: from then on it goes its own way, and can be followed */ seen?: boolean }
 
 /** position on the canvas (drawn from the camera's rounded place; the canvas itself is then slid by the
  *  rounding, so something gliding along with the camera stays steady on screen) */
@@ -31,9 +32,23 @@ export function startPass(v: View, player: KoiBody, h: number, base: number, hal
   return { x: v.camX + ox - rx * d, y: v.camY + oy - ry * d, h, sp, turn: 0, ox, oy, ex, ey, miss: 0 };
 }
 
-/** swims on, curving gently (at most `agile` rad/s) toward where the koi is heading. False once it has gone by */
+/**
+ * Until it comes into view, swims on curving gently (at most `agile` rad/s) toward where the koi is
+ * heading, fast enough to meet it. Once seen it goes its own way at its own pace, so the koi can follow it
+ * as long as it likes: it only leaves once a whole screen away from the view. False once gone.
+ */
 export function stepPass(p: Pass, v: View, player: KoiBody, base: number, agile: number, dt: number): boolean {
   const x = p.x - v.camX, y = p.y - v.camY;
+  p.seen ||= Math.abs(x) < v.w / 2 + p.ex * 0.5 && Math.abs(y) < v.h / 2 + p.ey * 0.5;
+  if (p.seen) {
+    p.turn = damp(p.turn, 0, 0.6, dt);
+    p.h += p.turn * dt;
+    p.sp = damp(p.sp, base, 0.5, dt);
+    p.x += Math.cos(p.h) * p.sp * dt;
+    p.y += Math.sin(p.h) * p.sp * dt;
+    p.miss = 0;
+    return Math.abs(x) < v.w * 1.5 + p.ex && Math.abs(y) < v.h * 1.5 + p.ey;
+  }
   const rx = Math.cos(p.h) * p.sp - Math.cos(player.heading) * player.speed, ry = Math.sin(p.h) * p.sp - Math.sin(player.heading) * player.speed;
   const dx = x - p.ox, dy = y - p.oy, eta = -(dx * rx + dy * ry) / Math.max(1, rx * rx + ry * ry);
   p.miss = eta > 0 ? Math.hypot(dx + rx * eta, dy + ry * eta) : Infinity;
@@ -235,8 +250,8 @@ export class DeepLife {
     a.roll += a.spin * dt;
     a.ph += dt * (a.whale ? 0.85 : 2.9) * (0.75 + 0.25 * Math.min(2, p.sp / a.base));
     a.bend = damp(a.bend, p.turn / Math.max(30, p.sp), 2, dt);
-    // it sinks out of sight where the water gets shallow (a whale is too long to judge by its middle: where the koi is)
-    a.fade = damp(a.fade, (a.whale ? deepness(player.x, player.y) : deepness(p.x, p.y)) > 0.3 ? 1 : 0, a.whale ? 0.8 : 1.5, dt);
+    // it rises into sight, then stays: the koi can follow it anywhere, shallows included
+    a.fade = damp(a.fade, 1, a.whale ? 0.8 : 1.5, dt);
     if (x < -a.half || y < -a.half || x > v.w + a.half || y > v.h + a.half || a.fade < 0.01) return;
     const k = a.chunk, L = this.layer(0, v, k), S = this.layer(1, v, k), W = L.canvas.width, H = L.canvas.height;
     // big pixels travel with the whale (the layer itself slides), so they never crawl over its body
