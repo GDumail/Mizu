@@ -1,0 +1,133 @@
+{
+  "contentrating": "Everyone",
+  "description": "A quiet pixel-art koi pond on your desktop. The koi swims on its own, follows your mouse, or both. Click the water to make ripples. Day and night follow your clock.",
+  "file": "index.html",
+  "general": {
+    "properties": {
+      "schemecolor": { "order": 0, "text": "ui_browse_properties_scheme_color", "type": "color", "value": "0.18 0.6 0.59" },
+      "control": {
+        "order": 100, "text": "ui_mizu_control", "type": "combo", "value": "both",
+        "options": [
+          { "label": "ui_mizu_control_both", "value": "both" },
+          { "label": "ui_mizu_control_auto", "value": "auto" },
+          { "label": "ui_mizu_control_mouse", "value": "mouse" }
+        ]
+      },
+      "ui": { "order": 101, "text": "ui_mizu_ui", "type": "bool", "value": false },
+      "time": {
+        "order": 102, "text": "ui_mizu_time", "type": "combo", "value": "4",
+        "options": [
+          { "label": "ui_mizu_time_real", "value": "4" },
+          { "label": "ui_mizu_cycle", "value": "-1" },
+          { "label": "ui_mizu_time_dawn", "value": "0" },
+          { "label": "ui_mizu_time_day", "value": "1" },
+          { "label": "ui_mizu_time_dusk", "value": "2" },
+          { "label": "ui_mizu_time_night", "value": "3" }
+        ]
+      },
+      "season": {
+        "order": 103, "text": "ui_mizu_season", "type": "combo", "value": "-1",
+        "options": [
+          { "label": "ui_mizu_cycle", "value": "-1" },
+          { "label": "ui_mizu_season_spring", "value": "0" },
+          { "label": "ui_mizu_season_summer", "value": "1" },
+          { "label": "ui_mizu_season_autumn", "value": "2" },
+          { "label": "ui_mizu_season_winter", "value": "3" }
+        ]
+      },
+      "weather": {
+        "order": 104, "text": "ui_mizu_weather", "type": "combo", "value": "auto",
+        "options": [
+          { "label": "ui_mizu_weather_auto", "value": "auto" },
+          { "label": "ui_mizu_weather_clear", "value": "clear" },
+          { "label": "ui_mizu_weather_cloudy", "value": "cloudy" },
+          { "label": "ui_mizu_weather_drizzle", "value": "drizzle" },
+          { "label": "ui_mizu_weather_rain", "value": "rain" },
+          { "label": "ui_mizu_weather_storm", "value": "storm" },
+          { "label": "ui_mizu_weather_fog", "value": "fog" },
+          { "label": "ui_mizu_weather_snow", "value": "snow" },
+          { "label": "ui_mizu_weather_blizzard", "value": "blizzard" },
+          { "label": "ui_mizu_weather_sakura", "value": "sakura" },
+          { "label": "ui_mizu_weather_leaves", "value": "leaves" }
+        ]
+      },
+      "music": { "order": 105, "text": "ui_mizu_music", "type": "slider", "fraction": false, "min": 0, "max": 100, "value": 40 },
+      "ambience": { "order": 106, "text": "ui_mizu_ambience", "type": "slider", "fraction": false, "min": 0, "max": 100, "value": 70 },
+      "sfx": { "order": 107, "text": "ui_mizu_sfx", "type": "slider", "fraction": false, "min": 0, "max": 100, "value": 40 }
+    },
+    "localization": {
+      "en-us": {
+        "ui_mizu_control": "Koi",
+        "ui_mizu_control_both": "Swims alone, follows the mouse",
+        "ui_mizu_control_auto": "Swims alone",
+        "ui_mizu_control_mouse": "Follows the mouse",
+        "ui_mizu_ui": "Show the game interface",
+        "ui_mizu_time": "Time of day",
+        "ui_mizu_time_real": "Real time",
+        "ui_mizu_cycle": "Cycle",
+        "ui_mizu_time_dawn": "Dawn",
+        "ui_mizu_time_day": "Day",
+        "ui_mizu_time_dusk": "Dusk",
+        "ui_mizu_time_night": "Night",
+        "ui_mizu_season": "Season",
+        "ui_mizu_season_spring": "Spring",
+        "ui_mizu_season_summer": "Summer",
+        "ui_mizu_season_autumn": "Autumn",
+        "ui_mizu_season_winter": "Winter",
+        "ui_mizu_weather": "Weather",
+        "ui_mizu_weather_auto": "Changing",
+        "ui_mizu_weather_clear": "Clear",
+        "ui_mizu_weather_cloudy": "Cloudy",
+        "ui_mizu_weather_drizzle": "Drizzle",
+        "ui_mizu_weather_rain": "Rain",
+        "ui_mizu_weather_storm": "Storm",
+        "ui_mizu_weather_fog": "Fog",
+        "ui_mizu_weather_snow": "Snow",
+        "ui_mizu_weather_blizzard": "Blizzard",
+        "ui_mizu_weather_sakura": "Cherry blossoms",
+        "ui_mizu_weather_leaves": "Falling leaves",
+        "ui_mizu_music": "Music",
+        "ui_mizu_ambience": "Ambience",
+        "ui_mizu_sfx": "Effects"
+      },
+      "fr-fr": {
+        "ui_mizu_control": "Koi",
+        "ui_mizu_control_both": "Nage seul, suit la souris",
+        "ui_mizu_control_auto": "Nage seul",
+        "ui_mizu_control_mouse": "Suit la souris",
+        "ui_mizu_ui": "Afficher l'interface du jeu",
+        "ui_mizu_time": "Moment",
+        "ui_mizu_time_real": "Heure réelle",
+        "ui_mizu_cycle": "Cycle",
+        "ui_mizu_time_dawn": "Aube",
+        "ui_mizu_time_day": "Jour",
+        "ui_mizu_time_dusk": "Crépuscule",
+        "ui_mizu_time_night": "Nuit",
+        "ui_mizu_season": "Saison",
+        "ui_mizu_season_spring": "Printemps",
+        "ui_mizu_season_summer": "Été",
+        "ui_mizu_season_autumn": "Automne",
+        "ui_mizu_season_winter": "Hiver",
+        "ui_mizu_weather": "Météo",
+        "ui_mizu_weather_auto": "Changeante",
+        "ui_mizu_weather_clear": "Dégagé",
+        "ui_mizu_weather_cloudy": "Nuageux",
+        "ui_mizu_weather_drizzle": "Bruine",
+        "ui_mizu_weather_rain": "Pluie",
+        "ui_mizu_weather_storm": "Orage",
+        "ui_mizu_weather_fog": "Brouillard",
+        "ui_mizu_weather_snow": "Neige",
+        "ui_mizu_weather_blizzard": "Tempête de neige",
+        "ui_mizu_weather_sakura": "Fleurs de cerisier",
+        "ui_mizu_weather_leaves": "Feuilles mortes",
+        "ui_mizu_music": "Musique",
+        "ui_mizu_ambience": "Ambiance",
+        "ui_mizu_sfx": "Effets"
+      }
+    }
+  },
+  "preview": "preview.jpg",
+  "tags": ["Pixel art"],
+  "title": "Mizu",
+  "type": "web"
+}

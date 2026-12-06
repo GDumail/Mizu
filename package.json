@@ -1,11 +1,13 @@
 {
   "name": "mizu",
   "private": true,
-  "version": "1.10.1",
+  "version": "1.11.0",
   "type": "module",
   "scripts": {
     "dev": "vite --host",
     "build": "tsc --noEmit && vite build",
+    "build:wallpaper": "tsc --noEmit && vite build --mode wallpaper",
+    "wallpaper": "npm run build:wallpaper && node scripts/install-wallpaper.mjs",
     "preview": "vite preview --host",
     "typecheck": "tsc --noEmit"
   },

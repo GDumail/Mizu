@@ -24,7 +24,7 @@ export interface Settings {
   fps60?: boolean;
   lockSeason?: number;  // -1 auto, 0..3
   lockWeather?: string; // '' auto
-  lockTime?: number;    // -1 auto, 0 dawn, 1 day, 2 dusk, 3 night
+  lockTime?: number;    // -1 auto, 0 dawn, 1 day, 2 dusk, 3 night, 4 the device's clock
   autoplay?: boolean;
 }
 
@@ -84,7 +84,12 @@ function migrate(d: Partial<SaveData>): SaveData {
   return out;
 }
 
+let readOnly = false;
+/** A second copy of the game sharing the same storage (a wallpaper on another screen) plays without saving. */
+export function setReadOnly(on: boolean) { readOnly = on; }
+
 export function persist(d: SaveData) {
+  if (readOnly) return;
   try { localStorage.setItem(KEY, JSON.stringify(d)); } catch { /* storage unavailable */ }
 }
 

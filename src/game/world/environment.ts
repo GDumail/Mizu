@@ -90,6 +90,14 @@ const FADE = 40; // weather cross-fade (s)
 export interface EnvLocks { season: number; weather: WeatherKind | ''; time: number }
 /** Locked time of day per option: dawn, day, dusk, night (fraction of the day, 0 = midnight). */
 export const LOCKED_DAY_T = [0.27, 0.5, 0.76, 0.02];
+/** time-of-day option after the four locked ones: the pond follows the device's clock */
+export const REAL_TIME = LOCKED_DAY_T.length;
+
+/** the device's local time as a fraction of the day (0 = midnight) */
+function clockT() {
+  const d = new Date();
+  return (d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds()) / 86400;
+}
 
 export class Environment {
   s: EnvState;
@@ -191,7 +199,7 @@ export class Environment {
 
     // day / night (a locked time of day is reached by gliding along the clock face)
     const realT = (s.clock % DAY_LEN) / DAY_LEN; // 0 = midnight
-    const targetT = L.time >= 0 ? LOCKED_DAY_T[L.time] : realT;
+    const targetT = L.time === REAL_TIME ? clockT() : L.time >= 0 ? LOCKED_DAY_T[L.time] : realT;
     if (this.shownDayT < 0 || dt === 0) this.shownDayT = targetT;
     else {
       let d = targetT - this.shownDayT;

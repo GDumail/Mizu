@@ -185,6 +185,42 @@ export class Game implements ActiveHost {
   private autoRetarget = 0;
   private pilotMax = 64;
   onAutoUse?: (i: number) => void;
+  /** seconds without steering before the pilot takes over again */
+  manualHold = 2.5;
+
+  // ---------------------------------------------------------------- following the mouse (wallpaper)
+  /** the koi swims to where the mouse points */
+  follow = false;
+  private followAt: { x: number; y: number; t: number } | null = null;
+
+  /** the world point under a spot of the screen (CSS pixels) */
+  screenToWorld(cx: number, cy: number) {
+    const v = this.view, k = (window.devicePixelRatio || 1) / (this.dpp || 1);
+    return { x: v.camX + (cx * k - v.w / 2) / v.ppu, y: v.camY + (cy * k - v.h / 2) / v.ppu };
+  }
+
+  /** the mouse moved (or clicked) at a spot of the screen: the koi heads there; a click also stirs the water */
+  pointAt(cx: number, cy: number, click = false) {
+    if (!this.follow || !this.playing || this.paused || !this.input.enabled) return;
+    const w = this.screenToWorld(cx, cy);
+    this.followAt = { ...w, t: this.time };
+    if (click) {
+      this.surface.ripple(w.x, w.y, 6, 0.9, 1.6);
+      sound.amb?.drop(0.05);
+    }
+  }
+
+  /** steering toward the pointed spot, easing in so the koi arrives instead of circling it */
+  private followStep(): [number, number] | null {
+    const f = this.followAt;
+    if (!f) return null;
+    const p = this.player.body;
+    const ex = f.x - p.x, ey = f.y - p.y, e = Math.hypot(ex, ey);
+    // reached, or given up on (a spot right behind a big koi can take a wide turn to reach)
+    if (!this.follow || this.paused || e < p.length * 0.35 + 3 || this.time - f.t > 12) { this.followAt = null; return null; }
+    const pace = clamp(e / (p.length * 1.5 + 24), 0.3, 1);
+    return [(ex / e) * pace, (ey / e) * pace];
+  }
 
   /** Rarer koi are worth far more: the pilot happily swims past commons to reach them. */
   private static AUTO_WEIGHT = [1, 2.2, 5, 12, 35, 120, 500];
@@ -655,7 +691,9 @@ export class Game implements ActiveHost {
     let dx = this.input.x, dy = this.input.y;
     // auto play: the pilot swims whenever the player isn't steering; touching the controls takes over
     if (Math.hypot(dx, dy) > 0.12) this.manualT = this.time;
-    if (this.autoplay && this.playing && !this.paused && (this.benchMode || this.time - this.manualT > 2.5)) {
+    const toward = this.playing && Math.hypot(dx, dy) <= 0.12 ? this.followStep() : null;
+    if (toward) { dx = toward[0]; dy = toward[1]; this.manualT = this.time; }
+    if (this.autoplay && this.playing && !this.paused && (this.benchMode || this.time - this.manualT > this.manualHold)) {
       const d = this.autopilot(dt);
       dx = d[0]; dy = d[1];
     }

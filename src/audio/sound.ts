@@ -25,10 +25,13 @@ export class Sound {
     await this.bell.build();
     await this.music.load();
     this.music.start();
-    document.addEventListener('visibilitychange', () => {
-      if (!this.eng) return;
-      if (document.hidden) this.eng.ctx.suspend().catch(() => {}); else this.eng.resume();
-    });
+    document.addEventListener('visibilitychange', () => this.pause(document.hidden));
+  }
+
+  /** silent while the page is hidden (or the wallpaper paused behind a fullscreen app) */
+  pause(on: boolean) {
+    if (!this.eng) return;
+    if (on) this.eng.ctx.suspend().catch(() => {}); else this.eng.resume();
   }
 
   setVolumes(music: number, sfx: number, amb: number) {

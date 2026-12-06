@@ -19,6 +19,8 @@ export class Input {
   base: HTMLDivElement;
   knob: HTMLDivElement;
   enabled = true;
+  /** off on the desktop wallpaper, where dragging draws the selection box */
+  joystick = true;
 
   constructor(zone: HTMLElement) {
     this.base = document.createElement('div');
@@ -41,7 +43,7 @@ export class Input {
     addEventListener('blur', () => { this.keys.clear(); this.endJoy(); });
 
     zone.addEventListener('pointerdown', e => {
-      if (!this.enabled || this.joy.active) return;
+      if (!this.enabled || !this.joystick || this.joy.active) return;
       try { zone.setPointerCapture(e.pointerId); } catch { /* not capturable: window listeners below still track it */ }
       this.source = 'pointer';
       Object.assign(this.joy, { active: true, id: e.pointerId, cx: e.clientX, cy: e.clientY, x: 0, y: 0 });

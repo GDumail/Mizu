@@ -135,7 +135,7 @@ export class SettingsPanel {
     // world: lock season / weather / time of day
     const wd = sec('settings.world');
     const SEASON_KEYS = ['season.spring', 'season.summer', 'season.autumn', 'season.winter'] as const;
-    const TIME_KEYS = ['time.dawn', 'time.day', 'time.dusk', 'time.night'] as const;
+    const TIME_KEYS = ['time.dawn', 'time.day', 'time.dusk', 'time.night', 'time.real'] as const;
     const WEATHER_KEYS = Object.keys(WEATHERS) as WeatherKind[];
     const picker = (count: number, get: () => number, set: (i: number) => void, label: (i: number) => string) => {
       const box = el('div', 'stepper');
@@ -156,7 +156,7 @@ export class SettingsPanel {
     };
     row(wd, 'settings.lockSeason', picker(4, () => st.lockSeason ?? -1, i => { st.lockSeason = i; }, i => t(SEASON_KEYS[i])));
     row(wd, 'settings.lockWeather', picker(WEATHER_KEYS.length, () => WEATHER_KEYS.indexOf((st.lockWeather ?? '') as WeatherKind), i => { st.lockWeather = i < 0 ? '' : WEATHER_KEYS[i]; }, i => t(('weather.' + WEATHER_KEYS[i]) as Key)));
-    row(wd, 'settings.lockTime', picker(4, () => st.lockTime ?? -1, i => { st.lockTime = i; }, i => t(TIME_KEYS[i])));
+    row(wd, 'settings.lockTime', picker(TIME_KEYS.length, () => st.lockTime ?? -1, i => { st.lockTime = i; }, i => t(TIME_KEYS[i])));
 
     // zen statistics
     const ss = sec('settings.stats');

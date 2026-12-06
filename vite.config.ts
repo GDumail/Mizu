@@ -1,10 +1,24 @@
-import { defineConfig } from 'vite';
-import { readFileSync } from 'node:fs';
+import { defineConfig, type Plugin } from 'vite';
+import { existsSync, readFileSync } from 'node:fs';
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
 
-export default defineConfig({
+/** Wallpaper Engine build: its project file (options panel, version) and preview beside the game. */
+const wallpaperProject = (): Plugin => ({
+  name: 'mizu-wallpaper',
+  apply: 'build',
+  generateBundle() {
+    const project = JSON.parse(readFileSync(new URL('./wallpaper/project.json', import.meta.url), 'utf8'));
+    project.description += ` (v${pkg.version})`;
+    this.emitFile({ type: 'asset', fileName: 'project.json', source: JSON.stringify(project, null, 2) + '\n' });
+    const preview = new URL('./wallpaper/preview.jpg', import.meta.url);
+    if (existsSync(preview)) this.emitFile({ type: 'asset', fileName: 'preview.jpg', source: readFileSync(preview) });
+  },
+});
+
+export default defineConfig(({ mode }) => ({
   base: './',
   define: { __APP_VERSION__: JSON.stringify(pkg.version) },
-  build: { target: 'es2020', assetsInlineLimit: 0 },
-});
+  build: { target: 'es2020', assetsInlineLimit: 0, outDir: mode === 'wallpaper' ? 'dist-wallpaper' : 'dist' },
+  plugins: mode === 'wallpaper' ? [wallpaperProject()] : [],
+}));

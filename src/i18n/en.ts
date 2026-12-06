@@ -53,6 +53,7 @@ export const en = {
   'time.day': 'Day',
   'time.dusk': 'Dusk',
   'time.night': 'Night',
+  'time.real': 'Real time',
   'variety.kohaku': 'Kohaku',
   'variety.tancho': 'Tanchō',
   'variety.sanke': 'Taishō Sanke',

@@ -5,7 +5,8 @@ import { diag } from './core/diag';
 import { effectName } from './game/effects';
 import { Game } from './game/game';
 import { setLang, t } from './i18n';
-import { defaultSave, load, persist, wipe, type SaveData } from './save/save';
+import { defaultSave, load, persist, setReadOnly, wipe, type SaveData } from './save/save';
+import { listenWallpaper, WALLPAPER } from './wallpaper';
 import { ActionBar } from './ui/actions';
 import { CaptureCard, hint } from './ui/capture';
 import { snack } from './ui/dom';
@@ -35,7 +36,7 @@ game.onCapture = e => {
 };
 /** One-time tips, remembered in the save. */
 function tip(id: string, k: Parameters<typeof t>[0], delay = 0) {
-  if (game.save.hints?.includes(id)) return;
+  if (WALLPAPER || game.save.hints?.includes(id)) return;
   (game.save.hints ??= []).push(id);
   setTimeout(() => hint(t(k)), delay);
 }
@@ -140,6 +141,42 @@ hud.btnAuto.onclick = () => setAuto(!game.autoplay);
 addEventListener('keydown', e => { if (e.code === 'KeyP' && game.playing && !e.repeat) setAuto(!game.autoplay); });
 game.onAutoUse = i => actions.flash(i);
 setAuto(!!save.settings.autoplay, false);
+
+// desktop wallpaper (Wallpaper Engine): no title, no joystick (dragging on the desktop draws the
+// selection box), the koi swims on its own and/or toward the mouse, options from Wallpaper Engine's panel
+/** shortest time between two frames (ms): 30 per second unless Wallpaper Engine says otherwise */
+let wallpaperGap = 1000 / 30 - 3;
+let wallpaperPaused = false;
+if (WALLPAPER) {
+  document.body.classList.add('wallpaper');
+  game.input.joystick = false;
+  // the mouse resting somewhere doesn't hold the koi back for long
+  game.manualHold = 6;
+  addEventListener('pointermove', e => game.pointAt(e.clientX, e.clientY));
+  document.getElementById('game')!.addEventListener('pointerdown', e => game.pointAt(e.clientX, e.clientY, true));
+  // the same wallpaper on two screens shares one save: only the first copy writes it
+  navigator.locks?.request('mizu.save', { ifAvailable: true }, lock => {
+    if (!lock) { setReadOnly(true); return; }
+    return new Promise<void>(() => {});
+  }).catch(() => {});
+  listenWallpaper({
+    options: o => {
+      const s = save.settings;
+      s.lockTime = o.time; s.lockSeason = o.season; s.lockWeather = o.weather;
+      s.music = o.music; s.ambience = o.ambience; s.sfx = o.sfx;
+      game.follow = o.control !== 'auto';
+      setAuto(o.control !== 'mouse', false);
+      document.body.classList.toggle('wp-noui', !o.ui);
+      applySettings();
+    },
+    fps: n => { wallpaperGap = Math.max(0, 1000 / n - 3); },
+    paused: on => {
+      wallpaperPaused = on;
+      sound.pause(on);
+      if (on) game.persist();
+    },
+  });
+}
 hud.card.style.cursor = 'pointer';
 hud.card.onclick = () => { sound.tap(2); openCollection(); };
 game.input.on('collection', openCollection);
@@ -153,8 +190,13 @@ if (import.meta.env.DEV) Object.assign(window, { game, sound, diag, bench });
 let last = performance.now();
 let cost = 8, slowFor = 0, fastFor = 0, playFor = 0;
 function frame(now: number) {
-  // held at 60: on a faster screen, every other refresh is skipped (evenly paced)
-  if (game.save.settings.fps60 && now - last < 13) { requestAnimationFrame(frame); return; }
+  // held at 60 (or at the wallpaper's rate): on a faster screen, refreshes are skipped (evenly paced)
+  const gap = WALLPAPER ? wallpaperGap : game.save.settings.fps60 ? 13 : 0;
+  if ((gap && now - last < gap) || wallpaperPaused) {
+    if (wallpaperPaused) last = now;
+    requestAnimationFrame(frame);
+    return;
+  }
   const raw = now - last;
   const dt = Math.min(0.05, Math.max(0, raw / 1000));
   last = now;
@@ -198,7 +240,7 @@ if (cap?.isNativePlatform?.()) {
     });
     App.addListener('pause', () => game.persist());
   });
-} else if ('serviceWorker' in navigator && import.meta.env.PROD) {
+} else if ('serviceWorker' in navigator && import.meta.env.PROD && !WALLPAPER) {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
 
@@ -209,7 +251,7 @@ sound.unlock().catch(() => {});
 const wake = () => { sound.unlock().catch(() => {}); };
 for (const ev of ['pointerdown', 'keydown', 'touchstart'] as const) addEventListener(ev, wake, { once: true, capture: true });
 
-showTitle(ui).then(() => {
+(WALLPAPER ? Promise.resolve() : showTitle(ui)).then(() => {
   sound.unlock().then(applySettings);
   applySettings();
   game.playing = true;

@@ -1,5 +1,20 @@
 [
   {
+    "version": "1.11.0",
+    "title": "Wallpaper Engine",
+    "changes": [
+      "Added a Wallpaper Engine build: `npm run build:wallpaper` makes dist-wallpaper with its project.json and preview, `npm run wallpaper` also installs it into Wallpaper Engine's own projects, where it shows up as \"Mizu\"",
+      "The wallpaper starts straight on the pond: no title screen, no joystick (dragging on the desktop draws the selection box), no tips; the game's interface stays hidden unless \"Show the game interface\" is ticked",
+      "Koi option in Wallpaper Engine's panel: swims alone (auto play), follows the mouse (swims to where the mouse points and rests there), or both (the mouse takes over, the pilot comes back 6 s after the koi arrives)",
+      "Clicking the water makes a ripple and a soft drop where the click lands",
+      "Panel options in English and French: time of day (real time by default, cycle, dawn, day, dusk, night), season, weather, and music, ambience and effects volumes",
+      "The frame rate follows Wallpaper Engine's FPS setting (30 by default); drawing and sound stop while Wallpaper Engine pauses the wallpaper, and the game is saved",
+      "The same wallpaper on several screens shares one save: only the first copy writes it",
+      "New \"Real time\" choice for the time of day in the settings: day and night follow the device's clock",
+      "Checked at 16:9, 21:9 and 9:16 in the wallpaper build opened from the disk like Wallpaper Engine does; the web and Android builds carry none of the wallpaper code"
+    ]
+  },
+  {
     "version": "1.10.1",
     "title": "Cloud shadows only",
     "changes": [

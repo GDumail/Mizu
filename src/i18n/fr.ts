@@ -55,6 +55,7 @@ export const fr: Record<Key, string> = {
   'time.day': 'Jour',
   'time.dusk': 'Crépuscule',
   'time.night': 'Nuit',
+  'time.real': 'Heure réelle',
   'variety.kohaku': 'Kohaku',
   'variety.tancho': 'Tanchō',
   'variety.sanke': 'Taishō Sanke',
