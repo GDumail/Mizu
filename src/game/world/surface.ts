@@ -129,6 +129,8 @@ export class Surface {
   wind = { x: 1, y: 0.3, a: 0 };
   /** meditation calms the water: fewer, softer rain rings */
   calm = 0;
+  /** under a roof (the crystal cave): no rain or snow falls on the water there, 0..1 */
+  shelter = 0;
   private view: View | null = null;
   onDrop?: () => void;
 
@@ -199,7 +201,7 @@ export class Surface {
     // rain drops → ripples
     if (!this.raining && w.rain > 0.03) { this.raining = true; this.rainSlant = (Math.random() * 2 - 1) * 0.55; }
     else if (this.raining && w.rain < 0.01) this.raining = false;
-    const rainRate = w.rain * (110 + 200 * w.storm) * (viewW * viewH) / 90000 * (1 - this.calm * 0.6);
+    const rainRate = w.rain * (110 + 200 * w.storm) * (viewW * viewH) / 90000 * (1 - this.calm * 0.6) * (1 - this.shelter);
     this.rainAcc += rainRate * dt;
     while (this.rainAcc > 1) {
       this.rainAcc--;
@@ -267,7 +269,7 @@ export class Surface {
 
     // snow (screen space)
     const z = v.zoom ?? 1; // screen-space snow keeps its on-screen density and speed at any zoom
-    this.flakeAcc += w.snow * dt * 170 * (v.w * v.h * z * z) / 60000;
+    this.flakeAcc += w.snow * dt * 170 * (v.w * v.h * z * z) / 60000 * (1 - this.shelter);
     while (this.flakeAcc > 1) {
       this.flakeAcc--;
       // flakes appear anywhere (fading in) and settle after a short fall, so the whole screen gets the same snow

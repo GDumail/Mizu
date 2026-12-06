@@ -20,3 +20,6 @@ signing-secrets.txt
 
 # preview images generated from the game (kept locally)
 previews/
+
+# save codes recovered locally (personal progress)
+saves/

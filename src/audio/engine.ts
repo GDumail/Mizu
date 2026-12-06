@@ -9,6 +9,8 @@ export class AudioEngine {
   reverbSend: GainNode;
   /** lowpass over everything: muffled sound under deep water, felted under the snow */
   muffle: BiquadFilterNode;
+  /** how much of everything also rings in the crystal cave (its echo, 0 outside) */
+  cave: GainNode;
   private noiseBuf?: AudioBuffer;
 
   constructor() {
@@ -22,6 +24,11 @@ export class AudioEngine {
     this.muffle = c.createBiquadFilter();
     this.muffle.type = 'lowpass'; this.muffle.frequency.value = 20000; this.muffle.Q.value = 0.4;
     this.master.connect(this.muffle).connect(comp).connect(c.destination);
+    this.cave = c.createGain();
+    this.cave.gain.value = 0;
+    const caveVerb = c.createConvolver();
+    caveVerb.buffer = this.echo();
+    this.master.connect(this.cave).connect(caveVerb).connect(this.muffle);
     this.music = c.createGain(); this.sfx = c.createGain(); this.amb = c.createGain();
     for (const b of [this.music, this.sfx, this.amb]) b.connect(this.master);
     this.reverb = c.createConvolver();
@@ -54,6 +61,26 @@ export class AudioEngine {
         const t = i / len;
         lp += (Math.random() * 2 - 1 - lp) * (0.35 - t * 0.25); // darker tail
         d[i] = lp * Math.pow(1 - t, decay) * (i < 200 ? i / 200 : 1);
+      }
+    }
+    return buf;
+  }
+
+  /** A stony hall: a few distinct echoes off the walls, then a long dark tail. */
+  echo(): AudioBuffer {
+    const c = this.ctx, len = Math.floor(c.sampleRate * 2.8);
+    const buf = c.createBuffer(2, len, c.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = buf.getChannelData(ch);
+      let lp = 0;
+      for (let i = 0; i < len; i++) {
+        const t = i / len;
+        lp += (Math.random() * 2 - 1 - lp) * 0.22;
+        d[i] = lp * Math.pow(1 - t, 3) * 0.55 * Math.min(1, i / 2400);
+      }
+      for (const [ms, a] of [[70, 0.55], [135, 0.4], [215, 0.28], [330, 0.18], [470, 0.11], [640, 0.06]]) {
+        const k = Math.floor(((ms + ch * 11) / 1000) * c.sampleRate);
+        for (let j = 0; j < 60; j++) d[k + j] += a * (1 - j / 60) * Math.sin(j * 0.9);
       }
     }
     return buf;

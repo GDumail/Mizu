@@ -179,6 +179,8 @@ export class Game implements ActiveHost {
   benchMode = false;
   private npcSeq = 0;
   private rasterFrame = 0;
+  /** smoothed time between frames (s) */
+  private frameDt = 1 / 60;
   private manualT = -99;
   private autoTarget: Npc | null = null;
   private autoWander = 0;
@@ -790,7 +792,7 @@ export class Game implements ActiveHost {
     const w = this.env.weather;
     const seasonIdx = ['spring', 'summer', 'autumn', 'winter'].indexOf(this.env.seasonBlend > 0.5 ? this.env.seasonNext : this.env.season);
     if (sound.music) sound.music.mood = { night: 1 - this.env.daylight, rain: w.rain, storm: w.storm, season: seasonIdx, mythic: this.mythicNear };
-    if (sound.amb) sound.amb.mood = { daylight: this.env.daylight, rain: w.rain, storm: w.storm, wind: w.cloud * 0.4 + w.leaves * 0.5, season: seasonIdx, snow: w.snow, stream: this.biomeW.stream, beach: this.floorW.beach, deep: this.floorW.deep, dayT: this.env.dayT };
+    if (sound.amb) sound.amb.mood = { daylight: this.env.daylight, rain: w.rain, storm: w.storm, wind: w.cloud * 0.4 + w.leaves * 0.5, season: seasonIdx, snow: w.snow, stream: this.biomeW.stream, beach: this.floorW.beach, deep: this.floorW.deep, cave: this.biomeW.crystal, dayT: this.env.dayT };
     sound.update(dt);
 
     this.envT -= dt;
@@ -895,6 +897,8 @@ export class Game implements ActiveHost {
     const target = this.stillT > 5 ? 1 : 0;
     this.med = Math.max(0, Math.min(1, this.med + (target - this.med > 0 ? dt * 0.45 : -dt * 3)));
     this.surface.calm = this.med;
+    // the crystal cave has a roof: no rain or snow falls in it (the rain is still heard, the lightning still seen)
+    this.surface.shelter = this.biomeW.crystal;
     if (this.med > 0.01) {
       const prev = this.breathT % 10;
       this.breathT += dt;
@@ -1264,12 +1268,16 @@ export class Game implements ActiveHost {
     diag.lap('water');
     const look = { water: pal.water, depthTint: 0, light: 1, time: this.time };
     const fishes: Fish[] = [...this.npcs, this.player].sort((a, b) => b.depth - a.depth);
-    // the other koi are redrawn every other frame (half of them each frame), simply moved with
-    // the camera and their swim in between: their tails sway at 30 Hz, which nobody can tell apart
+    // at 60 frames a second and more, the other koi are redrawn every other frame (half of them
+    // each frame), simply moved with the camera and their swim in between: their tails sway at
+    // 30 Hz, which nobody can tell apart. Below ~45 (the wallpaper's 30) that would be 15 Hz, a
+    // visible stutter: then every koi is redrawn every frame
     const fr = ++this.rasterFrame;
+    this.frameDt += ((dt || this.frameDt) - this.frameDt) * 0.1;
+    const halve = this.frameDt < 1 / 45;
     for (const f of fishes) {
       const sp = f.sprite, b = f.body;
-      if (f !== this.player && ((fr + (f as Npc).seq) & 1) && sp.follow(fr, b.x, b.y, v)) continue;
+      if (halve && f !== this.player && ((fr + (f as Npc).seq) & 1) && sp.follow(fr, b.x, b.y, v)) continue;
       look.depthTint = (0.05 + f.depth * 0.45) * (f.genome.glow ? 0.5 : 1);
       rasterizeKoi(sp, b, f.genome, v, look);
       sp.mark(fr, b.x, b.y, v);

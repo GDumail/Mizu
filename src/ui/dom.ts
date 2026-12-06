@@ -25,6 +25,10 @@ export const ICONS = {
   minus: '<svg viewBox="0 0 24 24" class="ico"><path d="M5 12h14"/></svg>',
   left: '<svg viewBox="0 0 24 24" class="ico"><path d="M14.5 6l-6 6 6 6"/></svg>',
   right: '<svg viewBox="0 0 24 24" class="ico"><path d="M9.5 6l6 6-6 6"/></svg>',
+  up: '<svg viewBox="0 0 24 24" class="ico"><path d="M6 14.5l6-6 6 6"/></svg>',
+  down: '<svg viewBox="0 0 24 24" class="ico"><path d="M6 9.5l6 6 6-6"/></svg>',
+  music: '<svg viewBox="0 0 24 24" class="ico"><path d="M9 17V6.5l10-2.5v11"/><circle cx="6.5" cy="17" r="2.5"/><circle cx="16.5" cy="15" r="2.5"/></svg>',
+  sound: '<svg viewBox="0 0 24 24" class="ico"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>',
 };
 
 export function cbtn(icon: string, cls = '', label = ''): HTMLButtonElement {

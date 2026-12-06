@@ -29,7 +29,7 @@ export class Collection {
   onClose?: () => void;
 
   constructor(parent: HTMLElement, private game: Game) {
-    const sheet = el('div', 'sheet wide');
+    const sheet = el('div', 'sheet wide coll');
     const head = el('header');
     const close = cbtn(ICONS.close, 'sm', 'close');
     close.onclick = () => this.close();

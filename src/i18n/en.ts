@@ -54,6 +54,8 @@ export const en = {
   'time.dusk': 'Dusk',
   'time.night': 'Night',
   'time.real': 'Real time',
+  'wp.imported': 'Save imported',
+  'wp.importBad': 'This save code is not valid',
   'variety.kohaku': 'Kohaku',
   'variety.tancho': 'Tanchō',
   'variety.sanke': 'Taishō Sanke',

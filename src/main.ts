@@ -5,12 +5,12 @@ import { diag } from './core/diag';
 import { effectName } from './game/effects';
 import { Game } from './game/game';
 import { setLang, t } from './i18n';
-import { defaultSave, load, persist, setReadOnly, wipe, type SaveData } from './save/save';
+import { defaultSave, fingerprint, importCode, load, persist, setReadOnly, wipe, type SaveData } from './save/save';
 import { listenWallpaper, WALLPAPER } from './wallpaper';
 import { ActionBar } from './ui/actions';
 import { CaptureCard, hint } from './ui/capture';
-import { cbtn, ICONS, snack } from './ui/dom';
-import { dragScroll } from './ui/dragscroll';
+import { cbtn, el, ICONS, snack } from './ui/dom';
+import { dragScroll, press, scrollZones } from './ui/dragscroll';
 import { Collection } from './ui/collection';
 import { Garden } from './ui/garden';
 import { Hud } from './ui/hud';
@@ -62,10 +62,13 @@ const applySettings = () => {
   persist(save);
 };
 
+/** another save takes over (imported from a code) */
+const replaceSave = (d: SaveData) => { save = d; game.save = d; game.setActive(d.active); if (d.settings.lang) setLang(d.settings.lang); applySettings(); };
+
 const settings = new SettingsPanel(ui, {
   save: () => save,
   apply: applySettings,
-  replace: d => { save = d; game.save = d; game.setActive(d.active); if (d.settings.lang) setLang(d.settings.lang); applySettings(); },
+  replace: replaceSave,
   reset: () => {
     wipe();
     save = defaultSave();
@@ -155,28 +158,55 @@ if (WALLPAPER) {
   game.manualHold = 6;
   addEventListener('pointermove', e => game.pointAt(e.clientX, e.clientY));
   document.getElementById('game')!.addEventListener('pointerdown', e => game.pointAt(e.clientX, e.clientY, true));
-  // with the interface hidden, a lone button still opens the collection (to pick another koi);
-  // placed before the sheets so they open over it
-  // (on the press, like the action buttons: Wallpaper Engine can report the release somewhere else)
-  const coll = cbtn(ICONS.grid, 'wp-coll', 'collection');
-  coll.onpointerdown = e => { e.stopPropagation(); sound.tap(1); openCollection(); };
-  ui.prepend(coll);
-  // no wheel on the desktop: the sheets' lists scroll by dragging
+  // with the interface hidden, a few buttons stay on the pond: music, sounds, and the collection
+  // (to pick another koi). Placed before the sheets so they open over them; they react on the
+  // press (see `press`)
+  const bar = el('div', 'wp-btns');
+  const musicBtn = cbtn(ICONS.music, '', 'music'), soundBtn = cbtn(ICONS.sound, '', 'sounds'), collBtn = cbtn(ICONS.grid, '', 'collection');
+  bar.append(musicBtn, soundBtn, collBtn);
+  ui.prepend(bar);
+  press(collBtn, () => { sound.tap(1); openCollection(); });
+  // no wheel on the desktop: bands at the ends of the sheets' lists scroll them, and so does dragging
+  scrollZones(ui);
   dragScroll(ui);
-  // the same wallpaper on two screens shares one save: only the first copy writes it
+  // should two copies of the wallpaper ever share one storage, only the first writes the save
   navigator.locks?.request('mizu.save', { ifAvailable: true }, lock => {
     if (!lock) { setReadOnly(true); return; }
     return new Promise<void>(() => {});
   }).catch(() => {});
-  listenWallpaper({
+  // a short line on the pond, seen even with the interface hidden
+  const note = el('div', 'wp-note');
+  document.body.appendChild(note);
+  let noteT = 0;
+  const notice = (msg: string) => {
+    note.textContent = msg; note.classList.add('on');
+    clearTimeout(noteT); noteT = window.setTimeout(() => note.classList.remove('on'), 3500);
+  };
+  // a save code pasted in the panel replaces the wallpaper's progress, once (the panel keeps the code
+  // and sends it again at every start: its fingerprint, kept in the save, says it was taken)
+  const takeCode = (code: string) => {
+    if (!code) return;
+    const mark = fingerprint(code);
+    if (save.settings.wpImported === mark) return;
+    const d = importCode(code);
+    if (!d) { save.settings.wpImported = mark; persist(save); notice(t('wp.importBad')); return; }
+    d.settings.wpImported = mark;
+    d.settings.wpAudio = save.settings.wpAudio;
+    replaceSave(d);
+    notice(t('wp.imported'));
+  };
+  const wp = listenWallpaper({
     options: o => {
+      takeCode(o.code);
       const s = save.settings;
       s.lockTime = o.time; s.lockSeason = o.season; s.lockWeather = o.weather;
-      s.music = o.music; s.ambience = o.ambience; s.sfx = o.sfx;
+      s.music = o.musicOn ? o.music : 0;
+      s.ambience = o.soundOn ? o.ambience : 0; s.sfx = o.soundOn ? o.sfx : 0;
+      musicBtn.classList.toggle('off', !o.musicOn); soundBtn.classList.toggle('off', !o.soundOn);
       game.follow = o.control !== 'auto';
       setAuto(o.control !== 'mouse', false);
       document.body.classList.toggle('wp-noui', !o.ui);
-      document.body.classList.toggle('wp-coll-on', o.collection);
+      document.body.classList.toggle('wp-btns-on', o.buttons);
       applySettings();
     },
     fps: n => { wallpaperGap = Math.max(0, 1000 / n - 3); },
@@ -185,7 +215,9 @@ if (WALLPAPER) {
       sound.pause(on);
       if (on) game.persist();
     },
-  });
+  }, () => (save.settings.wpAudio ??= { music: true, sound: true }));
+  press(musicBtn, () => { wp.toggle('music'); sound.tap(2); });
+  press(soundBtn, () => { wp.toggle('sound'); sound.tap(3); });
 }
 hud.card.style.cursor = 'pointer';
 hud.card.onclick = () => { sound.tap(2); openCollection(); };

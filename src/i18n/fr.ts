@@ -56,6 +56,8 @@ export const fr: Record<Key, string> = {
   'time.dusk': 'Crépuscule',
   'time.night': 'Nuit',
   'time.real': 'Heure réelle',
+  'wp.imported': 'Sauvegarde importée',
+  'wp.importBad': "Ce code de sauvegarde n'est pas valide",
   'variety.kohaku': 'Kohaku',
   'variety.tancho': 'Tanchō',
   'variety.sanke': 'Taishō Sanke',

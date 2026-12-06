@@ -1,6 +1,7 @@
 import type { AudioEngine } from './engine';
 
-export interface AmbMood { daylight: number; rain: number; storm: number; wind: number; season: number; snow: number; stream: number; beach: number; deep: number; dayT: number }
+export interface AmbMood { daylight: number; rain: number; storm: number; wind: number; season: number; snow: number; stream: number; beach: number; deep: number;
+  /** inside the crystal cave, 0..1: muffled, with an echo */ cave: number; dayT: number }
 
 /** Living soundscape: water bed, rain, birds by day, crickets & frogs by night, wind gusts. */
 export class Ambience {
@@ -13,7 +14,7 @@ export class Ambience {
   private nextCricket = 1;
   private nextFrog = 6;
   private nextDrop = 0;
-  mood: AmbMood = { daylight: 1, rain: 0, storm: 0, wind: 0, season: 0, snow: 0, stream: 0, beach: 0, deep: 0, dayT: 0.3 };
+  mood: AmbMood = { daylight: 1, rain: 0, storm: 0, wind: 0, season: 0, snow: 0, stream: 0, beach: 0, deep: 0, cave: 0, dayT: 0.3 };
   private started = false;
   // real recordings (all CC0, BigSoundBank): gulls on the beach, cicadas on summer days, field
   // crickets on autumn nights, wind bells, the temple bell at dawn and dusk, a singing bowl.
@@ -150,9 +151,11 @@ export class Ambience {
       if (crossed(0.255) || crossed(0.745)) this.templeBell(3, 0.36);
     }
     this.lastDayT = m.dayT;
-    // deep water muffles everything; snow felts the world
-    const muf = Math.max(m.deep * 0.85, m.snow * 0.45);
+    // deep water muffles everything; snow felts the world; the crystal cave's rock muffles it too,
+    // and makes it ring (the rain outside is still heard, through the rock)
+    const muf = Math.max(m.deep * 0.85, m.snow * 0.45, m.cave * 0.62);
     this.eng.muffle.frequency.setTargetAtTime(20000 * Math.pow(0.06, muf), t, 1.2);
+    this.eng.cave.gain.setTargetAtTime(m.cave * 0.6, t, 1.2);
     this.rainG.gain.setTargetAtTime(m.rain * 0.09, t, 0.8);
     this.rainHiG.gain.setTargetAtTime(m.rain * 0.35 + m.storm * 0.25, t, 0.8);
     const windAmt = 0.04 + m.wind * 0.22 + m.snow * 0.12 + m.storm * 0.15;

@@ -1,10 +1,85 @@
+import { el, ICONS } from './dom';
+
 /**
- * Scrolling by dragging, for the desktop wallpaper: Wallpaper Engine passes the mouse's moves and
- * clicks on to the page, but not its wheel, so the sheets' lists are pulled up and down instead.
- * A drag of more than a few pixels scrolls, and the click that ends it opens nothing.
+ * Scrolling the sheets without a wheel, for the desktop wallpaper: Wallpaper Engine passes the
+ * mouse's moves and clicks on to the page, but not its wheel, and dragging a scrollbar doesn't work.
+ */
+
+/**
+ * A button that reacts on the press, as the action buttons do. Wallpaper Engine sometimes passes on
+ * only the release of a click (or reports it somewhere else): a release with no press before it counts too.
+ */
+export function press(b: HTMLElement, fn: () => void) {
+  let downAt = -1e9;
+  b.addEventListener('pointerdown', e => { e.stopPropagation(); downAt = performance.now(); fn(); });
+  b.addEventListener('pointerup', e => { e.stopPropagation(); if (performance.now() - downAt > 800) fn(); });
+}
+
+/** The list of the sheet open in `root`, if it scrolls (a koi's detail first, when it does). */
+function openList(root: HTMLElement): HTMLElement | null {
+  const m = root.querySelector<HTMLElement>('.modal.on');
+  if (!m) return null;
+  // a koi's detail open over the list: only it (when it scrolls), never the list under it
+  const det = m.querySelector<HTMLElement>('.coll-detail.on');
+  if (det) return det.scrollHeight > det.clientHeight + 1 ? det : null;
+  return m.querySelector<HTMLElement>('.sheet.wide .body') ?? m.querySelector<HTMLElement>('.sheet');
+}
+
+/**
+ * A band at the top and at the bottom of the open list, with a chevron, shown when there is more
+ * that way: resting the mouse on one scrolls (faster nearer the edge), clicking one turns a page.
+ */
+export function scrollZones(root: HTMLElement) {
+  const H = 52;
+  const zones = ([-1, 1] as const).map(dir => {
+    const z = el('div', 'wscroll ' + (dir < 0 ? 'up' : 'down'), dir < 0 ? ICONS.up : ICONS.down);
+    document.body.appendChild(z);
+    return { z, dir, on: false };
+  });
+  let over: { dir: number; depth: number; since: number } | null = null;
+  for (const { z, dir } of zones) {
+    z.addEventListener('pointermove', e => {
+      const r = z.getBoundingClientRect(), k = (e.clientY - r.top) / r.height;
+      over = { dir, depth: dir < 0 ? 1 - k : k, since: over?.dir === dir ? over.since : performance.now() };
+    });
+    z.addEventListener('pointerleave', () => { over = null; });
+    press(z, () => {
+      const t = openList(root);
+      t?.scrollBy({ top: dir * t.clientHeight * 0.8, behavior: 'smooth' });
+    });
+  }
+  let last = performance.now();
+  const tick = (now: number) => {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    const t = openList(root);
+    for (const zz of zones) {
+      let on = false;
+      if (t) {
+        const room = zz.dir < 0 ? t.scrollTop > 1 : t.scrollTop < t.scrollHeight - t.clientHeight - 1;
+        const r = t.getBoundingClientRect();
+        // below a header that stays at the top of the list (the settings' title and close button)
+        const head = t.querySelector<HTMLElement>(':scope > header')?.offsetHeight ?? 0;
+        on = room && r.height > H * 3;
+        if (on) Object.assign(zz.z.style, { left: r.left + 'px', width: r.width + 'px', top: (zz.dir < 0 ? r.top + head : r.bottom - H) + 'px', height: H + 'px' });
+      }
+      if (on !== zz.on) { zz.on = on; zz.z.classList.toggle('on', on); }
+    }
+    // a short pause first, so passing over a band on the way somewhere doesn't scroll
+    if (t && over && now - over.since > 160 && zones.some(z => z.on && z.dir === over!.dir)) {
+      t.scrollTop += over.dir * (260 + 1100 * over.depth * over.depth) * dt;
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
+/**
+ * Dragging the list itself, in case the mouse's moves come through while its button is held:
+ * a drag of more than a few pixels scrolls, and the click that ends it opens nothing.
  */
 export function dragScroll(root: HTMLElement) {
-  let el: HTMLElement | null = null, id = -1, y0 = 0, top0 = 0, moved = false;
+  let list: HTMLElement | null = null, id = -1, y0 = 0, top0 = 0, moved = false;
   const scrollable = (t: EventTarget | null) => {
     for (let e = t instanceof HTMLElement ? t : null; e && e !== root; e = e.parentElement) {
       const o = getComputedStyle(e).overflowY;
@@ -15,15 +90,15 @@ export function dragScroll(root: HTMLElement) {
   root.addEventListener('pointerdown', e => {
     moved = false;
     if (e.pointerType !== 'mouse' || e.button !== 0) return;
-    el = scrollable(e.target);
-    if (el) { id = e.pointerId; y0 = e.clientY; top0 = el.scrollTop; }
+    list = scrollable(e.target);
+    if (list) { id = e.pointerId; y0 = e.clientY; top0 = list.scrollTop; }
   }, true);
   addEventListener('pointermove', e => {
-    if (!el || e.pointerId !== id) return;
+    if (!list || e.pointerId !== id) return;
     const dy = e.clientY - y0;
     if (Math.abs(dy) > 6) moved = true;
-    if (moved) el.scrollTop = top0 - dy;
+    if (moved) list.scrollTop = top0 - dy;
   }, true);
-  addEventListener('pointerup', () => { el = null; }, true);
+  addEventListener('pointerup', () => { list = null; }, true);
   addEventListener('click', e => { if (moved) { moved = false; e.stopPropagation(); e.preventDefault(); } }, true);
 }

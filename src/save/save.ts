@@ -26,6 +26,10 @@ export interface Settings {
   lockWeather?: string; // '' auto
   lockTime?: number;    // -1 auto, 0 dawn, 1 day, 2 dusk, 3 night, 4 the device's clock
   autoplay?: boolean;
+  /** desktop wallpaper: music and sounds on or off (see wallpaper.ts) */
+  wpAudio?: { music: boolean; sound: boolean; panelMusic?: boolean; panelSound?: boolean };
+  /** desktop wallpaper: fingerprint of the last save code taken from the panel */
+  wpImported?: string;
 }
 
 export interface SaveData {
@@ -91,6 +95,13 @@ export function setReadOnly(on: boolean) { readOnly = on; }
 export function persist(d: SaveData) {
   if (readOnly) return;
   try { localStorage.setItem(KEY, JSON.stringify(d)); } catch { /* storage unavailable */ }
+}
+
+/** a short fingerprint of a text (to recognise a save code already taken) */
+export function fingerprint(s: string) {
+  let h = 5381;
+  for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36) + ':' + s.length;
 }
 
 const enc = (s: string) => btoa(String.fromCharCode(...new TextEncoder().encode(s)));

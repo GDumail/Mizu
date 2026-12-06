@@ -13,17 +13,27 @@ export type Control = 'auto' | 'mouse' | 'both';
 export interface WallpaperOptions {
   control: Control;
   ui: boolean;
-  /** the collection button on the pond (when the rest of the interface is hidden) */
-  collection: boolean;
+  /** the buttons on the pond (collection, music, sounds) when the rest of the interface is hidden */
+  buttons: boolean;
   /** -1 cycle, 0..3 locked, 4 the device's clock */
   time: number;
   /** -1 cycle, 0..3 locked */
   season: number;
   /** '' changing */
   weather: string;
-  /** 0..1 (0 when switched off) */
+  musicOn: boolean; soundOn: boolean;
+  /** the sliders, 0..1 */
   music: number; ambience: number; sfx: number;
+  /** a save code pasted in the panel ('' none) */
+  code: string;
 }
+
+/**
+ * Music and sounds on or off, kept in the save: switched from the panel or from the buttons on the
+ * pond, the last one wins. `panel*`: what the panel said last time, to tell at start-up (when the
+ * panel sends all its values again) whether it was changed since.
+ */
+export interface AudioSwitches { music: boolean; sound: boolean; panelMusic?: boolean; panelSound?: boolean }
 
 export interface WallpaperHooks {
   options(o: WallpaperOptions): void;
@@ -32,38 +42,55 @@ export interface WallpaperHooks {
   paused(on: boolean): void;
 }
 
-function read(v: Record<string, unknown>): WallpaperOptions {
+function read(v: Record<string, unknown>, sw: AudioSwitches): WallpaperOptions {
   const num = (k: string, def: number) => (Number.isFinite(Number(v[k])) ? Number(v[k]) : def);
   const control = String(v.control) as Control;
-  const music = v.musicon !== false, sounds = v.soundon !== false;
   return {
     control: control === 'auto' || control === 'mouse' ? control : 'both',
     ui: v.ui === true,
-    collection: v.collection !== false,
+    buttons: v.collection !== false,
     time: num('time', -1), season: num('season', -1),
     weather: v.weather && v.weather !== 'auto' ? String(v.weather) : '',
-    music: music ? num('music', 0) / 100 : 0,
-    ambience: sounds ? num('ambience', 0) / 100 : 0,
-    sfx: sounds ? num('sfx', 0) / 100 : 0,
+    musicOn: sw.music, soundOn: sw.sound,
+    music: num('music', 0) / 100, ambience: num('ambience', 0) / 100, sfx: num('sfx', 0) / 100,
+    code: typeof v.savecode === 'string' ? v.savecode.trim() : '',
   };
 }
 
 /**
  * Applies the defaults at once, then listens to Wallpaper Engine's panel: it sends every option
- * when the wallpaper loads, then only the ones changed.
+ * when the wallpaper loads, then only the ones changed. `switches` gives the save's audio switches.
  */
-export function listenWallpaper(h: WallpaperHooks) {
+export function listenWallpaper(h: WallpaperHooks, switches: () => AudioSwitches) {
   const props: Record<string, { value: unknown }> = project.general.properties;
   const values: Record<string, unknown> = Object.fromEntries(Object.entries(props).map(([k, p]) => [k, p.value]));
+  let loaded = false;
+  const emit = () => h.options(read(values, switches()));
   (window as unknown as { wallpaperPropertyListener: object }).wallpaperPropertyListener = {
     applyUserProperties(p: Record<string, { value?: unknown } | undefined>) {
       for (const [k, o] of Object.entries(p)) if (o && 'value' in o) values[k] = o.value;
-      h.options(read(values));
+      const sw = switches();
+      for (const [key, on, last] of [['musicon', 'music', 'panelMusic'], ['soundon', 'sound', 'panelSound']] as const) {
+        const o = p[key];
+        if (!o || !('value' in o)) continue;
+        const v = o.value !== false;
+        // a change in the panel wins; at start-up, the pond's buttons keep the last word if not
+        if (loaded || sw[last] !== v) sw[on] = v;
+        sw[last] = v;
+      }
+      loaded = true;
+      emit();
     },
     applyGeneralProperties(p: { fps?: number }) {
       if (typeof p.fps === 'number' && p.fps > 0) h.fps(p.fps);
     },
     setPaused(on: boolean) { h.paused(on); },
   };
-  h.options(read(values));
+  emit();
+  return {
+    /** the music or sounds button on the pond */
+    toggle(which: 'music' | 'sound') { const sw = switches(); sw[which] = !sw[which]; emit(); },
+    /** applies the options again (after a save was replaced) */
+    reapply: emit,
+  };
 }

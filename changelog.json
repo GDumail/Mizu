@@ -1,5 +1,19 @@
 [
   {
+    "version": "1.13.0",
+    "title": "Wallpaper buttons, save import, roomier collection, crystal cave",
+    "changes": [
+      "Wallpaper: music and sounds buttons on the pond, beside the collection button (crossed out when off); they and the panel's switches share one state kept in the save, the last one used wins, even after a restart",
+      "Wallpaper: the panel's \"Buttons on the pond\" switch covers the music, sounds and collection buttons",
+      "Wallpaper: the buttons on the pond and the scroll bands react on the press, or on the release when Wallpaper Engine passes on only that",
+      "Wallpaper: sheets scroll without a wheel (Wallpaper Engine passes neither the wheel nor scrollbar drags): bands with a chevron at the top and bottom of the list scroll it while the mouse rests on them, faster nearer the edge, after a short pause; clicking one turns a page; they keep off the headers and off a koi's detail",
+      "Wallpaper: an \"Import a save\" field in the panel: paste a code copied from the game's settings (phone, browser) and the wallpaper takes that progress, once (the code's fingerprint is kept); an invalid code says so in a short line on the pond",
+      "The collection takes the room the screen has: on a big or wide screen it spreads over most of it, with bigger cards (18 columns on a 2560×1080 screen instead of a square in the middle); a koi's detail stays a readable width, centred",
+      "The other koi no longer stutter at low frame rates: below about 45 frames a second (the wallpaper's 30) every koi is redrawn every frame instead of every other one",
+      "Crystal cave: no rain or snow falls on the water under its roof (less and less towards its edge); the rain is still heard and the lightning still seen; sounds are muffled there and ring with the echo of stone walls"
+    ]
+  },
+  {
     "version": "1.12.0",
     "title": "Smooth scrolling, no clouds, wallpaper switches",
     "changes": [
