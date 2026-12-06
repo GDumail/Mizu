@@ -1,5 +1,19 @@
 [
   {
+    "version": "1.12.0",
+    "title": "Smooth scrolling, no clouds, wallpaper switches",
+    "changes": [
+      "Smooth scrolling: the pond is drawn from the camera's place rounded to whole art pixels, then the canvas slides on screen by what the rounding took off, to the nearest screen pixel; the big pixels stay, but the picture glides instead of jumping a whole art pixel at a time (one spare art pixel is drawn around the screen for the slide)",
+      "Cloud shadows removed entirely, in the game and the wallpaper",
+      "Dragonflies live in the pond instead of on the screen: hovering, they stay over the same spot while the koi swims on, instead of drifting along with it and sometimes flying backwards; those left behind are replaced by others flying in from outside the view",
+      "The kingfisher too: it crosses the pond, hovers over one spot of water and dives into it",
+      "Wallpaper Engine panel: Music and Sounds (ambience and effects) switches, the volume sliders only showing when switched on",
+      "Wallpaper Engine: a collection button in the corner (\"Collection button\", on by default) opens the collection to look at the koi and pick another one to swim with",
+      "Wallpaper Engine passes the mouse's clicks but not its wheel: in the wallpaper, the sheets' lists (the collection) scroll by dragging, and the click ending a drag opens nothing; the collection button reacts on the press, like the action buttons",
+      "With the wallpaper's interface hidden, the game's sheets can still open; the HUD, action buttons, capture cards and banners stay hidden"
+    ]
+  },
+  {
     "version": "1.11.0",
     "title": "Wallpaper Engine",
     "changes": [

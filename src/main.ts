@@ -9,7 +9,8 @@ import { defaultSave, load, persist, setReadOnly, wipe, type SaveData } from './
 import { listenWallpaper, WALLPAPER } from './wallpaper';
 import { ActionBar } from './ui/actions';
 import { CaptureCard, hint } from './ui/capture';
-import { snack } from './ui/dom';
+import { cbtn, ICONS, snack } from './ui/dom';
+import { dragScroll } from './ui/dragscroll';
 import { Collection } from './ui/collection';
 import { Garden } from './ui/garden';
 import { Hud } from './ui/hud';
@@ -154,6 +155,14 @@ if (WALLPAPER) {
   game.manualHold = 6;
   addEventListener('pointermove', e => game.pointAt(e.clientX, e.clientY));
   document.getElementById('game')!.addEventListener('pointerdown', e => game.pointAt(e.clientX, e.clientY, true));
+  // with the interface hidden, a lone button still opens the collection (to pick another koi);
+  // placed before the sheets so they open over it
+  // (on the press, like the action buttons: Wallpaper Engine can report the release somewhere else)
+  const coll = cbtn(ICONS.grid, 'wp-coll', 'collection');
+  coll.onpointerdown = e => { e.stopPropagation(); sound.tap(1); openCollection(); };
+  ui.prepend(coll);
+  // no wheel on the desktop: the sheets' lists scroll by dragging
+  dragScroll(ui);
   // the same wallpaper on two screens shares one save: only the first copy writes it
   navigator.locks?.request('mizu.save', { ifAvailable: true }, lock => {
     if (!lock) { setReadOnly(true); return; }
@@ -167,6 +176,7 @@ if (WALLPAPER) {
       game.follow = o.control !== 'auto';
       setAuto(o.control !== 'mouse', false);
       document.body.classList.toggle('wp-noui', !o.ui);
+      document.body.classList.toggle('wp-coll-on', o.collection);
       applySettings();
     },
     fps: n => { wallpaperGap = Math.max(0, 1000 / n - 3); },

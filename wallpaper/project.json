@@ -1,59 +1,201 @@
 {
   "contentrating": "Everyone",
-  "description": "A quiet pixel-art koi pond on your desktop. The koi swims on its own, follows your mouse, or both. Click the water to make ripples. Day and night follow your clock.",
+  "description": "A quiet pixel-art koi pond on your desktop. The koi swims on its own, follows your mouse, or both. Click the water to make ripples, open the collection to pick your koi. Day and night follow your clock.",
   "file": "index.html",
   "general": {
     "properties": {
-      "schemecolor": { "order": 0, "text": "ui_browse_properties_scheme_color", "type": "color", "value": "0.18 0.6 0.59" },
+      "schemecolor": {
+        "order": 0,
+        "text": "ui_browse_properties_scheme_color",
+        "type": "color",
+        "value": "0.18 0.6 0.59"
+      },
       "control": {
-        "order": 100, "text": "ui_mizu_control", "type": "combo", "value": "both",
+        "order": 100,
+        "text": "ui_mizu_control",
+        "type": "combo",
+        "value": "both",
         "options": [
-          { "label": "ui_mizu_control_both", "value": "both" },
-          { "label": "ui_mizu_control_auto", "value": "auto" },
-          { "label": "ui_mizu_control_mouse", "value": "mouse" }
+          {
+            "label": "ui_mizu_control_both",
+            "value": "both"
+          },
+          {
+            "label": "ui_mizu_control_auto",
+            "value": "auto"
+          },
+          {
+            "label": "ui_mizu_control_mouse",
+            "value": "mouse"
+          }
         ]
       },
-      "ui": { "order": 101, "text": "ui_mizu_ui", "type": "bool", "value": false },
+      "ui": {
+        "order": 101,
+        "text": "ui_mizu_ui",
+        "type": "bool",
+        "value": false
+      },
+      "collection": {
+        "order": 102,
+        "text": "ui_mizu_collection",
+        "type": "bool",
+        "value": true
+      },
       "time": {
-        "order": 102, "text": "ui_mizu_time", "type": "combo", "value": "4",
+        "order": 103,
+        "text": "ui_mizu_time",
+        "type": "combo",
+        "value": "4",
         "options": [
-          { "label": "ui_mizu_time_real", "value": "4" },
-          { "label": "ui_mizu_cycle", "value": "-1" },
-          { "label": "ui_mizu_time_dawn", "value": "0" },
-          { "label": "ui_mizu_time_day", "value": "1" },
-          { "label": "ui_mizu_time_dusk", "value": "2" },
-          { "label": "ui_mizu_time_night", "value": "3" }
+          {
+            "label": "ui_mizu_time_real",
+            "value": "4"
+          },
+          {
+            "label": "ui_mizu_cycle",
+            "value": "-1"
+          },
+          {
+            "label": "ui_mizu_time_dawn",
+            "value": "0"
+          },
+          {
+            "label": "ui_mizu_time_day",
+            "value": "1"
+          },
+          {
+            "label": "ui_mizu_time_dusk",
+            "value": "2"
+          },
+          {
+            "label": "ui_mizu_time_night",
+            "value": "3"
+          }
         ]
       },
       "season": {
-        "order": 103, "text": "ui_mizu_season", "type": "combo", "value": "-1",
+        "order": 104,
+        "text": "ui_mizu_season",
+        "type": "combo",
+        "value": "-1",
         "options": [
-          { "label": "ui_mizu_cycle", "value": "-1" },
-          { "label": "ui_mizu_season_spring", "value": "0" },
-          { "label": "ui_mizu_season_summer", "value": "1" },
-          { "label": "ui_mizu_season_autumn", "value": "2" },
-          { "label": "ui_mizu_season_winter", "value": "3" }
+          {
+            "label": "ui_mizu_cycle",
+            "value": "-1"
+          },
+          {
+            "label": "ui_mizu_season_spring",
+            "value": "0"
+          },
+          {
+            "label": "ui_mizu_season_summer",
+            "value": "1"
+          },
+          {
+            "label": "ui_mizu_season_autumn",
+            "value": "2"
+          },
+          {
+            "label": "ui_mizu_season_winter",
+            "value": "3"
+          }
         ]
       },
       "weather": {
-        "order": 104, "text": "ui_mizu_weather", "type": "combo", "value": "auto",
+        "order": 105,
+        "text": "ui_mizu_weather",
+        "type": "combo",
+        "value": "auto",
         "options": [
-          { "label": "ui_mizu_weather_auto", "value": "auto" },
-          { "label": "ui_mizu_weather_clear", "value": "clear" },
-          { "label": "ui_mizu_weather_cloudy", "value": "cloudy" },
-          { "label": "ui_mizu_weather_drizzle", "value": "drizzle" },
-          { "label": "ui_mizu_weather_rain", "value": "rain" },
-          { "label": "ui_mizu_weather_storm", "value": "storm" },
-          { "label": "ui_mizu_weather_fog", "value": "fog" },
-          { "label": "ui_mizu_weather_snow", "value": "snow" },
-          { "label": "ui_mizu_weather_blizzard", "value": "blizzard" },
-          { "label": "ui_mizu_weather_sakura", "value": "sakura" },
-          { "label": "ui_mizu_weather_leaves", "value": "leaves" }
+          {
+            "label": "ui_mizu_weather_auto",
+            "value": "auto"
+          },
+          {
+            "label": "ui_mizu_weather_clear",
+            "value": "clear"
+          },
+          {
+            "label": "ui_mizu_weather_cloudy",
+            "value": "cloudy"
+          },
+          {
+            "label": "ui_mizu_weather_drizzle",
+            "value": "drizzle"
+          },
+          {
+            "label": "ui_mizu_weather_rain",
+            "value": "rain"
+          },
+          {
+            "label": "ui_mizu_weather_storm",
+            "value": "storm"
+          },
+          {
+            "label": "ui_mizu_weather_fog",
+            "value": "fog"
+          },
+          {
+            "label": "ui_mizu_weather_snow",
+            "value": "snow"
+          },
+          {
+            "label": "ui_mizu_weather_blizzard",
+            "value": "blizzard"
+          },
+          {
+            "label": "ui_mizu_weather_sakura",
+            "value": "sakura"
+          },
+          {
+            "label": "ui_mizu_weather_leaves",
+            "value": "leaves"
+          }
         ]
       },
-      "music": { "order": 105, "text": "ui_mizu_music", "type": "slider", "fraction": false, "min": 0, "max": 100, "value": 40 },
-      "ambience": { "order": 106, "text": "ui_mizu_ambience", "type": "slider", "fraction": false, "min": 0, "max": 100, "value": 70 },
-      "sfx": { "order": 107, "text": "ui_mizu_sfx", "type": "slider", "fraction": false, "min": 0, "max": 100, "value": 40 }
+      "musicon": {
+        "order": 106,
+        "text": "ui_mizu_musicon",
+        "type": "bool",
+        "value": true
+      },
+      "music": {
+        "order": 107,
+        "text": "ui_mizu_music",
+        "type": "slider",
+        "fraction": false,
+        "min": 0,
+        "max": 100,
+        "value": 40,
+        "condition": "musicon.value == true"
+      },
+      "soundon": {
+        "order": 108,
+        "text": "ui_mizu_soundon",
+        "type": "bool",
+        "value": true
+      },
+      "ambience": {
+        "order": 109,
+        "text": "ui_mizu_ambience",
+        "type": "slider",
+        "fraction": false,
+        "min": 0,
+        "max": 100,
+        "value": 70,
+        "condition": "soundon.value == true"
+      },
+      "sfx": {
+        "order": 110,
+        "text": "ui_mizu_sfx",
+        "type": "slider",
+        "fraction": false,
+        "min": 0,
+        "max": 100,
+        "value": 40,
+        "condition": "soundon.value == true"
+      }
     },
     "localization": {
       "en-us": {
@@ -86,9 +228,12 @@
         "ui_mizu_weather_blizzard": "Blizzard",
         "ui_mizu_weather_sakura": "Cherry blossoms",
         "ui_mizu_weather_leaves": "Falling leaves",
-        "ui_mizu_music": "Music",
-        "ui_mizu_ambience": "Ambience",
-        "ui_mizu_sfx": "Effects"
+        "ui_mizu_music": "Music volume",
+        "ui_mizu_ambience": "Ambience volume",
+        "ui_mizu_sfx": "Effects volume",
+        "ui_mizu_collection": "Collection button",
+        "ui_mizu_musicon": "Music",
+        "ui_mizu_soundon": "Sounds (ambience and effects)"
       },
       "fr-fr": {
         "ui_mizu_control": "Koi",
@@ -120,14 +265,19 @@
         "ui_mizu_weather_blizzard": "Tempête de neige",
         "ui_mizu_weather_sakura": "Fleurs de cerisier",
         "ui_mizu_weather_leaves": "Feuilles mortes",
-        "ui_mizu_music": "Musique",
-        "ui_mizu_ambience": "Ambiance",
-        "ui_mizu_sfx": "Effets"
+        "ui_mizu_music": "Volume de la musique",
+        "ui_mizu_ambience": "Volume de l'ambiance",
+        "ui_mizu_sfx": "Volume des effets",
+        "ui_mizu_collection": "Bouton collection",
+        "ui_mizu_musicon": "Musique",
+        "ui_mizu_soundon": "Sons (ambiance et effets)"
       }
     }
   },
   "preview": "preview.jpg",
-  "tags": ["Pixel art"],
+  "tags": [
+    "Pixel art"
+  ],
   "title": "Mizu",
   "type": "web"
 }

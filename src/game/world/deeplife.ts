@@ -12,10 +12,10 @@ export interface Pass { x: number; y: number; h: number; sp: number; turn: numbe
   /** half the room it takes on screen */ ex: number; ey: number;
   /** how far from its mark it will pass, as things stand (infinite once gone by) */ miss: number }
 
-/** on-screen position, from the camera's exact place (the view's own is rounded to whole pixels, which would make
- *  something gliding along with the camera tremble) */
-export const screenX = (v: View, x: number) => (x - v.camX - (v.subX ?? 0)) * v.ppu + v.w / 2;
-export const screenY = (v: View, y: number) => (y - v.camY - (v.subY ?? 0)) * v.ppu + v.h / 2;
+/** position on the canvas (drawn from the camera's rounded place; the canvas itself is then slid by the
+ *  rounding, so something gliding along with the camera stays steady on screen) */
+export const screenX = (v: View, x: number) => (x - v.camX) * v.ppu + v.w / 2;
+export const screenY = (v: View, y: number) => (y - v.camY) * v.ppu + v.h / 2;
 
 /** keeps gaining on the koi when both go the same way, and never dawdles while the koi swims across */
 const cruise = (h: number, player: KoiBody, base: number) => Math.max(base + player.speed * 0.5, player.speed * Math.cos(player.heading - h) + base);

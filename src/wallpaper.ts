@@ -13,13 +13,15 @@ export type Control = 'auto' | 'mouse' | 'both';
 export interface WallpaperOptions {
   control: Control;
   ui: boolean;
+  /** the collection button on the pond (when the rest of the interface is hidden) */
+  collection: boolean;
   /** -1 cycle, 0..3 locked, 4 the device's clock */
   time: number;
   /** -1 cycle, 0..3 locked */
   season: number;
   /** '' changing */
   weather: string;
-  /** 0..1 */
+  /** 0..1 (0 when switched off) */
   music: number; ambience: number; sfx: number;
 }
 
@@ -33,12 +35,16 @@ export interface WallpaperHooks {
 function read(v: Record<string, unknown>): WallpaperOptions {
   const num = (k: string, def: number) => (Number.isFinite(Number(v[k])) ? Number(v[k]) : def);
   const control = String(v.control) as Control;
+  const music = v.musicon !== false, sounds = v.soundon !== false;
   return {
     control: control === 'auto' || control === 'mouse' ? control : 'both',
     ui: v.ui === true,
+    collection: v.collection !== false,
     time: num('time', -1), season: num('season', -1),
     weather: v.weather && v.weather !== 'auto' ? String(v.weather) : '',
-    music: num('music', 0) / 100, ambience: num('ambience', 0) / 100, sfx: num('sfx', 0) / 100,
+    music: music ? num('music', 0) / 100 : 0,
+    ambience: sounds ? num('ambience', 0) / 100 : 0,
+    sfx: sounds ? num('sfx', 0) / 100 : 0,
   };
 }
 

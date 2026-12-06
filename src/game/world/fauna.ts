@@ -14,7 +14,9 @@ interface Fish { x: number; y: number; vx: number; vy: number; ph: number }
 interface Shoal { x: number; y: number; vx: number; vy: number; fish: Fish[]; col: RGB; t: number; fade: number }
 interface Crab { x: number; y: number; dir: number; walk: number; pause: number; hide: number; seed: number; col: RGB }
 interface Frog { state: 0 | 1 | 2; t: number; x: number; y: number; tx: number; ty: number; face: number; back: number }
+/** world position and target */
 interface Dragonfly { x: number; y: number; tx: number; ty: number; hover: number; h: number; col: RGB; ph: number }
+/** world position; `dive` > 0: it stops over the water on its way and dives */
 interface Kingfisher { x: number; y: number; vx: number; vy: number; state: number; t: number; dive: number; s: number }
 /** world position; flies straight on, beats its wings in bouts, then glides */
 interface Heron extends Pass { ph: number; amp: number; flap: boolean; next: number }
@@ -364,6 +366,7 @@ export class Fauna {
 
   // ================================================================ in the air (after the pads)
   private flies: Dragonfly[] = [];
+  private fliesSeen = false;
   private bird: Kingfisher | null = null;
   private birdT = 25;
   private heron: Heron | null = null;
@@ -381,15 +384,24 @@ export class Fauna {
     L.resize(v.w, v.h);
     L.clear();
     let any = false;
-    // ---- dragonflies: dart, hover, dart again; sometimes come to look at the koi
+    // ---- dragonflies: dart, hover, dart again; sometimes come to look at the koi. They live in the
+    // pond (world positions), not on the screen: hovering, they stay put while the koi swims on, and a
+    // dragonfly left behind is replaced by one flying in from outside the view
     const want = Math.round(Math.max(0, day - 0.35) * warm * Math.min(1, lush) * 5 * (1 - env.weather.rain));
+    const hw = v.w / 2 / v.ppu, hh = v.h / 2 / v.ppu;
+    const inView = () => ({ x: v.camX + (Math.random() - 0.5) * hw * 1.8, y: v.camY + (Math.random() - 0.5) * hh * 1.8 });
+    this.flies = this.flies.filter(f => Math.abs(f.x - v.camX) < hw + 40 && Math.abs(f.y - v.camY) < hh + 40);
     while (this.flies.length < want) {
-      const p = { x: Math.random() * v.w, y: Math.random() * v.h };
+      // those there when the game opens are already in view; the others fly in from just outside it
+      const t = inView(), s = Math.random() < 0.5 ? -1 : 1;
+      const p = !this.fliesSeen ? t : Math.random() < hw / (hw + hh)
+        ? { x: t.x, y: v.camY + s * (hh + 12) } : { x: v.camX + s * (hw + 12), y: t.y };
       const cols: RGB[] = [[70, 150, 230], [214, 74, 54], [90, 190, 120], [120, 110, 220]];
-      this.flies.push({ ...p, tx: p.x, ty: p.y, hover: 0, h: Math.random() * TAU, col: cols[Math.floor(Math.random() * cols.length)], ph: Math.random() * TAU });
+      this.flies.push({ ...p, tx: t.x, ty: t.y, hover: 0, h: Math.atan2(t.y - p.y, t.x - p.x), col: cols[Math.floor(Math.random() * cols.length)], ph: Math.random() * TAU });
     }
+    this.fliesSeen = true;
     if (this.flies.length > want) this.flies.length = want;
-    const kx = this.sx(v, c.player.x + Math.cos(c.player.heading) * c.player.length * 0.4), ky = this.sy(v, c.player.y + Math.sin(c.player.heading) * c.player.length * 0.4);
+    const kx = c.player.x + Math.cos(c.player.heading) * c.player.length * 0.4, ky = c.player.y + Math.sin(c.player.heading) * c.player.length * 0.4;
     for (const f of this.flies) {
       any = true;
       const dx = f.tx - f.x, dy = f.ty - f.y, d = Math.hypot(dx, dy);
@@ -401,31 +413,34 @@ export class Fauna {
         f.hover -= dt;
         f.x += Math.sin(time * 9 + f.ph) * 4 * dt; f.y += Math.cos(time * 7 + f.ph) * 4 * dt;
         if (f.hover <= 0) {
-          const curious = Math.random() < 0.3;
-          f.tx = curious ? kx + (Math.random() - 0.5) * 20 : Math.random() * v.w;
-          f.ty = curious ? ky + (Math.random() - 0.5) * 20 : Math.random() * v.h;
+          const curious = Math.random() < 0.3, t = inView();
+          f.tx = curious ? kx + (Math.random() - 0.5) * 20 : t.x;
+          f.ty = curious ? ky + (Math.random() - 0.5) * 20 : t.y;
           f.hover = 0.8 + Math.random() * 2.2;
         }
       }
-      this.dragonfly(L, f, time);
+      this.dragonfly(L, this.sx(v, f.x), this.sy(v, f.y), f, time);
     }
-    // ---- the kingfisher: flashes across, sometimes stops, hovers and dives
+    // ---- the kingfisher: flashes across, sometimes stops, hovers and dives (in the pond's
+    // coordinates too, so it hovers over one spot of water and dives into it)
     this.birdT -= dt;
     if (!this.bird && this.birdT <= 0) {
       this.birdT = 35 + Math.random() * 60;
       if (day > 0.4 && env.weather.rain < 0.3 && lush > 0.4) {
-        const left = Math.random() < 0.5, y0 = v.h * (0.15 + Math.random() * 0.7);
-        this.bird = { x: left ? -12 : v.w + 12, y: y0, vx: left ? 1 : -1, vy: (Math.random() - 0.5) * 0.3, state: 0, t: 0, dive: Math.random() < 0.55 ? v.w * (0.3 + Math.random() * 0.4) : -1, s: 1 };
+        const left = Math.random() < 0.5, y0 = v.camY + hh * (Math.random() * 1.4 - 0.7);
+        this.bird = { x: v.camX + (left ? -1 : 1) * (hw + 12), y: y0, vx: left ? 1 : -1, vy: (Math.random() - 0.5) * 0.3, state: 0, t: 0, dive: Math.random() < 0.55 ? 1 : -1, s: 1 };
       }
     }
     const b = this.bird;
     if (b) {
       any = true;
       b.t += dt;
+      const out = Math.abs(b.x - v.camX) > hw + 20 || Math.abs(b.y - v.camY) > hh + 20;
       if (b.state === 0) {                                   // flying across
         b.x += b.vx * 230 * dt; b.y += b.vy * 230 * dt;
-        if (b.dive > 0 && Math.abs(b.x - b.dive) < 6) { b.state = 1; b.t = 0; }
-        if (b.x < -20 || b.x > v.w + 20) this.bird = null;
+        // it dives somewhere in the middle part of the view
+        if (b.dive > 0 && Math.abs(b.x - v.camX) < hw * 0.4 && Math.random() < dt * 4) { b.state = 1; b.t = 0; }
+        if (out && b.t > 1) this.bird = null;
       } else if (b.state === 1) {                            // hovering, aiming
         b.x += Math.sin(time * 20) * 0.3;
         if (b.t > 0.7) { b.state = 2; b.t = 0; }
@@ -433,9 +448,8 @@ export class Fauna {
         b.s = Math.max(0.35, 1 - b.t * 2.2);
         if (b.t > 0.3) {
           b.state = 3; b.t = 0;
-          const wx = (b.x - v.w / 2) / v.ppu + v.camX, wy = (b.y - v.h / 2) / v.ppu + v.camY;
-          c.surface.ripple(wx, wy, 10, 1.2, 1.6); c.surface.ripple(wx, wy, 5, 1, 1.1);
-          c.surface.bubble(wx, wy, 6, 4);
+          c.surface.ripple(b.x, b.y, 10, 1.2, 1.6); c.surface.ripple(b.x, b.y, 5, 1, 1.1);
+          c.surface.bubble(b.x, b.y, 6, 4);
           c.plop();
         }
       } else if (b.state === 3) {                            // under for a blink, then off again
@@ -444,9 +458,9 @@ export class Fauna {
       } else {
         b.s = Math.min(1, b.t * 2.5);
         b.x += b.vx * 200 * dt; b.y += b.vy * 200 * dt;
-        if (b.x < -20 || b.x > v.w + 20 || b.y < -20) this.bird = null;
+        if (out) this.bird = null;
       }
-      if (this.bird && b.s > 0) this.kingfisher(L, b, time);
+      if (this.bird && b.s > 0) this.kingfisher(L, this.sx(v, b.x), this.sy(v, b.y), b, time);
     }
     if (any) L.flush(ctx);
     // ---- the heron: a long slow shadow gliding over; the koi below scatter
@@ -483,30 +497,32 @@ export class Fauna {
     }
   }
 
-  private dragonfly(L: PixelLayer, f: Dragonfly, time: number) {
+  /** a dragonfly at (x, y) on screen */
+  private dragonfly(L: PixelLayer, x: number, y: number, f: Dragonfly, time: number) {
     const ca = Math.cos(f.h), sa = Math.sin(f.h);
     const c = f.col;
     // shadow on the water
-    for (let i = -3; i <= 3; i++) L.put(f.x + ca * i + 5, f.y + sa * i + 7, 14, 34, 38, 55);
+    for (let i = -3; i <= 3; i++) L.put(x + ca * i + 5, y + sa * i + 7, 14, 34, 38, 55);
     // wings: two pairs, beating (a light flicker), crossing the body
     const beat = Math.sin(time * 60 + f.ph) > 0 ? 1 : 0.6;
     for (const [off, len] of [[1.2, 4], [-0.4, 3.6]] as const) for (const side of [-1, 1]) {
       for (let t = 1; t <= len; t++) {
-        const bx = f.x + ca * off - sa * side * t, by = f.y + sa * off + ca * side * t;
+        const bx = x + ca * off - sa * side * t, by = y + sa * off + ca * side * t;
         L.put(bx, by, 220, 236, 250, 120 * beat);
       }
     }
     // a long slender body, a darker head
     for (let i = -4; i <= 3; i++) {
       const l = i > 2 ? 0.55 : i < -2 ? 0.8 : 1;
-      L.put(f.x + ca * i, f.y + sa * i, c[0] * l, c[1] * l, c[2] * l, 255);
+      L.put(x + ca * i, y + sa * i, c[0] * l, c[1] * l, c[2] * l, 255);
     }
   }
 
-  private kingfisher(L: PixelLayer, b: Kingfisher, time: number) {
+  /** the kingfisher at (x, y) on screen */
+  private kingfisher(L: PixelLayer, x: number, y: number, b: Kingfisher, time: number) {
     const h = Math.atan2(b.vy, b.vx), ca = Math.cos(h), sa = Math.sin(h), s = b.s;
     const flap = b.state === 1 ? Math.sin(time * 50) : Math.sin(time * 26);
-    const put = (u: number, w: number, r: number, g: number, bl: number, a = 255) => L.put(b.x + (ca * u - sa * w) * s, b.y + (sa * u + ca * w) * s, r, g, bl, a);
+    const put = (u: number, w: number, r: number, g: number, bl: number, a = 255) => L.put(x + (ca * u - sa * w) * s, y + (sa * u + ca * w) * s, r, g, bl, a);
     if (b.state !== 2) for (let u = -3; u <= 3; u++) put(u + 6, 8, 14, 34, 38, 50);           // shadow
     // wings: dark blue, beating
     for (let t = 1; t <= 5; t++) for (const side of [-1, 1]) put(-0.5 + flap * 0.8, side * t, 30, 70, 150, 255);

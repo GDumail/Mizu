@@ -14,7 +14,6 @@ import { aspectFor, BASE_LEN, expToNext, MAX_LEVEL, sizeFactor, speedFactor, WIL
 import { Environment, newEnv, WEATHERS, type WeatherKind } from './world/environment';
 import { biomeAt, jetAt, jetFlow, streamAt, waterLook, dominant, streamFlow, type BiomeId, type BiomeW } from './world/biomes';
 import { Caustics, noiseTile, PondFloor } from './world/pond';
-import { Clouds } from './world/clouds';
 import { LilyPads, Surface } from './world/surface';
 import { BiomeDecor } from './world/decor';
 import { Sky } from './world/sky';
@@ -40,6 +39,8 @@ export interface ActiveSlot { effect: Effect; power: number; cd: number }
 
 /** Target size of the short screen side in game pixels. */
 const SHORT_SIDE_PX = 215;
+/** spare art pixels drawn around the screen, so sliding the canvas (sub-pixel scrolling) never shows an edge */
+const MARGIN = 1;
 const rarityRGB = RARITY_COLOR.map(hex);
 
 export class Game implements ActiveHost {
@@ -81,7 +82,6 @@ export class Game implements ActiveHost {
   buzz(f: Feel) { if (this.save.settings.haptics) haptic(f); }
   get stats(): Stats { return (this.save.stats ??= { dist: 0, caught: 0, born: 0, med: 0, medBest: 0, jets: 0, biomes: [], byBiome: {} }); }
   particles = new Particles();
-  clouds = new Clouds();
   fogTex = noiseTile(128, 9, 2.5, [236, 242, 242], 0.3, 0.78);
   vignette = document.createElement('canvas');
   input: Input;
@@ -195,8 +195,12 @@ export class Game implements ActiveHost {
 
   /** the world point under a spot of the screen (CSS pixels) */
   screenToWorld(cx: number, cy: number) {
+    // the canvas starts MARGIN art pixels off the top-left corner, slid by the camera's rounding
     const v = this.view, k = (window.devicePixelRatio || 1) / (this.dpp || 1);
-    return { x: v.camX + (cx * k - v.w / 2) / v.ppu, y: v.camY + (cy * k - v.h / 2) / v.ppu };
+    return {
+      x: v.camX + (v.subX ?? 0) + (cx * k + MARGIN - v.w / 2) / v.ppu,
+      y: v.camY + (v.subY ?? 0) + (cy * k + MARGIN - v.h / 2) / v.ppu,
+    };
   }
 
   /** the mouse moved (or clicked) at a spot of the screen: the koi heads there; a click also stirs the water */
@@ -658,10 +662,12 @@ export class Game implements ActiveHost {
     this.dpp = dpp;
     this.shownZoom = dpp / (this.baseCss * dpr);
     const W = innerWidth, H = innerHeight;
-    const w = Math.ceil((W * dpr) / dpp), h = Math.ceil((H * dpr) / dpp);
+    // one spare art pixel on every side, for the slide (see `slide`)
+    const w = Math.ceil((W * dpr) / dpp) + 2 * MARGIN, h = Math.ceil((H * dpr) / dpp) + 2 * MARGIN;
     this.cv.width = w; this.cv.height = h;
     this.cv.style.width = (w * dpp) / dpr + 'px';
     this.cv.style.height = (h * dpp) / dpr + 'px';
+    this.cv.style.left = this.cv.style.top = (-MARGIN * dpp) / dpr + 'px';
     this.view.w = w; this.view.h = h;
     this.ctx.imageSmoothingEnabled = false;
     const v = this.vignette;
@@ -671,6 +677,19 @@ export class Game implements ActiveHost {
     g.addColorStop(0, 'rgba(10,30,36,0)');
     g.addColorStop(1, 'rgba(10,30,36,0.38)');
     vc.fillStyle = g; vc.fillRect(0, 0, w, h);
+  }
+
+  private slid = '';
+  /**
+   * The pond is drawn from the camera's place rounded to whole art pixels, then the canvas is slid on
+   * screen by what the rounding took off, to the nearest device pixel: the picture keeps its big
+   * pixels but scrolls smoothly instead of a whole art pixel at a time.
+   */
+  private slide() {
+    const v = this.view, dpr = window.devicePixelRatio || 1;
+    const x = Math.round(-(v.subX ?? 0) * v.ppu * this.dpp) / dpr, y = Math.round(-(v.subY ?? 0) * v.ppu * this.dpp) / dpr;
+    const t = `translate(${x}px, ${y}px)`;
+    if (t !== this.slid) { this.slid = t; this.cv.style.transform = t; }
   }
 
   drawPortrait() {
@@ -1194,6 +1213,7 @@ export class Game implements ActiveHost {
     v.camX = Math.round(this.cam.x * v.ppu) / v.ppu;
     v.camY = Math.round(this.cam.y * v.ppu) / v.ppu;
     v.subX = this.cam.x - v.camX; v.subY = this.cam.y - v.camY;
+    this.slide();
     const env = this.env, pal = env.palette, w = env.weather;
 
     ctx.globalCompositeOperation = 'source-over';
@@ -1312,7 +1332,6 @@ export class Game implements ActiveHost {
     this.fauna.drawSky(ctx, fc);
     diag.lap('faunaSky');
     this.decor.drawAir(ctx, v, env, this.time, dt, this.surface);
-    this.clouds.draw(ctx, v, env, this.time);
     diag.lap('decorAir');
 
     this.surface.drawAir(ctx);
