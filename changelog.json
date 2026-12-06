@@ -1,5 +1,15 @@
 [
   {
+    "version": "1.15.1",
+    "title": "Tidier wallpaper settings, still HUD",
+    "changes": [
+      "Desktop wallpaper: the scroll bands at the ends of a sheet now lean with the sheet (same 3D turn), so no stray gradient shows beside it when the mouse is at the bottom of the screen",
+      "Desktop wallpaper: the settings sheet no longer has the diagnostics (journal export, benchmark) nor the save's export, import and reset (a save comes in from Wallpaper Engine's panel)",
+      "Sheets: slim rounded scrollbars in the ink's colour, kept inside the rounded corners, instead of the system's",
+      "The koi card, the season dial and the corner buttons keep their lean but no longer follow the mouse; only the sheets do"
+    ]
+  },
+  {
     "version": "1.15.0",
     "title": "Garden young that take after their parents, wallpaper buttons",
     "changes": [

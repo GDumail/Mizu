@@ -35,7 +35,6 @@ export function scrollZones(root: HTMLElement) {
   const H = 52;
   const zones = ([-1, 1] as const).map(dir => {
     const z = el('div', 'wscroll ' + (dir < 0 ? 'up' : 'down'), dir < 0 ? ICONS.up : ICONS.down);
-    document.body.appendChild(z);
     return { z, dir, on: false };
   });
   let over: { dir: number; depth: number; since: number } | null = null;
@@ -59,11 +58,10 @@ export function scrollZones(root: HTMLElement) {
       let on = false;
       if (t) {
         const room = zz.dir < 0 ? t.scrollTop > 1 : t.scrollTop < t.scrollHeight - t.clientHeight - 1;
-        const r = t.getBoundingClientRect();
         // below a header that stays at the top of the list (the settings' title and close button)
         const head = t.querySelector<HTMLElement>(':scope > header')?.offsetHeight ?? 0;
-        on = room && r.height > H * 3;
-        if (on) Object.assign(zz.z.style, { left: r.left + 'px', width: r.width + 'px', top: (zz.dir < 0 ? r.top + head : r.bottom - H) + 'px', height: H + 'px' });
+        on = room && t.offsetHeight > H * 3;
+        if (on) place(zz.z, t, zz.dir < 0 ? head : t.offsetHeight - H, H);
       }
       if (on !== zz.on) { zz.on = on; zz.z.classList.toggle('on', on); }
     }
@@ -74,6 +72,30 @@ export function scrollZones(root: HTMLElement) {
     requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
+}
+
+/**
+ * Lays a band over the list `t`, `y` pixels from its top: inside the list's sheet's window (the
+ * modal), where it leans with the sheet (the same 3D turn about the same point), so it always
+ * covers the sheet exactly, wherever the mouse leans it.
+ */
+function place(z: HTMLElement, t: HTMLElement, y: number, h: number) {
+  const m = t.closest<HTMLElement>('.modal'), sheet = t.closest<HTMLElement>('.sheet');
+  if (!m || !sheet) return;
+  if (z.parentElement !== m) m.appendChild(z);
+  // positions in the modal as laid out (before any transform)
+  const at = (e: HTMLElement) => {
+    let x = 0, yy = 0;
+    for (let c: HTMLElement | null = e; c && c !== m; c = c.offsetParent as HTMLElement | null) { x += c.offsetLeft; yy += c.offsetTop; }
+    return [x, yy];
+  };
+  const [lx, ly] = at(t), [sx, sy] = at(sheet);
+  const top = ly + y;
+  Object.assign(z.style, {
+    left: lx + 'px', width: t.offsetWidth + 'px', top: top + 'px', height: h + 'px',
+    transform: getComputedStyle(sheet).transform,
+    transformOrigin: `${sx + sheet.offsetWidth / 2 - lx}px ${sy + sheet.offsetHeight / 2 - top}px`,
+  });
 }
 
 /**

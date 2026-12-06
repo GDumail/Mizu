@@ -43,7 +43,7 @@ html, body {
 /* the koi's card, turned off in the settings (and by default on the wallpaper) */
 .no-card .hud .koi-card { display: none; }
 /* bands at the ends of a sheet's list: resting the mouse on one scrolls (no wheel on the desktop) */
-.wscroll { position: fixed; z-index: 60; display: none; place-items: center; color: var(--ink); cursor: pointer; pointer-events: auto; }
+.wscroll { position: absolute; z-index: 60; display: none; place-items: center; color: var(--ink); cursor: pointer; pointer-events: auto; }
 .wscroll.on { display: grid; }
 .wscroll.up { background: linear-gradient(var(--paper) 20%, color-mix(in srgb, var(--paper) 0%, transparent)); }
 .wscroll.down { background: linear-gradient(color-mix(in srgb, var(--paper) 0%, transparent), var(--paper) 80%); border-radius: 0 0 26px 26px; }
@@ -80,8 +80,9 @@ button { font: inherit; color: inherit; }
 .hud { position: fixed; inset: 0; pointer-events: none; perspective: 900px; opacity: 0; transition: opacity .8s ease; }
 .hud.on { opacity: 1; }
 .hud > * { pointer-events: auto; }
-.tilt-l { transform-origin: left center; transform: rotateY(calc(var(--tilt) + var(--px) * 7deg)) rotateX(calc(var(--py) * -6deg)) translateX(calc(var(--px) * -4px)); }
-.tilt-r { transform-origin: right center; transform: rotateY(calc(var(--tilt) * -1 + var(--px) * 7deg)) rotateX(calc(var(--py) * -6deg)) translateX(calc(var(--px) * -4px)); }
+/* the interface on the pond keeps its lean but doesn't follow the mouse (only the sheets do) */
+.tilt-l { transform-origin: left center; transform: rotateY(var(--tilt)); }
+.tilt-r { transform-origin: right center; transform: rotateY(calc(var(--tilt) * -1)); }
 
 .koi-card {
   position: absolute; left: calc(var(--pad) + var(--safe-l)); top: calc(var(--pad) + var(--top-l));
@@ -168,8 +169,13 @@ button { font: inherit; color: inherit; }
   background: var(--paper); border-radius: 26px; box-shadow: 0 30px 80px rgba(20,40,48,.28);
   transform: rotateY(-9deg) rotateX(3deg) translateX(40px) scale(.94); opacity: 0;
   transition: transform .5s cubic-bezier(.22,1,.36,1), opacity .35s ease;
-  scrollbar-width: thin;
 }
+/* the sheets' scrollbars: a slim rounded bar in the ink's colour, kept inside the rounded corners */
+.sheet::-webkit-scrollbar, .sheet *::-webkit-scrollbar { width: 12px; height: 12px; }
+.sheet::-webkit-scrollbar-track, .sheet *::-webkit-scrollbar-track { background: transparent; margin: 22px 0; }
+.sheet::-webkit-scrollbar-thumb, .sheet *::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--ink) 22%, transparent); border: 4px solid transparent; background-clip: padding-box; border-radius: 99px; }
+.sheet::-webkit-scrollbar-thumb:hover, .sheet *::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--ink) 38%, transparent); }
+.sheet::-webkit-scrollbar-corner, .sheet *::-webkit-scrollbar-corner { background: transparent; }
 /* straight when the cursor is in the middle of the screen, leaning as it moves away */
 .modal.on .sheet { transform: rotateY(calc(var(--px) * 4deg)) rotateX(calc(var(--py) * -3deg)); opacity: 1; }
 .sheet header {

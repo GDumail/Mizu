@@ -201,6 +201,15 @@ export class SettingsPanel {
       ss.appendChild(bars);
     }
 
+    // diagnostics and save data: not on the desktop wallpaper (a save comes in from the panel there)
+    if (!WALLPAPER) this.tools(sec);
+
+    const foot = el('div', 'foot');
+    foot.append(el('span', '', 'Mizu'), el('span', '', `${t('settings.version')} ${__APP_VERSION__}`));
+    b.appendChild(foot);
+  }
+
+  private tools(sec: (k: Key) => HTMLElement) {
     // diagnostics: the journal of how the game runs, to send when something feels wrong
     const dg = sec('settings.diag');
     dg.appendChild(tx('settings.diagText', 'p', 'diag-note'));
@@ -244,9 +253,5 @@ export class SettingsPanel {
     rs.onclick = () => { if (window.confirm(t('settings.resetConfirm'))) { this.hooks.reset(); this.build(); } };
     btns.append(ex, im, rs);
     sv.appendChild(btns);
-
-    const foot = el('div', 'foot');
-    foot.append(el('span', '', 'Mizu'), el('span', '', `${t('settings.version')} ${__APP_VERSION__}`));
-    b.appendChild(foot);
   }
 }
