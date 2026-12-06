@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.15.3",
+    "title": "No white strip as a sheet opens",
+    "changes": [
+      "Desktop wallpaper: the scroll bands at the ends of a sheet now fade in with the sheet, instead of showing at once as a white strip over the sheet still appearing"
+    ]
+  },
+  {
     "version": "1.15.2",
     "title": "Flat wallpaper HUD, no stats",
     "changes": [

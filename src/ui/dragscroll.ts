@@ -90,10 +90,13 @@ function place(z: HTMLElement, t: HTMLElement, y: number, h: number) {
     return [x, yy];
   };
   const [lx, ly] = at(t), [sx, sy] = at(sheet);
+  const cs = getComputedStyle(sheet);
   const top = ly + y;
   Object.assign(z.style, {
     left: lx + 'px', width: t.offsetWidth + 'px', top: top + 'px', height: h + 'px',
-    transform: getComputedStyle(sheet).transform,
+    // the sheet fades in as it opens: the band with it (or it shows alone, a white strip)
+    opacity: cs.opacity,
+    transform: cs.transform,
     transformOrigin: `${sx + sheet.offsetWidth / 2 - lx}px ${sy + sheet.offsetHeight / 2 - top}px`,
   });
 }
