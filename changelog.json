@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.13.8",
+    "title": "Workshop preview and description",
+    "changes": [
+      "Wallpaper Engine: an animated preview (preview.gif, 340×340, a 3-second loop of a spring day in the home garden, under 1 MB as the Workshop asks) replaces the old still image, which still had the clouds",
+      "Wallpaper Engine: a full description in English and French for the Workshop page (what the koi does, the options, screens, performance, save import), and the tags Pixel art, Relaxing and Animal",
+      "The build takes whichever preview file project.json names"
+    ]
+  },
+  {
     "version": "1.13.7",
     "title": "Rays, whales and herons can be followed",
     "changes": [
