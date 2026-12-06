@@ -81,6 +81,7 @@ const RIPPLE_LUT = Float32Array.from({ length: 91 }, (_, i) => {
   const u = i / 10 - 6;
   return Math.exp(-((u / (u < 0 ? 3.2 : 1.6)) ** 2)) * Math.cos(u * 1.9);
 });
+/** world position (it falls through the pond's air, not across the screen) */
 interface Flake { x: number; y: number; y0: number; vy: number; ph: number; land: number; s: number }
 /** a raindrop falling toward its landing spot (world coordinates), seen as a slanted streak */
 interface Drop { wx: number; wy: number; t: number; dur: number; fall: number }
@@ -124,6 +125,9 @@ export class Surface {
   /** horizontal slant of the falling rain, re-rolled every time a shower starts */
   private rainSlant = 0.3;
   private raining = false;
+  /** horizontal slant of the falling snow, re-rolled every time a snowfall starts */
+  private snowSlant = 0;
+  private snowing = false;
   private floatAcc = 0;
   private flakeAcc = 0;
   wind = { x: 1, y: 0.3, a: 0 };
@@ -267,17 +271,20 @@ export class Surface {
     }
     this.bubbles = this.bubbles.filter(b => b.age < b.life);
 
-    // snow (screen space)
-    const z = v.zoom ?? 1; // screen-space snow keeps its on-screen density and speed at any zoom
+    // snow: falls like the rain, top to bottom with a slant of its own for each snowfall, only slower,
+    // and drifting a little; in the pond's coordinates, so the koi swims past it instead of dragging it along
+    if (!this.snowing && w.snow > 0.03) { this.snowing = true; this.snowSlant = (Math.random() * 2 - 1) * 0.45; }
+    else if (this.snowing && w.snow < 0.01) this.snowing = false;
+    const z = v.zoom ?? 1; // the same density and speed on screen at any zoom
     this.flakeAcc += w.snow * dt * 170 * (v.w * v.h * z * z) / 60000 * (1 - this.shelter);
     while (this.flakeAcc > 1) {
       this.flakeAcc--;
-      // flakes appear anywhere (fading in) and settle after a short fall, so the whole screen gets the same snow
-      const fy = Math.random() * (v.h + 20) - 20;
-      this.flakes.push({ x: Math.random() * (v.w + 40) - 20, y: fy, y0: fy, vy: (10 + Math.random() * 14 + w.snow * 10) / z, ph: Math.random() * TAU, land: fy + 25 + Math.random() * 90, s: Math.random() < 0.35 ? 2 : 1 });
+      // flakes appear anywhere (fading in) and settle after a short fall, so the whole view gets the same snow
+      const fy = y0 - 20 + Math.random() * (viewH + 20);
+      this.flakes.push({ x: x0 - 20 + Math.random() * (viewW + 40), y: fy, y0: fy, vy: (10 + Math.random() * 14 + w.snow * 10) / z, ph: Math.random() * TAU, land: fy + 25 + Math.random() * 90, s: Math.random() < 0.35 ? 2 : 1 });
     }
-    for (const f of this.flakes) { f.y += f.vy * dt; f.x += (Math.sin(time * 1.3 + f.ph) * 6 + this.wind.x * 10) * dt; }
-    this.flakes = this.flakes.filter(f => f.y < f.land);
+    for (const f of this.flakes) { f.y += f.vy * dt; f.x += (f.vy * this.snowSlant + Math.sin(time * 1.3 + f.ph) * 4) * dt; }
+    this.flakes = this.flakes.filter(f => f.y < f.land && Math.abs(f.x - v.camX) < viewW && Math.abs(f.y - v.camY) < viewH);
 
     for (const s of this.streaks) s.life -= dt;
     this.streaks = this.streaks.filter(s => s.life > 0);
@@ -485,7 +492,7 @@ export class Surface {
       any = true;
       const fade = clamp((f.land - f.y) / 20, 0, 1) * clamp((f.y - f.y0) / 8, 0, 1);
       const shape = f.s === 2 ? FLAKE_BIG : FLAKE_SMALL, o = f.s === 2 ? 3 : 2;
-      const fx = Math.round(f.x), fy = Math.round(f.y);
+      const fx = Math.round(v ? (f.x - v.camX) * v.ppu + v.w / 2 : f.x), fy = Math.round(v ? (f.y - v.camY) * v.ppu + v.h / 2 : f.y);
       // faint shadow first so flakes read over bright sand and snow-pale floors too
       for (const [dx, dy] of shape) L.put(fx + dx - o + 1, fy + dy - o + 1, 30, 50, 60, 55 * fade);
       for (const [dx, dy] of shape) L.put(fx + dx - o, fy + dy - o, 255, 255, 255, 235 * fade);

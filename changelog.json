@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.13.2",
+    "title": "Snow falls through the pond",
+    "changes": [
+      "Snowflakes live in the pond instead of on the screen: they no longer travel along with the koi, they fall from top to bottom while the koi swims past them",
+      "Each snowfall gets a random slant of its own, like the rain, only slower, with a light drift from side to side"
+    ]
+  },
+  {
     "version": "1.13.1",
     "title": "Muting really mutes",
     "changes": [
