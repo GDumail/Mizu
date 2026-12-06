@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.13.3",
+    "title": "The koi swimming now stands out",
+    "changes": [
+      "In the collection (game and wallpaper), the card of the koi swimming now has a thick golden ring (a gold gradient, light to dark) and a golden glow around it, over any rarity's own glow, instead of a thin white line"
+    ]
+  },
+  {
     "version": "1.13.2",
     "title": "Snow falls through the pond",
     "changes": [
