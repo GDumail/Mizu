@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.13.6",
+    "title": "No clicks through other windows",
+    "changes": [
+      "Wallpaper: the buttons on the pond and the scroll bands react only to a press made on the wallpaper; a release alone no longer counts, since it comes from a click begun in another window (minimising a window over the corner toggled the sound buttons)"
+    ]
+  },
+  {
     "version": "1.13.5",
     "title": "Gentler parallax",
     "changes": [

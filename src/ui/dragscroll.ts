@@ -6,13 +6,12 @@ import { el, ICONS } from './dom';
  */
 
 /**
- * A button that reacts on the press, as the action buttons do. Wallpaper Engine sometimes passes on
- * only the release of a click (or reports it somewhere else): a release with no press before it counts too.
+ * A button that reacts on the press, as the action buttons do (Wallpaper Engine can report the release
+ * somewhere else). Only the press: a release alone comes from a click that began in another window
+ * (minimising one over the corner, say) and must not toggle anything on the pond.
  */
 export function press(b: HTMLElement, fn: () => void) {
-  let downAt = -1e9;
-  b.addEventListener('pointerdown', e => { e.stopPropagation(); downAt = performance.now(); fn(); });
-  b.addEventListener('pointerup', e => { e.stopPropagation(); if (performance.now() - downAt > 800) fn(); });
+  b.addEventListener('pointerdown', e => { e.stopPropagation(); fn(); });
 }
 
 /** The list of the sheet open in `root`, if it scrolls (a koi's detail first, when it does). */
