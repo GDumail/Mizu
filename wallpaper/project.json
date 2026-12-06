@@ -1,6 +1,6 @@
 {
   "contentrating": "Everyone",
-  "description": "A quiet pixel-art koi pond, alive on your desktop.\n\nYour koi swims on its own, befriends the koi it meets, explores seventeen areas: lily gardens, sunken temples, coral reefs, a crystal cave, a frozen lake... Or let it follow your mouse, and click the water to make ripples.\n\n• Day and night follow your clock; seasons and weather change on their own (or pick them in the options)\n• Rain, snow, sakura petals, storms, fireflies, rays and whales passing in the deep\n• Calm music and a living soundscape (music and sounds can be switched off, right on the pond too)\n• A collection button on the pond: look at the koi you've befriended and pick the one that swims\n• Works on any screen: 16:9, 21:9, vertical 9:16, several monitors\n• Light: 30 frames a second by default (follows Wallpaper Engine's FPS setting), pauses behind fullscreen apps\n• Bring your progress from the game: paste a save code in \"Import a save\"\n\n—\n\nUn paisible bassin de koi en pixel art, vivant sur votre bureau.\n\nVotre koi nage tout seul, se lie d'amitié avec les koi qu'il croise et explore dix-sept lieux : jardins de nénuphars, temples engloutis, récifs de corail, grotte de cristal, lac gelé… Ou laissez-le suivre votre souris, et cliquez sur l'eau pour faire des ronds.\n\n• Le jour et la nuit suivent votre horloge ; saisons et météo changent d'elles-mêmes (ou choisissez-les dans les options)\n• Pluie, neige, pétales de cerisier, orages, lucioles, raies et baleines dans les profondeurs\n• Musique douce et ambiance sonore vivante (musique et sons se coupent, aussi directement sur l'étang)\n• Un bouton collection sur l'étang : voyez les koi rencontrés et choisissez celui qui nage\n• Pour tous les écrans : 16:9, 21:9, vertical 9:16, plusieurs moniteurs\n• Léger : 30 images/s par défaut (suit le réglage FPS de Wallpaper Engine), en pause derrière les applis plein écran\n• Reprenez votre progression du jeu : collez un code de sauvegarde dans « Importer une sauvegarde »",
+  "description": "Pixel-art koi pond, alive on your desktop",
   "file": "index.html",
   "general": {
     "properties": {
@@ -312,10 +312,11 @@
   },
   "preview": "preview.gif",
   "tags": [
-    "Pixel art",
-    "Relaxing",
-    "Animal"
+    "Pixel art"
   ],
   "title": "Mizu",
-  "type": "web"
+  "type": "web",
+  "ratingsex": "none",
+  "ratingviolence": "none",
+  "workshopid": "3851928157"
 }

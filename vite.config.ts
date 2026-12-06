@@ -9,7 +9,7 @@ const wallpaperProject = (): Plugin => ({
   apply: 'build',
   generateBundle() {
     const project = JSON.parse(readFileSync(new URL('./wallpaper/project.json', import.meta.url), 'utf8'));
-    project.description += ` (v${pkg.version})`;
+    project.description = project.description.replace(/\.?\s*$/, '') + ` (v${pkg.version}).`;
     this.emitFile({ type: 'asset', fileName: 'project.json', source: JSON.stringify(project, null, 2) + '\n' });
     const preview = new URL('./wallpaper/' + project.preview, import.meta.url);
     if (existsSync(preview)) this.emitFile({ type: 'asset', fileName: project.preview, source: readFileSync(preview) });

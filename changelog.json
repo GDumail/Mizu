@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.14.1",
+    "title": "Workshop item kept",
+    "changes": [
+      "wallpaper/project.json carries the Workshop item's id (3851928157), so `npm run wallpaper` no longer wipes it when it copies the build over the local project, and sharing from the editor updates the published wallpaper instead of creating a new one",
+      "The project takes the description, tag and ratings chosen at publishing (\"Pixel-art koi pond, alive on your desktop\", Pixel art, no sexual or violent content); the version is appended to the description as published: \"(v1.14.1).\""
+    ]
+  },
+  {
     "version": "1.14.0",
     "title": "60 fps wallpaper, no black flashes",
     "changes": [
