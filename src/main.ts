@@ -234,10 +234,11 @@ if (import.meta.env.DEV) Object.assign(window, { game, sound, diag, bench });
 
 // main loop
 let last = performance.now();
-let cost = 8, slowFor = 0, fastFor = 0, playFor = 0;
+let cost = 8, slowFor = 0, fastFor = 0, playFor = 0, calmFor = 0;
 function frame(now: number) {
-  // held at 60 (or at the wallpaper's rate): on a faster screen, refreshes are skipped (evenly paced)
-  const gap = WALLPAPER ? wallpaperGap : game.save.settings.fps60 ? 13 : 0;
+  // held at 60 (or at the wallpaper's rate): on a faster screen, refreshes are skipped (evenly paced).
+  // A struggling device gets fewer frames rather than less of the pond: 60 at reduced quality, 30 at low
+  const gap = WALLPAPER ? wallpaperGap : game.quality === 0 ? 1000 / 30 - 3 : game.save.settings.fps60 || game.quality < 2 ? 13 : 0;
   if ((gap && now - last < gap) || wallpaperPaused) {
     if (wallpaperPaused) last = now;
     requestAnimationFrame(frame);
@@ -261,8 +262,10 @@ function frame(now: number) {
   // auto quality: step down when frames get expensive, back up when there is headroom
   cost += (spent - cost) * 0.05;
   playFor = game.playing ? playFor + dt : 0;
-  // the first seconds are always heavier (floor generation, JIT warm-up): never judge them
-  if (game.playing && !document.hidden && playFor > 8 && !bench.running) {
+  // the first seconds are always heavier (floor generation, JIT warm-up): never judge them; nor a
+  // teleport and the building of the floor it lands on, nor the few seconds after
+  calmFor = game.building ? 0 : calmFor + dt;
+  if (game.playing && !document.hidden && playFor > 8 && calmFor > 4 && !bench.running) {
     slowFor = cost > 13 ? slowFor + dt : 0;
     fastFor = cost < 5 ? fastFor + dt : 0;
     if (slowFor > 3 && game.quality > 0) { diag.event('quality', { to: game.quality - 1, cost: Math.round(cost * 10) / 10 }); game.quality--; slowFor = 0; game.resize(); game.render(0); game.particles.cap = game.quality ? 600 : 250; }

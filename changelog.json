@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.14.2",
+    "title": "No more sudden zoom",
+    "changes": [
+      "Fixed: the view sometimes zoomed in a lot on the koi (after a teleport, in auto play too) and came back later: on a struggling device the automatic quality made the pixels bigger, which showed up to a quarter less of the pond; the pixel size no longer depends on the quality, the view always shows the same amount of pond",
+      "A struggling device now gets fewer frames instead: held at 60 frames a second at reduced quality, at 30 at low quality (plus the existing savings: fewer particles and koi, no grass shadows)",
+      "Teleports, and the building of the floor they land on, no longer count against the device: the automatic quality only judges frames 4 seconds after the last one"
+    ]
+  },
+  {
     "version": "1.14.1",
     "title": "Workshop item kept",
     "changes": [

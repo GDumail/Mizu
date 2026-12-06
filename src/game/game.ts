@@ -380,6 +380,8 @@ export class Game implements ActiveHost {
   private static TP_OUT = 0.17;
   private static TP_IN = 0.2;
   get teleporting() { return !!this.tp; }
+  /** heavy frames that say nothing of the device: a teleport, or the floor still being built */
+  get building() { return !!this.tp || this.floor.missing > 0; }
 
   private startTeleport(nx: number, ny: number, far: boolean) {
     diag.event('teleport', { far: far ? 1 : 0, d: Math.round(Math.hypot(nx - this.player.body.x, ny - this.player.body.y)) });
@@ -647,11 +649,13 @@ export class Game implements ActiveHost {
   resize() {
     const W = innerWidth, H = innerHeight;
     // nothing changed (settings applied again, say): keep the canvas, as resizing it clears it to black
-    const key = `${W}x${H}@${window.devicePixelRatio || 1}q${this.quality}`;
+    const key = `${W}x${H}@${window.devicePixelRatio || 1}`;
     if (key === this.sized) return;
     this.sized = key;
-    // pixel size is always automatic (the manual setting was removed)
-    this.baseCss = Math.max(2, Math.round(Math.min(W, H) / (SHORT_SIDE_PX - (2 - this.quality) * 28)));
+    // pixel size is always automatic (the manual setting was removed). It never depends on the
+    // quality: a lower quality used to mean bigger pixels, i.e. less of the pond in view (a sudden
+    // zoom on the koi after a teleport's heavy frames); the frame rate is held lower instead (main.ts)
+    this.baseCss = Math.max(2, Math.round(Math.min(W, H) / SHORT_SIDE_PX));
     this.scale = this.baseCss;
     this.dpp = 0;
     this.applyCanvas();
