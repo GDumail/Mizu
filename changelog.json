@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.13.4",
+    "title": "Collection a little smaller, parallax centred",
+    "changes": [
+      "The collection leaves more room around it on big screens: 76% of the screen's width instead of 84%, 80% of its height instead of 90%",
+      "The sheets' 3D parallax is centred: they stand straight when the cursor is in the middle of the screen (they were straight with the cursor at the far right), and lean as it moves away"
+    ]
+  },
+  {
     "version": "1.13.3",
     "title": "The koi swimming now stands out",
     "changes": [
