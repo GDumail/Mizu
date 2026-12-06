@@ -1,5 +1,22 @@
 [
   {
+    "version": "1.15.0",
+    "title": "Garden young that take after their parents, wallpaper buttons",
+    "changes": [
+      "Breeding rarity: the young koi has a 20 % chance of each parent's rarity, otherwise its rarity is drawn like a wild koi's (so it can be rarer, or plainer, than its parents)",
+      "Luck passives (Four-leaf, Fortune, Lucky Star, Miracle, Nocturne, Blossom Heart...) of both parents and of the koi you swim with now favour rarer young, measured when the eggs are laid",
+      "New young koi take after their parents' patterns: a mix, more of one parent or of the other; each inherited patch may stay in place, move, change colour (to another of the parents' colours, sometimes a new one), both or neither; the head mark may change colour too",
+      "Koi born before this version keep their look (their ids start with 'b', the new ones with 'c')",
+      "Eggs now take one hour to hatch, by the clock: they ripen even with the game closed (eggs already laid keep their old timer)",
+      "Desktop wallpaper: the garden opens from the pond, and a young koi born there is announced on the pond",
+      "Desktop wallpaper: the game's own corner buttons (auto, garden, collection, settings) replace the music and sound buttons; the settings sheet works there",
+      "Desktop wallpaper: the auto button switches between 'swims on its own' and 'swims on its own while the mouse rests', and the choice is kept",
+      "Desktop wallpaper: a volume, time, season or weather set in the settings sheet is kept until it is changed again in Wallpaper Engine's panel (the last change wins)",
+      "Koi card (top left): a new On/Off setting in Display; on by default in the game, off by default on the wallpaper",
+      "Wallpaper panel: the 'Buttons on the pond' option now names the new buttons"
+    ]
+  },
+  {
     "version": "1.14.2",
     "title": "No more sudden zoom",
     "changes": [

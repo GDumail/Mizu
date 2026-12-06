@@ -1,3 +1,4 @@
+import { WALLPAPER } from '../wallpaper';
 import { sound } from '../audio/sound';
 import { WEATHERS, type WeatherKind } from '../game/world/environment';
 import { getLang, onLang, setLang, t, type Key, type Lang } from '../i18n';
@@ -122,6 +123,15 @@ export class SettingsPanel {
       hp.appendChild(btn);
     });
     row(dp, 'settings.haptics', hp);
+    // the koi's card in the top left corner (hidden by default on the desktop wallpaper)
+    const kc = el('div', 'seg');
+    [true, false].forEach((on, i) => {
+      const btn = cbtn('', (st.koiCard ?? !WALLPAPER) === on ? 'sel' : '');
+      btn.textContent = t(on ? 'on' : 'off');
+      btn.onclick = () => { st.koiCard = on; this.hooks.apply(); this.smoothBuild(); sound.tap(i + 2); this.haptic(); };
+      kc.appendChild(btn);
+    });
+    row(dp, 'settings.koiCard', kc);
     // frame rate: as fast as the screen goes, or held at 60 (lighter on the battery)
     const fr = el('div', 'seg');
     [false, true].forEach((on, i) => {

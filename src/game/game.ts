@@ -316,13 +316,35 @@ export class Game implements ActiveHost {
     });
   }
 
-  private computeMods() {
-    const m = defaultMods();
-    const ctx: EffectCtx = {
+  private effectCtx(): EffectCtx {
+    return {
       night: 1 - this.env.daylight, rain: this.env.weather.rain,
       season: ['spring', 'summer', 'autumn', 'winter'].indexOf(this.env.seasonBlend > 0.5 ? this.env.seasonNext : this.env.season),
       still: this.player.body.speed < 4, surge: this.fx.surgeT > 0,
     };
+  }
+
+  /**
+   * The luck two koi bring to their young: the luck passives of the koi you swim with (as for wild
+   * koi), plus those of each parent (a koi swimming with you and laying counts once).
+   */
+  breedLuck(pair: string[]) {
+    let luck = this.mods.luck;
+    const ctx = this.effectCtx();
+    for (const uid of new Set(pair)) {
+      const o = this.save.koi.find(k => k.uid === uid);
+      if (!o || uid === this.save.active) continue;
+      const s = speciesById(uid), m = defaultMods();
+      const bonus = o.bonus ? EFFECT_BY_ID.get(o.bonus) : undefined;
+      for (const e of bonus ? [...effectsOf(s), bonus] : effectsOf(s)) e.passive?.(m, effectPower(s, e, o.stars), ctx);
+      luck += m.luck - 1;
+    }
+    return luck;
+  }
+
+  private computeMods() {
+    const m = defaultMods();
+    const ctx = this.effectCtx();
     for (const { effect, power } of this.passives) effect.passive!(m, power, ctx);
     if (this.fx.calmT > 0) m.calm = 1;
     if (this.fx.revealT > 0) m.sense = m.sense ? Math.min(m.sense, 2) : 2;
@@ -919,10 +941,10 @@ export class Game implements ActiveHost {
   /** the garden's eggs hatch after a while of play, wherever the koi is: a young koi joins the collection */
   private hatch() {
     const eggs = this.save.garden?.eggs;
-    if (!this.playing || !eggs || this.save.playTime < eggs.at) return;
+    if (!this.playing || !eggs || (eggs.due ? Date.now() < eggs.due : this.save.playTime < eggs.at)) return;
     const gd = this.save.garden!;
     gd.eggs = undefined;
-    const child = breed(speciesById(eggs.pair[0]), speciesById(eggs.pair[1]), eggs.seed);
+    const child = breed(speciesById(eggs.pair[0]), speciesById(eggs.pair[1]), eggs.seed, eggs.luck);
     (this.save.bred ??= {})[child.id] = [eggs.pair[0], eggs.pair[1]];
     this.save.koi.push({ uid: child.id, level: 1, exp: 0, stars: 0, caught: Date.now() });
     if (gd.koi.length < 6) gd.koi.push(child.id);

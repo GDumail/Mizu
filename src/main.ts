@@ -9,10 +9,11 @@ import { defaultSave, fingerprint, importCode, load, persist, setReadOnly, wipe,
 import { listenWallpaper, WALLPAPER } from './wallpaper';
 import { ActionBar } from './ui/actions';
 import { CaptureCard, hint } from './ui/capture';
-import { cbtn, el, ICONS, snack } from './ui/dom';
+import { el, snack } from './ui/dom';
 import { dragScroll, press, scrollZones } from './ui/dragscroll';
 import { Collection } from './ui/collection';
 import { Garden } from './ui/garden';
+import { rarityName, speciesName } from './game/koi/catalog';
 import { Hud } from './ui/hud';
 import { Bench } from './game/bench';
 import { BenchBar } from './ui/bench';
@@ -58,6 +59,7 @@ const applySettings = () => {
   const s = save.settings;
   sound.setVolumes(s.music, s.sfx, s.ambience);
   game.env.locks = { season: s.lockSeason ?? -1, weather: (s.lockWeather ?? '') as typeof game.env.locks.weather, time: s.lockTime ?? -1 };
+  document.body.classList.toggle('no-card', !(s.koiCard ?? !WALLPAPER));
   game.resize();
   persist(save);
 };
@@ -161,14 +163,19 @@ if (WALLPAPER) {
   game.manualHold = 6;
   addEventListener('pointermove', e => game.pointAt(e.clientX, e.clientY));
   document.getElementById('game')!.addEventListener('pointerdown', e => game.pointAt(e.clientX, e.clientY, true));
-  // with the interface hidden, a few buttons stay on the pond: music, sounds, and the collection
-  // (to pick another koi). Placed before the sheets so they open over them; they react on the
-  // press (see `press`)
-  const bar = el('div', 'wp-btns');
-  const musicBtn = cbtn(ICONS.music, '', 'music'), soundBtn = cbtn(ICONS.sound, '', 'sounds'), collBtn = cbtn(ICONS.grid, '', 'collection');
-  bar.append(musicBtn, soundBtn, collBtn);
-  ui.prepend(bar);
-  press(collBtn, () => { sound.tap(1); openCollection(); });
+  // the game's own buttons (auto, garden, collection, settings) react on the press there (see `press`)
+  const auto = () => {
+    const c = save.settings.wpControl === 'auto' ? 'both' : 'auto';
+    setControl(c);
+    persist(save);
+    sound.tap(c === 'auto' ? 4 : 1);
+    notice(t(c === 'auto' ? 'wp.autoFull' : 'wp.autoIdle'));
+  };
+  for (const [b, fn] of [
+    [hud.btnAuto, auto], [hud.btnGarden, () => { sound.tap(2); openGarden(); }],
+    [hud.btnCollection, () => { sound.tap(1); openCollection(); }], [hud.btnSettings, () => { sound.tap(3); openSettings(); }],
+    [hud.card, () => { sound.tap(2); openCollection(); }],
+  ] as [HTMLElement, () => void][]) { b.onclick = null; press(b, fn); }
   // no wheel on the desktop: bands at the ends of the sheets' lists scroll them, and so does dragging
   scrollZones(ui);
   dragScroll(ui);
@@ -185,6 +192,12 @@ if (WALLPAPER) {
     note.textContent = msg; note.classList.add('on');
     clearTimeout(noteT); noteT = window.setTimeout(() => note.classList.remove('on'), 3500);
   };
+  // a young koi born in the garden is told on the pond too (the capture card is hidden with the interface)
+  const onCapture = game.onCapture;
+  game.onCapture = e => {
+    onCapture?.(e);
+    if (e.born) notice(`${t('garden.born')} · ${speciesName(e.species)} · ${rarityName(e.species.rarity)}`);
+  };
   // a save code pasted in the panel replaces the wallpaper's progress, once (the panel keeps the code
   // and sends it again at every start: its fingerprint, kept in the save, says it was taken)
   const takeCode = (code: string) => {
@@ -194,20 +207,39 @@ if (WALLPAPER) {
     const d = importCode(code);
     if (!d) { save.settings.wpImported = mark; persist(save); notice(t('wp.importBad')); return; }
     d.settings.wpImported = mark;
-    d.settings.wpAudio = save.settings.wpAudio;
+    d.settings.wpPanel = save.settings.wpPanel;
+    d.settings.wpControl = save.settings.wpControl;
     replaceSave(d);
     notice(t('wp.imported'));
   };
-  const wp = listenWallpaper({
+  /**
+   * How the koi swims: on its own ('auto'), toward the mouse ('mouse'), or on its own while the mouse
+   * rests ('both'); the auto button switches between the first and the last
+   */
+  const setControl = (c: string) => {
+    save.settings.wpControl = c;
+    game.follow = c !== 'auto';
+    setAuto(c !== 'mouse', false);
+    hud.btnAuto.classList.toggle('on', c === 'auto');
+  };
+  listenWallpaper({
     options: o => {
       takeCode(o.code);
       const s = save.settings;
-      s.lockTime = o.time; s.lockSeason = o.season; s.lockWeather = o.weather;
-      s.music = o.musicOn ? o.music : 0;
-      s.ambience = o.soundOn ? o.ambience : 0; s.sfx = o.soundOn ? o.sfx : 0;
-      musicBtn.classList.toggle('off', !o.musicOn); soundBtn.classList.toggle('off', !o.soundOn);
-      game.follow = o.control !== 'auto';
-      setAuto(o.control !== 'mouse', false);
+      // only what was changed in the panel since last time (the rest may have been changed on the pond)
+      const now: Record<string, number | string> = {
+        music: o.musicOn ? o.music : 0, ambience: o.soundOn ? o.ambience : 0, sfx: o.soundOn ? o.sfx : 0,
+        time: o.time, season: o.season, weather: o.weather, control: o.control,
+      };
+      const last = (s.wpPanel ??= {});
+      const changed = (k: string) => { const c = last[k] !== now[k]; last[k] = now[k]; return c; };
+      if (changed('music')) s.music = o.musicOn ? o.music : 0;
+      if (changed('ambience')) s.ambience = o.soundOn ? o.ambience : 0;
+      if (changed('sfx')) s.sfx = o.soundOn ? o.sfx : 0;
+      if (changed('time')) s.lockTime = o.time;
+      if (changed('season')) s.lockSeason = o.season;
+      if (changed('weather')) s.lockWeather = o.weather;
+      setControl(changed('control') ? o.control : s.wpControl ?? o.control);
       document.body.classList.toggle('wp-noui', !o.ui);
       document.body.classList.toggle('wp-btns-on', o.buttons);
       ownFps = o.fps; pace();
@@ -219,12 +251,10 @@ if (WALLPAPER) {
       sound.pause(on);
       if (on) game.persist();
     },
-  }, () => (save.settings.wpAudio ??= { music: true, sound: true }));
-  press(musicBtn, () => { wp.toggle('music'); sound.tap(2); });
-  press(soundBtn, () => { wp.toggle('sound'); sound.tap(3); });
+  });
 }
 hud.card.style.cursor = 'pointer';
-hud.card.onclick = () => { sound.tap(2); openCollection(); };
+if (!WALLPAPER) hud.card.onclick = () => { sound.tap(2); openCollection(); };
 game.input.on('collection', openCollection);
 game.input.on('action', () => actions.fire(0));
 game.input.on('action2', () => actions.fire(1));

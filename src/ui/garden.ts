@@ -11,14 +11,14 @@ import { onLang, t } from '../i18n';
 import { cbtn, el, ICONS, tx } from './dom';
 
 export const GARDEN_SIZE = 6;
-/** how long eggs take to hatch, in seconds of play */
-export const HATCH_TIME = 180;
+/** how long eggs take to hatch, in seconds (by the clock: they ripen even with the game closed) */
+export const HATCH_TIME = 3600;
 
 interface Resident { uid: string; body: KoiBody; genome: KoiGenome; sprite: KoiSprite; wander: number; seed: number }
 
 /**
  * A little living pond of your own: the koi you place there swim in it, and two of them can raise
- * a young koi (their eggs hatch after a few minutes of play, wherever you are).
+ * a young koi (their eggs hatch an hour later, wherever you are).
  */
 class GardenPond {
   readonly W = 200; readonly H = 124;
@@ -256,9 +256,9 @@ export class Garden {
   /** the nursery: pick two koi, lay eggs, watch them ripen */
   private updateNursery() {
     const d = this.data;
-    this.pond.eggs = d.eggs ? Math.min(1, 1 - (d.eggs.at - this.game.save.playTime) / HATCH_TIME) : 0;
+    const left = !d.eggs ? 0 : Math.max(0, Math.ceil(d.eggs.due ? (d.eggs.due - Date.now()) / 1000 : d.eggs.at - this.game.save.playTime));
+    this.pond.eggs = d.eggs ? Math.max(0.01, Math.min(1, 1 - left / (d.eggs.due ? HATCH_TIME : 180))) : 0;
     if (d.eggs) {
-      const left = Math.max(0, Math.ceil(d.eggs.at - this.game.save.playTime));
       const m = Math.floor(left / 60), s = String(left % 60).padStart(2, '0');
       const pct = Math.round(this.pond.eggs * 100);
       this.nursery.innerHTML = `<div class="gn-line">${t('garden.eggs')} <b>${m}:${s}</b></div><div class="gn-bar"><i style="transform:scaleX(${(pct / 100).toFixed(3)})"></i></div>`;
@@ -275,7 +275,8 @@ export class Garden {
   private lay() {
     const d = this.data;
     if (this.pick.length !== 2 || d.eggs) return;
-    d.eggs = { pair: [this.pick[0], this.pick[1]], at: this.game.save.playTime + HATCH_TIME, seed: Math.floor(Math.random() * 4294967295) };
+    const pair: [string, string] = [this.pick[0], this.pick[1]];
+    d.eggs = { pair, at: 0, due: Date.now() + HATCH_TIME * 1000, seed: Math.floor(Math.random() * 4294967295), luck: this.game.breedLuck(pair) };
     this.pick = [];
     sound.chime(true);
     this.game.persist();

@@ -30,13 +30,6 @@ export interface WallpaperOptions {
   fps: number;
 }
 
-/**
- * Music and sounds on or off, kept in the save: switched from the panel or from the buttons on the
- * pond, the last one wins. `panel*`: what the panel said last time, to tell at start-up (when the
- * panel sends all its values again) whether it was changed since.
- */
-export interface AudioSwitches { music: boolean; sound: boolean; panelMusic?: boolean; panelSound?: boolean }
-
 export interface WallpaperHooks {
   options(o: WallpaperOptions): void;
   /** the frame rate chosen in Wallpaper Engine's settings */
@@ -44,7 +37,7 @@ export interface WallpaperHooks {
   paused(on: boolean): void;
 }
 
-function read(v: Record<string, unknown>, sw: AudioSwitches): WallpaperOptions {
+function read(v: Record<string, unknown>): WallpaperOptions {
   const num = (k: string, def: number) => (Number.isFinite(Number(v[k])) ? Number(v[k]) : def);
   const control = String(v.control) as Control;
   return {
@@ -53,7 +46,7 @@ function read(v: Record<string, unknown>, sw: AudioSwitches): WallpaperOptions {
     buttons: v.collection !== false,
     time: num('time', -1), season: num('season', -1),
     weather: v.weather && v.weather !== 'auto' ? String(v.weather) : '',
-    musicOn: sw.music, soundOn: sw.sound,
+    musicOn: v.musicon !== false, soundOn: v.soundon !== false,
     music: num('music', 0) / 100, ambience: num('ambience', 0) / 100, sfx: num('sfx', 0) / 100,
     code: typeof v.savecode === 'string' ? v.savecode.trim() : '',
     fps: num('fps', 0),
@@ -62,26 +55,16 @@ function read(v: Record<string, unknown>, sw: AudioSwitches): WallpaperOptions {
 
 /**
  * Applies the defaults at once, then listens to Wallpaper Engine's panel: it sends every option
- * when the wallpaper loads, then only the ones changed. `switches` gives the save's audio switches.
+ * when the wallpaper loads, then only the ones changed. (What the panel sets can also be changed on
+ * the pond, in the settings sheet: main.ts keeps the last word to whichever changed last.)
  */
-export function listenWallpaper(h: WallpaperHooks, switches: () => AudioSwitches) {
+export function listenWallpaper(h: WallpaperHooks) {
   const props: Record<string, { value: unknown }> = project.general.properties;
   const values: Record<string, unknown> = Object.fromEntries(Object.entries(props).map(([k, p]) => [k, p.value]));
-  let loaded = false;
-  const emit = () => h.options(read(values, switches()));
+  const emit = () => h.options(read(values));
   (window as unknown as { wallpaperPropertyListener: object }).wallpaperPropertyListener = {
     applyUserProperties(p: Record<string, { value?: unknown } | undefined>) {
       for (const [k, o] of Object.entries(p)) if (o && 'value' in o) values[k] = o.value;
-      const sw = switches();
-      for (const [key, on, last] of [['musicon', 'music', 'panelMusic'], ['soundon', 'sound', 'panelSound']] as const) {
-        const o = p[key];
-        if (!o || !('value' in o)) continue;
-        const v = o.value !== false;
-        // a change in the panel wins; at start-up, the pond's buttons keep the last word if not
-        if (loaded || sw[last] !== v) sw[on] = v;
-        sw[last] = v;
-      }
-      loaded = true;
       emit();
     },
     applyGeneralProperties(p: { fps?: number }) {
@@ -91,8 +74,6 @@ export function listenWallpaper(h: WallpaperHooks, switches: () => AudioSwitches
   };
   emit();
   return {
-    /** the music or sounds button on the pond */
-    toggle(which: 'music' | 'sound') { const sw = switches(); sw[which] = !sw[which]; emit(); },
     /** applies the options again (after a save was replaced) */
     reapply: emit,
   };

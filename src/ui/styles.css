@@ -36,13 +36,12 @@ html, body {
 #game { position: fixed; left: 0; top: 0; image-rendering: pixelated; image-rendering: crisp-edges; touch-action: none; opacity: 0; transition: opacity .8s ease; }
 #game.ready { opacity: 1; }
 #ui { position: fixed; inset: 0; pointer-events: none; }
-/* desktop wallpaper: the game's interface only when asked for (its sheets still open over the pond) */
-.wp-noui .hud, .wp-noui .toast, .wp-noui .capt, .wp-noui .actions, .wp-noui .hint, .wp-noui .snack { display: none; }
-/* ... and a few buttons in the corner: music, sounds, the collection (to pick another koi) */
-.wp-btns { display: none; position: absolute; right: calc(var(--pad) + var(--safe-r)); top: calc(var(--pad) + var(--top-r)); gap: 10px; pointer-events: auto; isolation: isolate; }
-.wp-noui.wp-btns-on .wp-btns { display: flex; }
-.cbtn.off::before { content: ''; position: absolute; width: 56%; height: 2.6px; border-radius: 2px; background: currentColor; transform: rotate(-45deg); z-index: 1; }
-.cbtn.off svg { opacity: .4; }
+/* desktop wallpaper: the game's interface only when asked for (its sheets still open over the pond),
+   but its buttons in the corner stay (auto, garden, collection, settings), unless turned off in the panel */
+.wp-noui .hud .env-card, .wp-noui .toast, .wp-noui .capt, .wp-noui .actions, .wp-noui .hint, .wp-noui .snack { display: none; }
+.wp-noui:not(.wp-btns-on) .hud .top-right { display: none; }
+/* the koi's card, turned off in the settings (and by default on the wallpaper) */
+.no-card .hud .koi-card { display: none; }
 /* bands at the ends of a sheet's list: resting the mouse on one scrolls (no wheel on the desktop) */
 .wscroll { position: fixed; z-index: 60; display: none; place-items: center; color: var(--ink); cursor: pointer; pointer-events: auto; }
 .wscroll.on { display: grid; }

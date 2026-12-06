@@ -26,8 +26,16 @@ export interface Settings {
   lockWeather?: string; // '' auto
   lockTime?: number;    // -1 auto, 0 dawn, 1 day, 2 dusk, 3 night, 4 the device's clock
   autoplay?: boolean;
-  /** desktop wallpaper: music and sounds on or off (see wallpaper.ts) */
-  wpAudio?: { music: boolean; sound: boolean; panelMusic?: boolean; panelSound?: boolean };
+  /** the koi's card in the top left corner (by default shown, but not on the desktop wallpaper) */
+  koiCard?: boolean;
+  /**
+   * desktop wallpaper: what Wallpaper Engine's panel said last (volumes, time, season, weather, how
+   * the koi swims), to apply only what changed there since: the settings sheet and the buttons on
+   * the pond can change the same things, the last one wins
+   */
+  wpPanel?: Record<string, number | string>;
+  /** desktop wallpaper: how the koi swims ('auto' alone, 'mouse' following it, 'both') */
+  wpControl?: string;
   /** desktop wallpaper: fingerprint of the last save code taken from the panel */
   wpImported?: string;
 }
@@ -41,8 +49,11 @@ export interface SaveData {
   pos: { x: number; y: number };
   playTime: number;
   hints?: string[];   // one-time tips already shown
-  /** the personal garden: its koi, and eggs ripening (hatch at `at` seconds of play) */
-  garden?: { koi: string[]; eggs?: { pair: [string, string]; at: number; seed: number } };
+  /**
+   * the personal garden: its koi, and eggs ripening. They hatch at `due` (the clock, ms; before v1.15
+   * at `at` seconds of play); `luck`: the luck passives when they were laid
+   */
+  garden?: { koi: string[]; eggs?: { pair: [string, string]; at: number; due?: number; seed: number; luck?: number } };
   /** koi born in the garden, with their parents (their look is inherited) */
   bred?: Record<string, [string, string]>;
   /** zen statistics */
