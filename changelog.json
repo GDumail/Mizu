@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.13.5",
+    "title": "Gentler parallax",
+    "changes": [
+      "The interface's mouse parallax is half as strong: the sheets, the HUD cards and buttons, the title and the capture banners lean half as much with the cursor"
+    ]
+  },
+  {
     "version": "1.13.4",
     "title": "Collection a little smaller, parallax centred",
     "changes": [
