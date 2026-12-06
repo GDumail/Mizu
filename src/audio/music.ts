@@ -42,7 +42,7 @@ export class Music {
     tone.type = 'lowpass'; tone.frequency.value = 6000;
     tone.connect(eng.music);
     const dry = c.createGain(); dry.gain.value = 0.8; dry.connect(tone);
-    const wet = c.createGain(); wet.gain.value = 0.7; wet.connect(eng.reverbSend);
+    const wet = c.createGain(); wet.gain.value = 0.7; wet.connect(eng.sendOf(eng.music));
     this.input = c.createGain();
     this.input.connect(dry); this.input.connect(wet);
     this.perc = c.createGain(); this.perc.gain.value = 0.8;

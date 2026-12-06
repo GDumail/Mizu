@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.13.1",
+    "title": "Muting really mutes",
+    "changes": [
+      "Fixed: turning the music or the sounds off (wallpaper buttons, panel or settings sliders) left their echo playing: the reverb was fed straight from every sound, around the volume of its bus; each bus now has its own way into the reverb, at its own volume",
+      "The music's reverb goes through the music's volume too"
+    ]
+  },
+  {
     "version": "1.13.0",
     "title": "Wallpaper buttons, save import, roomier collection, crystal cave",
     "changes": [

@@ -7,6 +7,8 @@ export class AudioEngine {
   amb: GainNode;
   reverb: ConvolverNode;
   reverbSend: GainNode;
+  /** each bus's way into the reverb, at the bus's own volume (so muting a bus mutes its echo too) */
+  private sends = new Map<AudioNode, GainNode>();
   /** lowpass over everything: muffled sound under deep water, felted under the snow */
   muffle: BiquadFilterNode;
   /** how much of everything also rings in the crystal cave (its echo, 0 outside) */
@@ -36,6 +38,7 @@ export class AudioEngine {
     this.reverbSend = c.createGain();
     this.reverbSend.gain.value = 1;
     this.reverbSend.connect(this.reverb).connect(this.master);
+    for (const b of [this.music, this.sfx, this.amb]) { const s = c.createGain(); s.connect(this.reverbSend); this.sends.set(b, s); }
   }
 
   get now() { return this.ctx.currentTime; }
@@ -47,7 +50,13 @@ export class AudioEngine {
     this.music.gain.setTargetAtTime(music * music, t, 0.1);
     this.sfx.gain.setTargetAtTime(sfx * sfx, t, 0.05);
     this.amb.gain.setTargetAtTime(amb * amb, t, 0.1);
+    this.sendOf(this.music).gain.setTargetAtTime(music * music, t, 0.1);
+    this.sendOf(this.sfx).gain.setTargetAtTime(sfx * sfx, t, 0.05);
+    this.sendOf(this.amb).gain.setTargetAtTime(amb * amb, t, 0.1);
   }
+
+  /** the reverb send of a bus (follows its volume) */
+  sendOf(bus: AudioNode): GainNode { return this.sends.get(bus) ?? this.reverbSend; }
 
   /** Soft exponential-decay stereo impulse response. */
   impulse(seconds: number, decay: number): AudioBuffer {
@@ -120,7 +129,7 @@ export class AudioEngine {
     if (send > 0) {
       const s = this.ctx.createGain();
       s.gain.value = send;
-      p.connect(s).connect(this.reverbSend);
+      p.connect(s).connect(this.sendOf(bus));
     }
     return g;
   }
