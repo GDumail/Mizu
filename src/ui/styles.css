@@ -83,6 +83,8 @@ button { font: inherit; color: inherit; }
 /* the interface on the pond keeps its lean but doesn't follow the mouse (only the sheets do) */
 .tilt-l { transform-origin: left center; transform: rotateY(var(--tilt)); }
 .tilt-r { transform-origin: right center; transform: rotateY(calc(var(--tilt) * -1)); }
+/* on the desktop wallpaper, flat */
+.wallpaper .tilt-l, .wallpaper .tilt-r { transform: none; }
 
 .koi-card {
   position: absolute; left: calc(var(--pad) + var(--safe-l)); top: calc(var(--pad) + var(--top-l));

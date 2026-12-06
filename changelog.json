@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.15.2",
+    "title": "Flat wallpaper HUD, no stats",
+    "changes": [
+      "Desktop wallpaper: the koi card and the corner buttons stand flat, without the 3D lean",
+      "Desktop wallpaper: the settings sheet no longer shows the statistics"
+    ]
+  },
+  {
     "version": "1.15.1",
     "title": "Tidier wallpaper settings, still HUD",
     "changes": [
