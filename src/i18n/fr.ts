@@ -130,6 +130,7 @@ export const fr: Record<Key, string> = {
   'biome.victoria': 'Nénuphars géants',
   'biome.deep': 'Lac profond',
   'tip.moveTouch': 'Touche et glisse n’importe où pour nager',
+  'tip.moveMouse': 'Ta koi suit la souris, et se repose là où elle s’arrête',
   'tip.moveKeys': 'Nage avec ZQSD / WASD / flèches — ou clique et glisse',
   'tip.movePad': 'Nage avec le stick gauche',
   'tip.collection': 'Touche ta carte de koi ou ▦ pour voir ta collection et nager avec une autre koi',

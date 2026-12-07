@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.17.0",
+    "title": "The koi follows the mouse on PC",
+    "changes": [
+      "On a computer, the koi now swims toward the mouse, like on the wallpaper: no more joystick when clicking and dragging",
+      "Where the mouse rests, the koi stops; after a few still seconds it starts meditating (it never switches to auto on its own)",
+      "A click on the water also stirs a ripple there",
+      "The auto button (or P) still lets the koi swim on its own; while it is on, the koi no longer follows the mouse",
+      "The keyboard and gamepad still steer as before; phones and tablets keep the joystick",
+      "New first-time tip on PC explaining the mouse control (English and French)"
+    ]
+  },
+  {
     "version": "1.16.0",
     "title": "Straight HUD, simpler settings, round favicon",
     "changes": [

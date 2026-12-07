@@ -108,8 +108,12 @@ const openSettings = () => {
 hud.btnSettings.onclick = () => { sound.tap(3); openSettings(); };
 hud.btnCollection.onclick = () => { sound.tap(1); openCollection(); };
 hud.btnGarden.onclick = () => { sound.tap(2); openGarden(); };
+/** on a computer (not the wallpaper): the koi follows the mouse, no joystick */
+const DESK = !WALLPAPER && matchMedia('(hover: hover) and (pointer: fine)').matches;
 const setAuto = (on: boolean, announce = true) => {
   game.autoplay = on;
+  // on a computer, auto is the koi on its own: it stops following the mouse
+  if (DESK) game.follow = !on;
   diag.event('autoplay', { on: on ? 1 : 0 });
   save.settings.autoplay = on;
   hud.btnAuto.classList.toggle('on', on);
@@ -120,6 +124,14 @@ hud.btnAuto.onclick = () => setAuto(!game.autoplay);
 addEventListener('keydown', e => { if (e.code === 'KeyP' && game.playing && !e.repeat) setAuto(!game.autoplay); });
 game.onAutoUse = i => actions.flash(i);
 setAuto(!!save.settings.autoplay, false);
+
+// on a computer: the koi swims toward the mouse and stops where it rests (then meditates), it never takes
+// over on its own (only the auto button does); a click also stirs the water
+if (DESK) {
+  game.input.joystick = false;
+  addEventListener('pointermove', e => { if (e.pointerType === 'mouse') game.pointAt(e.clientX, e.clientY); });
+  document.getElementById('game')!.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') game.pointAt(e.clientX, e.clientY, true); });
+}
 
 // desktop wallpaper (Wallpaper Engine): no title, no joystick (dragging on the desktop draws the
 // selection box), the koi swims on its own and/or toward the mouse, options from Wallpaper Engine's panel
@@ -303,7 +315,7 @@ for (const ev of ['pointerdown', 'keydown', 'touchstart'] as const) addEventList
   diag.event('play', { auto: game.autoplay ? 1 : 0 });
   hud.show(true);
   actions.show(true);
-  const src = matchMedia('(pointer: coarse)').matches ? 'tip.moveTouch' : navigator.getGamepads?.().some(Boolean) ? 'tip.movePad' : 'tip.moveKeys';
+  const src = matchMedia('(pointer: coarse)').matches ? 'tip.moveTouch' : navigator.getGamepads?.().some(Boolean) ? 'tip.movePad' : DESK ? 'tip.moveMouse' : 'tip.moveKeys';
   tip('move', src, 1400);
   game.onActiveChange = (prev => () => { prev?.(); if (game.actives.length && game.playing) tip('ability', 'tip.ability', 600); })(game.onActiveChange);
   hud.updateEnv(game.env);

@@ -128,6 +128,7 @@ export const en = {
   'biome.victoria': 'Giant water lilies',
   'biome.deep': 'Deep lake',
   'tip.moveTouch': 'Touch and slide anywhere to swim',
+  'tip.moveMouse': 'Your koi follows the mouse, and rests where it stops',
   'tip.moveKeys': 'Swim with WASD / ZQSD / arrows — or click and drag',
   'tip.movePad': 'Swim with the left stick',
   'tip.collection': 'Tap your koi card or ▦ to see your collection and swim with another koi',
