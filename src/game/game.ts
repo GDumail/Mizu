@@ -175,8 +175,6 @@ export class Game implements ActiveHost {
 
   // ---------------------------------------------------------------- auto play
   autoplay = false;
-  /** benchmark tour: the pilot only explores, no koi is befriended, nothing is saved */
-  benchMode = false;
   private npcSeq = 0;
   private rasterFrame = 0;
   /** smoothed time between frames (s) */
@@ -253,9 +251,8 @@ export class Game implements ActiveHost {
       }
       this.autoTarget = best;
     }
-    if (this.benchMode) this.autoTarget = null;
     const n = this.autoTarget;
-    if (!this.benchMode) this.autoAbilities(n);
+    this.autoAbilities(n);
     if (!n) {
       // explore: long lazy curves through the pond, drifting toward unexplored areas
       this.autoWander += (vnoise(this.time * 0.08, 7) - 0.5) * dt * 1.6;
@@ -379,9 +376,6 @@ export class Game implements ActiveHost {
     const d = p.length * lengths;
     this.startTeleport(p.x + Math.cos(p.heading) * d, p.y + Math.sin(p.heading) * d, false);
   }
-
-  /** benchmark: a far warp to a chosen spot */
-  benchWarp(x: number, y: number) { this.startTeleport(x, y, true); }
 
   warp(distance: number) {
     const p = this.player.body;
@@ -745,7 +739,7 @@ export class Game implements ActiveHost {
     if (Math.hypot(dx, dy) > 0.12) this.manualT = this.time;
     const toward = this.playing && Math.hypot(dx, dy) <= 0.12 ? this.followStep() : null;
     if (toward) { dx = toward[0]; dy = toward[1]; this.manualT = this.time; }
-    if (this.autoplay && this.playing && !this.paused && (this.benchMode || this.time - this.manualT > this.manualHold)) {
+    if (this.autoplay && this.playing && !this.paused && this.time - this.manualT > this.manualHold) {
       const d = this.autopilot(dt);
       dx = d[0]; dy = d[1];
     }
@@ -1022,7 +1016,6 @@ export class Game implements ActiveHost {
   }
 
   persist() {
-    if (this.benchMode) return;
     this.save.env = this.env.s;
     this.save.pos = { x: this.player.body.x, y: this.player.body.y };
     persist(this.save);
@@ -1151,7 +1144,7 @@ export class Game implements ActiveHost {
       }
 
       // befriending progress
-      if (engaged && !n.dying && !this.benchMode) {
+      if (engaged && !n.dying) {
         const align = Math.cos(angleDiff(p.heading, b.heading));
         const still = this.mods.stillCapture && playerPace < 0.1;
         // while time is held the koi barely moves: staying beside it, facing the same way, is enough

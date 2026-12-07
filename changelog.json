@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.16.0",
+    "title": "Straight HUD, simpler settings, round favicon",
+    "changes": [
+      "The koi card, the buttons in the top right, the weather card and the actions now stand straight and still on PC too (only the sheets lean and follow the mouse)",
+      "The capture notification no longer leans or follows the mouse",
+      "Removed the benchmark and the journal export from the settings (PC, mobile and wallpaper), along with the benchmark tour itself",
+      "Removed the season, weather and time of day settings: the world always follows its own course (PC, mobile and wallpaper, including Wallpaper Engine's panel)",
+      "The koi card setting now only appears on the wallpaper; on PC and mobile the card is always shown",
+      "The website's favicon is now round"
+    ]
+  },
+  {
     "version": "1.15.4",
     "title": "Plain README title",
     "changes": [

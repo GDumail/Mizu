@@ -15,9 +15,6 @@ import { Collection } from './ui/collection';
 import { Garden } from './ui/garden';
 import { rarityName, speciesName } from './game/koi/catalog';
 import { Hud } from './ui/hud';
-import { Bench } from './game/bench';
-import { BenchBar } from './ui/bench';
-import { exportBench } from './core/diag';
 import { initParallax } from './ui/parallax';
 import { SettingsPanel } from './ui/settings';
 import { showTitle } from './ui/title';
@@ -58,8 +55,10 @@ garden.onClose = () => { game.paused = false; game.input.enabled = true; };
 const applySettings = () => {
   const s = save.settings;
   sound.setVolumes(s.music, s.sfx, s.ambience);
-  game.env.locks = { season: s.lockSeason ?? -1, weather: (s.lockWeather ?? '') as typeof game.env.locks.weather, time: s.lockTime ?? -1 };
-  document.body.classList.toggle('no-card', !(s.koiCard ?? !WALLPAPER));
+  // season, weather and time of day always follow their own course
+  game.env.locks = { season: -1, weather: '', time: -1 };
+  // the koi's card can be hidden on the desktop wallpaper only (hidden there by default)
+  document.body.classList.toggle('no-card', WALLPAPER && !s.koiCard);
   game.resize();
   persist(save);
 };
@@ -79,33 +78,7 @@ const settings = new SettingsPanel(ui, {
     applySettings();
   },
   close: () => { game.paused = false; game.input.enabled = true; },
-  bench: () => startBench(),
 });
-
-// benchmark: the koi tours every area in every season, then the result goes into the downloads
-const bench = new Bench(game);
-const benchBar = new BenchBar(ui, () => bench.stop());
-let benchShown = 0;
-const benchLine = () => {
-  const s = bench.stops[bench.i];
-  if (s) benchBar.set(bench.i, bench.stops.length, s.biome, s.season, s.time, s.weather, bench.remaining);
-};
-bench.onStop = () => benchLine();
-bench.onDone = async text => {
-  benchBar.show(false);
-  hud.show(true); actions.show(true);
-  if (!text) { snack(t('bench.stopped')); return; }
-  const how = await exportBench(text);
-  snack(t(('diag.' + how) as Parameters<typeof t>[0]));
-};
-function startBench() {
-  if (bench.running) return;
-  settings.close();
-  hud.show(false); actions.show(false);
-  benchBar.show(true);
-  // let the settings sheet slide away before the (short) search for the areas
-  setTimeout(() => bench.start(), 450);
-}
 
 const openGarden = () => {
   if (!game.playing || settings.isOpen || collection.isOpen) return;
@@ -229,16 +202,13 @@ if (WALLPAPER) {
       // only what was changed in the panel since last time (the rest may have been changed on the pond)
       const now: Record<string, number | string> = {
         music: o.musicOn ? o.music : 0, ambience: o.soundOn ? o.ambience : 0, sfx: o.soundOn ? o.sfx : 0,
-        time: o.time, season: o.season, weather: o.weather, control: o.control,
+        control: o.control,
       };
       const last = (s.wpPanel ??= {});
       const changed = (k: string) => { const c = last[k] !== now[k]; last[k] = now[k]; return c; };
       if (changed('music')) s.music = o.musicOn ? o.music : 0;
       if (changed('ambience')) s.ambience = o.soundOn ? o.ambience : 0;
       if (changed('sfx')) s.sfx = o.soundOn ? o.sfx : 0;
-      if (changed('time')) s.lockTime = o.time;
-      if (changed('season')) s.lockSeason = o.season;
-      if (changed('weather')) s.lockWeather = o.weather;
       setControl(changed('control') ? o.control : s.wpControl ?? o.control);
       document.body.classList.toggle('wp-noui', !o.ui);
       document.body.classList.toggle('wp-btns-on', o.buttons);
@@ -260,7 +230,7 @@ game.input.on('action', () => actions.fire(0));
 game.input.on('action2', () => actions.fire(1));
 game.input.on('menu', openSettings);
 
-if (import.meta.env.DEV) Object.assign(window, { game, sound, diag, bench });
+if (import.meta.env.DEV) Object.assign(window, { game, sound, diag });
 
 // main loop
 let last = performance.now();
@@ -285,17 +255,13 @@ function frame(now: number) {
   diag.lap('rest');
   const spent = performance.now() - t0;
   diag.end(raw, spent);
-  if (bench.running) {
-    bench.frame(dt, raw, spent);
-    if ((benchShown += dt) > 1) { benchShown = 0; benchLine(); }
-  }
   // auto quality: step down when frames get expensive, back up when there is headroom
   cost += (spent - cost) * 0.05;
   playFor = game.playing ? playFor + dt : 0;
   // the first seconds are always heavier (floor generation, JIT warm-up): never judge them; nor a
   // teleport and the building of the floor it lands on, nor the few seconds after
   calmFor = game.building ? 0 : calmFor + dt;
-  if (game.playing && !document.hidden && playFor > 8 && calmFor > 4 && !bench.running) {
+  if (game.playing && !document.hidden && playFor > 8 && calmFor > 4) {
     slowFor = cost > 13 ? slowFor + dt : 0;
     fastFor = cost < 5 ? fastFor + dt : 0;
     if (slowFor > 3 && game.quality > 0) { diag.event('quality', { to: game.quality - 1, cost: Math.round(cost * 10) / 10 }); game.quality--; slowFor = 0; game.resize(); game.render(0); game.particles.cap = game.quality ? 600 : 250; }

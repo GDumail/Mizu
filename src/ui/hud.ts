@@ -25,8 +25,8 @@ export class Hud {
   card!: HTMLElement;
 
   constructor(parent: HTMLElement) {
-    // koi card (tilted toward the scene)
-    const card = this.card = el('div', 'koi-card tilt-l');
+    // koi card
+    const card = this.card = el('div', 'koi-card');
     const portrait = el('div', 'portrait');
     this.portrait.width = this.portrait.height = Math.max(48, Math.round((58 * (window.devicePixelRatio || 1)) / 2));
     portrait.appendChild(this.portrait);
@@ -42,11 +42,11 @@ export class Hud {
     meta.append(tag, this.name, row);
     card.append(portrait, meta);
 
-    const tr = el('div', 'top-right tilt-r');
+    const tr = el('div', 'top-right');
     tr.append(this.btnAuto, this.btnGarden, this.btnCollection, this.btnSettings);
 
     // season dial alone: icon, ring and progress marker, no panel and no text
-    const env = this.envEl = el('div', 'env-card tilt-l');
+    const env = this.envEl = el('div', 'env-card');
     this.dial.width = this.dial.height = 112;
     env.appendChild(this.dial);
 

@@ -15,12 +15,6 @@ export interface WallpaperOptions {
   ui: boolean;
   /** the buttons on the pond (collection, music, sounds) when the rest of the interface is hidden */
   buttons: boolean;
-  /** -1 cycle, 0..3 locked, 4 the device's clock */
-  time: number;
-  /** -1 cycle, 0..3 locked */
-  season: number;
-  /** '' changing */
-  weather: string;
   musicOn: boolean; soundOn: boolean;
   /** the sliders, 0..1 */
   music: number; ambience: number; sfx: number;
@@ -44,8 +38,6 @@ function read(v: Record<string, unknown>): WallpaperOptions {
     control: control === 'auto' || control === 'mouse' ? control : 'both',
     ui: v.ui === true,
     buttons: v.collection !== false,
-    time: num('time', -1), season: num('season', -1),
-    weather: v.weather && v.weather !== 'auto' ? String(v.weather) : '',
     musicOn: v.musicon !== false, soundOn: v.soundon !== false,
     music: num('music', 0) / 100, ambience: num('ambience', 0) / 100, sfx: num('sfx', 0) / 100,
     code: typeof v.savecode === 'string' ? v.savecode.trim() : '',

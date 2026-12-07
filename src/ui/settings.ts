@@ -1,12 +1,10 @@
 import { WALLPAPER } from '../wallpaper';
 import { sound } from '../audio/sound';
-import { WEATHERS, type WeatherKind } from '../game/world/environment';
 import { getLang, onLang, setLang, t, type Key, type Lang } from '../i18n';
 import { exportCode, importCode, type SaveData } from '../save/save';
 import { cbtn, el, ICONS, snack, tx } from './dom';
 import { haptic } from '../core/haptics';
 import { BIOMES } from '../game/world/biomes';
-import { exportDiag } from '../core/diag';
 
 declare const __APP_VERSION__: string;
 
@@ -16,7 +14,6 @@ export interface SettingsHooks {
   replace: (d: SaveData) => void; // import
   reset: () => void;
   close: () => void;
-  bench: () => void;              // starts the benchmark tour
 }
 
 function slider(value: number, onChange: (v: number) => void, onRelease: () => void): HTMLElement {
@@ -123,15 +120,17 @@ export class SettingsPanel {
       hp.appendChild(btn);
     });
     row(dp, 'settings.haptics', hp);
-    // the koi's card in the top left corner (hidden by default on the desktop wallpaper)
-    const kc = el('div', 'seg');
-    [true, false].forEach((on, i) => {
-      const btn = cbtn('', (st.koiCard ?? !WALLPAPER) === on ? 'sel' : '');
-      btn.textContent = t(on ? 'on' : 'off');
-      btn.onclick = () => { st.koiCard = on; this.hooks.apply(); this.smoothBuild(); sound.tap(i + 2); this.haptic(); };
-      kc.appendChild(btn);
-    });
-    row(dp, 'settings.koiCard', kc);
+    // the koi's card in the top left corner: a choice on the desktop wallpaper only (hidden there by default)
+    if (WALLPAPER) {
+      const kc = el('div', 'seg');
+      [true, false].forEach((on, i) => {
+        const btn = cbtn('', !!st.koiCard === on ? 'sel' : '');
+        btn.textContent = t(on ? 'on' : 'off');
+        btn.onclick = () => { st.koiCard = on; this.hooks.apply(); this.smoothBuild(); sound.tap(i + 2); this.haptic(); };
+        kc.appendChild(btn);
+      });
+      row(dp, 'settings.koiCard', kc);
+    }
     // frame rate: as fast as the screen goes, or held at 60 (lighter on the battery)
     const fr = el('div', 'seg');
     [false, true].forEach((on, i) => {
@@ -141,32 +140,6 @@ export class SettingsPanel {
       fr.appendChild(btn);
     });
     row(dp, 'settings.fps', fr);
-
-    // world: lock season / weather / time of day
-    const wd = sec('settings.world');
-    const SEASON_KEYS = ['season.spring', 'season.summer', 'season.autumn', 'season.winter'] as const;
-    const TIME_KEYS = ['time.dawn', 'time.day', 'time.dusk', 'time.night', 'time.real'] as const;
-    const WEATHER_KEYS = Object.keys(WEATHERS) as WeatherKind[];
-    const picker = (count: number, get: () => number, set: (i: number) => void, label: (i: number) => string) => {
-      const box = el('div', 'stepper');
-      const prev = cbtn(ICONS.left, 'sm'), next = cbtn(ICONS.right, 'sm');
-      const val = el('div', 'val');
-      const show = () => { const i = get(); val.textContent = i < 0 ? t('settings.auto') : label(i); val.classList.toggle('auto', i < 0); };
-      const step = (d: number) => {
-        // cycle: auto → option 0 … option n-1 → auto
-        let i = get() + d;
-        if (i >= count) i = -1; if (i < -1) i = count - 1;
-        set(i); show(); this.hooks.apply(); sound.tap(d > 0 ? 3 : 1); this.haptic();
-        val.animate([{ opacity: 0.2, transform: `translateX(${d * 6}px)` }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'ease-out' });
-      };
-      prev.onclick = () => step(-1); next.onclick = () => step(1);
-      show();
-      box.append(prev, val, next);
-      return box;
-    };
-    row(wd, 'settings.lockSeason', picker(4, () => st.lockSeason ?? -1, i => { st.lockSeason = i; }, i => t(SEASON_KEYS[i])));
-    row(wd, 'settings.lockWeather', picker(WEATHER_KEYS.length, () => WEATHER_KEYS.indexOf((st.lockWeather ?? '') as WeatherKind), i => { st.lockWeather = i < 0 ? '' : WEATHER_KEYS[i]; }, i => t(('weather.' + WEATHER_KEYS[i]) as Key)));
-    row(wd, 'settings.lockTime', picker(TIME_KEYS.length, () => st.lockTime ?? -1, i => { st.lockTime = i; }, i => t(TIME_KEYS[i])));
 
     // zen statistics (not on the desktop wallpaper)
     if (!WALLPAPER) {
@@ -203,7 +176,6 @@ export class SettingsPanel {
       }
     }
 
-    // diagnostics and save data: not on the desktop wallpaper (a save comes in from the panel there)
     if (!WALLPAPER) this.tools(sec);
 
     const foot = el('div', 'foot');
@@ -211,28 +183,8 @@ export class SettingsPanel {
     b.appendChild(foot);
   }
 
+  /** save data: export, import, reset (not on the desktop wallpaper, where a save comes in from the panel) */
   private tools(sec: (k: Key) => HTMLElement) {
-    // diagnostics: the journal of how the game runs, to send when something feels wrong
-    const dg = sec('settings.diag');
-    dg.appendChild(tx('settings.diagText', 'p', 'diag-note'));
-    const dbtns = el('div', 'btns one');
-    const dx = el('button', 'pill'); dx.append(tx('settings.diagExport'));
-    dx.onclick = async () => {
-      sound.tap(2); this.haptic();
-      dx.disabled = true;
-      const how = await exportDiag();
-      dx.disabled = false;
-      snack(t(('diag.' + how) as Key));
-    };
-    dbtns.appendChild(dx);
-    dg.appendChild(dbtns);
-    dg.appendChild(tx('settings.benchText', 'p', 'diag-note bench-note'));
-    const bbtns = el('div', 'btns one');
-    const bx = el('button', 'pill'); bx.append(tx('settings.bench'));
-    bx.onclick = () => { sound.tap(4); this.haptic(); this.hooks.bench(); };
-    bbtns.appendChild(bx);
-    dg.appendChild(bbtns);
-
     // save data
     const sv = sec('settings.save');
     const btns = el('div', 'btns');

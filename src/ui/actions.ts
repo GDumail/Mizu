@@ -19,7 +19,7 @@ const ICON: Record<Icon, string> = {
 
 /** Circular ability buttons (bottom-right) with a cooldown sweep. */
 export class ActionBar {
-  root = el('div', 'actions tilt-r');
+  root = el('div', 'actions');
   private btns: { b: HTMLButtonElement; ring: HTMLElement; label: HTMLElement }[] = [];
 
   constructor(parent: HTMLElement, private game: Game) {

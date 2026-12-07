@@ -159,17 +159,6 @@ export class Environment {
     this.onWeather?.(pick);
   }
 
-  /**
-   * Benchmark: season, time of day (-1 = automatic) and weather set at once, with no glide, so
-   * each stop of the tour is measured in its own conditions straight away.
-   */
-  benchSet(season: number, time: number, weather: WeatherKind) {
-    this.locks = { season, time, weather: season < 0 ? this.locks.weather : weather };
-    const s = this.s;
-    s.weatherFrom = weather; s.weatherTo = weather; s.weatherT = FADE; s.weatherDur = 240;
-    this.compute(0);
-  }
-
   forceWeather(k: WeatherKind) {
     this.s.weatherFrom = this.s.weatherTo; this.s.weatherTo = k; this.s.weatherT = FADE - 8; this.s.weatherDur = 240; // chosen in the settings: arrives within ~8 s
   }

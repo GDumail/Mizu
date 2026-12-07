@@ -11,7 +11,6 @@
   --glass: rgba(247, 249, 248, 0.86);
   --shadow: 0 10px 30px rgba(20, 40, 48, 0.18), 0 2px 6px rgba(20, 40, 48, 0.12);
   --r-btn: 999px;
-  --tilt: 16deg;
   --px: 0; /* mouse parallax, -1..1 (desktop) */
   --py: 0;
   --font: 'Montserrat Variable', 'Montserrat', system-ui, sans-serif;
@@ -76,15 +75,11 @@ button { font: inherit; color: inherit; }
 .cbtn.sm { --s: clamp(36px, 5.5vmin, 44px); }
 .ico { fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
 
-/* ---------- 3D tilted HUD (side perspective) ---------- */
+/* ---------- HUD ---------- */
 .hud { position: fixed; inset: 0; pointer-events: none; perspective: 900px; opacity: 0; transition: opacity .8s ease; }
 .hud.on { opacity: 1; }
 .hud > * { pointer-events: auto; }
-/* the interface on the pond keeps its lean but doesn't follow the mouse (only the sheets do) */
-.tilt-l { transform-origin: left center; transform: rotateY(var(--tilt)); }
-.tilt-r { transform-origin: right center; transform: rotateY(calc(var(--tilt) * -1)); }
-/* on the desktop wallpaper, flat */
-.wallpaper .tilt-l, .wallpaper .tilt-r { transform: none; }
+/* the interface on the pond stays straight and still: only the sheets lean and follow the mouse */
 
 .koi-card {
   position: absolute; left: calc(var(--pad) + var(--safe-l)); top: calc(var(--pad) + var(--top-l));
@@ -234,7 +229,6 @@ button { font: inherit; color: inherit; }
 .snack.on { transform: translate(-50%, 0); opacity: 1; }
 
 @media (max-width: 520px) {
-  :root { --tilt: 12deg; }
   .koi-card { min-width: 0; max-width: calc(100vw - 200px); }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -326,8 +320,6 @@ button { font: inherit; color: inherit; }
 
 /* ---------- touch devices: flat, straight UI ---------- */
 @media (hover: none) and (pointer: coarse) {
-  :root { --tilt: 0deg; }
-  .tilt-l, .tilt-r { transform: none; }
   .title .block { transform: rotateZ(-2deg); }
   .sheet { transform: translateY(24px) scale(.96); }
   .modal.on .sheet { transform: none; }
@@ -367,10 +359,10 @@ button { font: inherit; color: inherit; }
   background: var(--glass); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
   border-radius: 16px; padding: 7px 14px 7px 7px; box-shadow: var(--shadow);
   border-left: 0; overflow: hidden;
-  opacity: 0; transform: translate(30px, -50%) perspective(900px) rotateY(calc(-12deg + var(--px) * 6deg));
+  opacity: 0; transform: translate(30px, -50%);
   transition: transform .5s cubic-bezier(.22,1,.36,1), opacity .35s ease;
 }
-.cap.on { opacity: 1; transform: translate(0, -50%) perspective(900px) rotateY(calc(-12deg + var(--px) * 6deg)) rotateX(calc(var(--py) * -4deg)); }
+.cap.on { opacity: 1; transform: translate(0, -50%); }
 .cap-pic { width: 46px; height: 46px; flex: none; border-radius: 50%; overflow: hidden; display: grid; place-items: center;
   background: radial-gradient(circle at 35% 30%, #5aa3a3, #2f7375); box-shadow: 0 0 0 2px var(--rc); }
 .cap-pic canvas { width: 100%; height: 100%; image-rendering: pixelated; }
@@ -612,22 +604,3 @@ button { font: inherit; color: inherit; }
   .capt, .cap, .cap.on { top: calc(var(--pad) + var(--top-r) + var(--btn) * 2 + 24px); }
 }
 
-/* ---------- settings: diagnostics journal ---------- */
-.diag-note { margin: 0 0 10px; font-size: 12px; line-height: 1.45; color: var(--ink-2); }
-.btns.one { grid-template-columns: minmax(0, 1fr); }
-.diag-note.bench-note { margin-top: 14px; }
-
-/* benchmark band */
-.bench {
-  position: fixed; left: 50%; top: calc(12px + var(--safe-t, 0px)); width: min(440px, calc(100vw - 32px)); z-index: 45;
-  transform: translate(-50%, -140%); opacity: 0; pointer-events: none;
-  background: var(--paper); color: var(--ink); border-radius: 18px; padding: 10px 12px 12px; box-shadow: var(--shadow);
-  transition: transform .6s cubic-bezier(.22,1,.36,1), opacity .4s ease;
-}
-.bench.on { transform: translate(-50%, 0); opacity: 1; pointer-events: auto; }
-.bench-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.bench-head b { font-weight: 800; font-size: 14px; }
-.bench-head .pill { padding: 6px 12px; font-size: 12px; }
-.bench-line { margin: 6px 0 8px; font-size: 12px; color: var(--ink-2); line-height: 1.35; }
-.bench-track { height: 6px; border-radius: 999px; background: var(--paper-2); overflow: hidden; }
-.bench-fill { height: 100%; width: 0; border-radius: 999px; background: linear-gradient(90deg, var(--accent), #f0b35a); transition: width .5s ease; }
