@@ -1,4 +1,4 @@
-# Mizu 水
+# Mizu
 
 A very chill pixel-art koi pond. Swim, watch the seasons go by, and (soon) befriend rarer koi.
 Web + Android (Capacitor). English & French.

@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.15.4",
+    "title": "Plain README title",
+    "changes": [
+      "Removed the kanji from the README title: it now reads simply \"Mizu\""
+    ]
+  },
+  {
     "version": "1.15.3",
     "title": "No white strip as a sheet opens",
     "changes": [
