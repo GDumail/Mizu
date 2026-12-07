@@ -1256,7 +1256,7 @@ export class Game implements ActiveHost {
     const fc: FaunaCtx = {
       v, env, time: this.time, dt, player: this.player.body, surface: this.surface,
       koi: [this.player.body, ...this.npcs.filter(n => !n.dying).map(n => n.body)],
-      pads: this.lilies.lastDraws.map(d => ({ x: d.x + d.s.width / 2, y: d.y + d.s.height / 2, r: d.r, id: d.id, kind: d.kind })),
+      pads: [],
       plop: () => { if (this.playing) sound.amb?.drop(0.05); },
       startle: (x, y, r) => {
         for (const n of this.npcs) {
@@ -1360,6 +1360,8 @@ export class Game implements ActiveHost {
     const pr = pb.length * v.ppu * 0.3;
     this.lilies.draw(ctx, v, env, this.time, dt, [{ x: psx, y: psy, r: pr }, { x: msx, y: msy, r: pr }]);
     diag.lap('lilies');
+    // the frogs sit on the pads as drawn this frame (last frame's spots lag a pixel behind as the view moves: they shook)
+    fc.pads = this.lilies.lastDraws.map(d => ({ x: d.x + d.s.width / 2, y: d.y + d.s.height / 2, r: d.r, id: d.id, kind: d.kind }));
     this.fauna.drawPads(ctx, fc);
     this.fauna.drawSky(ctx, fc);
     diag.lap('faunaSky');

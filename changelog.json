@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.17.1",
+    "title": "Frogs sit still on their lily pads",
+    "changes": [
+      "Fixed frogs on lily pads shaking by a pixel while the koi swims: they were placed from the pads' positions of the previous frame, so the pad moved a frame before its frog",
+      "Frogs now use the lily pads' positions as drawn in the same frame, on the web, mobile and the wallpaper"
+    ]
+  },
+  {
     "version": "1.17.0",
     "title": "The koi follows the mouse on PC",
     "changes": [
