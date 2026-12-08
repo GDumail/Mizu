@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.21.0",
+    "title": "A light collection, a fairer catch, a smooth ring",
+    "changes": [
+      "Fixed the game slowing down after scrolling the collection for long: every card scrolled past stayed built with its portrait (over 1,300 cards, 5,800 canvases and 200 MB in the journal sent), even after closing it",
+      "The collection (and the garden's picker) now only builds the cards in view and a couple of rows around, reusing them as you scroll; the list is padded to its full height, so the scrollbar is right from the start and no longer jumps back or shrinks as koi load",
+      "The cards go away, memory included, once the collection is closed",
+      "Card and garden portraits are drawn once with one shared sprite instead of keeping two canvases each",
+      "The catch no longer starts too early: either side by side as before, or the player's head actually touching the koi, down to the tip of its tail. Auto play uses the same rule",
+      "The capture ring grows in with a soft overshoot and fades out, instead of popping in and out"
+    ]
+  },
+  {
     "version": "1.20.0",
     "title": "No more save freezes, living kelp, earlier captures",
     "changes": [

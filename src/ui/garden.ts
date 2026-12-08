@@ -1,7 +1,7 @@
 import { sound } from '../audio/sound';
 import { mulberry32, TAU } from '../core/math';
 import type { Game } from '../game/game';
-import { renderPortrait } from '../game/game';
+import { stillPortrait } from '../game/game';
 import { KoiBody } from '../game/koi/body';
 import { genomeOf, rarityName, setRarityVars, speciesById } from '../game/koi/catalog';
 import type { Collection } from './collection';
@@ -264,7 +264,7 @@ export class Garden {
         setRarityVars(b, sp.rarity);
         b.dataset.rarity = String(sp.rarity);
         b.title = rarityName(sp.rarity);
-        renderPortrait(s.cv, genomeOf(sp));
+        stillPortrait(s.cv, genomeOf(sp));
       } else { b.removeAttribute('title'); delete b.dataset.rarity; }
       if (!animate) requestAnimationFrame(() => requestAnimationFrame(() => b.classList.remove('still')));
     });

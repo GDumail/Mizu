@@ -1,6 +1,6 @@
 import { sound } from '../audio/sound';
 import { EFFECT_BY_ID, effectDesc, effectName, effectsOf } from '../game/effects';
-import { renderPortrait, type Game } from '../game/game';
+import { renderPortrait, stillPortrait, type Game } from '../game/game';
 import { genomeOf, RARITIES, setRarityVars, rarityName, speciesById, type Species } from '../game/koi/catalog';
 import { expToNext } from '../game/progression';
 import type { OwnedKoi } from '../save/save';
@@ -9,7 +9,8 @@ import { cbtn, el, ICONS, tx } from './dom';
 
 type Sort = 'recent' | 'rarity' | 'level';
 const SORTS: Sort[] = ['recent', 'rarity', 'level'];
-const BATCH = 48;
+/** rows built beyond each edge of the visible part of the grid */
+const OVERSCAN = 2;
 const STAR = '<svg viewBox="0 0 24 24" class="ico"><path d="M12 3.5l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/></svg>';
 
 /** Collection of befriended koi (unlimited): favourites, rarity filters, sorting, detail sheet. */
@@ -22,10 +23,19 @@ export class Collection {
   private filter: number | 'fav' | -1 = -1;
   private sort: Sort = 'recent';
   private list: OwnedKoi[] = [];
-  private shown = 0;
+  /**
+   * Only the cards in view (and a couple of rows around) exist: the grid is padded above and below
+   * to the full height of the list, so the scrollbar is right from the start, and cards are reused
+   * as you scroll. Building every card as you scrolled kept thousands of portraits alive (hundreds
+   * of megabytes) and slowed the whole game down, even after the collection was closed.
+   */
+  private body!: HTMLElement;
+  private cards = new Map<string, HTMLElement>();
+  private range = [-1, -1];
+  private cols = 1;
+  private rowH = 100;
+  private releaseT = 0;
   private io: IntersectionObserver;
-  private more: IntersectionObserver;
-  private sentinel = el('div', 'coll-sentinel');
   /** when choosing a koi for the garden: who is left out, and what to do with the one chosen */
   private picking?: { exclude: string[]; done: (uid: string) => void };
   onClose?: () => void;
@@ -39,7 +49,15 @@ export class Collection {
     ttl.append(tx('menu.collection', 'h2', 'ct-coll'), tx('garden.pick', 'h2', 'ct-pick'), this.count);
     head.append(ttl, close);
     const body = el('div', 'body');
+    this.body = body;
     body.append(this.tabs, this.grid);
+    let queued = false;
+    body.addEventListener('scroll', () => {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(() => { queued = false; this.renderRange(); });
+    }, { passive: true });
+    addEventListener('resize', () => { if (this.isOpen) { this.range = [-1, -1]; this.renderRange(); } });
     sheet.append(head, body, this.detail);
     this.modal.appendChild(sheet);
     this.modal.addEventListener('pointerdown', e => { if (e.target === this.modal) this.close(); });
@@ -53,17 +71,15 @@ export class Collection {
         // fine portrait: about two device pixels per art pixel, whatever the screen density
         const n = Math.max(48, Math.round((cv.clientWidth * (window.devicePixelRatio || 1)) / 2));
         cv.width = cv.height = n;
-        renderPortrait(cv, genomeOf(speciesById(cv.dataset.id!)));
+        stillPortrait(cv, genomeOf(speciesById(cv.dataset.id!)));
       }
     }, { root: body, rootMargin: '160px' });
-    // cards are appended in batches as you scroll (the collection has no size limit)
-    this.more = new IntersectionObserver(e => { if (e.some(x => x.isIntersecting)) this.appendBatch(); }, { root: body, rootMargin: '300px' });
     onLang(() => { if (this.chips.size) this.updateTabs(); if (this.isOpen) this.build(); });
   }
 
   get isOpen() { return this.modal.classList.contains('on'); }
 
-  open() { this.picking = undefined; this.modal.classList.remove('picking'); this.build(); this.modal.classList.add('on'); sound.menu(true); }
+  open() { this.picking = undefined; this.modal.classList.remove('picking'); this.body.scrollTop = 0; this.build(); this.modal.classList.add('on'); sound.menu(true); }
 
   /**
    * The collection opened above the garden to choose a resident: same tabs, cards and details,
@@ -74,6 +90,7 @@ export class Collection {
     this.modal.parentElement?.appendChild(this.modal); // above the garden
     this.modal.classList.add('picking');
     this.detail.classList.remove('on');
+    this.body.scrollTop = 0;
     this.build();
     void this.modal.offsetWidth; // the sheet slides in from its resting place
     this.modal.classList.add('on');
@@ -83,6 +100,9 @@ export class Collection {
   close() {
     if (!this.isOpen) return;
     this.modal.classList.remove('on'); this.detail.classList.remove('on');
+    // once it has faded out, the cards go (and their portraits' memory with them)
+    clearTimeout(this.releaseT);
+    this.releaseT = window.setTimeout(() => { if (!this.isOpen) this.clearCards(); }, 400);
     if (this.picking) { this.picking = undefined; sound.tap(1); return; } // back to the garden, still open
     sound.menu(false); this.onClose?.();
   }
@@ -202,21 +222,20 @@ export class Collection {
       }
     }
 
-    this.grid.innerHTML = '';
-    this.more.disconnect();
-    this.shown = 0;
+    this.clearCards();
     const sheet = this.modal.querySelector('.sheet')!;
     for (const gh of leaving) {
       sheet.appendChild(gh);
       gh.animate([{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(.8)' }], { duration: 220, easing: 'ease-in', fill: 'forwards' }).onfinish = () => gh.remove();
     }
     if (!list.length) {
+      this.grid.style.padding = '';
       const empty = el('div', 'coll-empty', t(this.filter === 'fav' ? 'coll.emptyFav' : 'coll.empty'));
       this.grid.appendChild(empty);
       if (animate) empty.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'ease-out' });
       return;
     }
-    this.appendBatch();
+    this.renderRange();
 
     if (!animate) return;
     // LAST + INVERT + PLAY
@@ -234,12 +253,54 @@ export class Collection {
     }
   }
 
-  private appendBatch() {
-    const end = Math.min(this.list.length, this.shown + BATCH);
-    this.sentinel.remove();
-    for (let i = this.shown; i < end; i++) this.grid.appendChild(this.card(this.list[i]));
-    this.shown = end;
-    if (this.shown < this.list.length) { this.grid.appendChild(this.sentinel); this.more.observe(this.sentinel); }
+  /** the grid's columns and row height, read from its layout (cards are square) */
+  private measure() {
+    const cs = getComputedStyle(this.grid);
+    const tracks = cs.gridTemplateColumns.split(' ').filter(s => s.endsWith('px'));
+    this.cols = Math.max(1, tracks.length);
+    const colW = parseFloat(tracks[0] ?? '100') || 100;
+    this.rowH = colW + (parseFloat(cs.rowGap) || 0);
+  }
+
+  /** builds the cards of the rows in view (reusing those already there) and pads the rest */
+  private renderRange() {
+    const n = this.list.length;
+    if (!n) return;
+    this.measure();
+    const rows = Math.ceil(n / this.cols);
+    const gridTop = this.grid.getBoundingClientRect().top - this.body.getBoundingClientRect().top + this.body.scrollTop;
+    const top = this.body.scrollTop - gridTop, view = this.body.clientHeight || innerHeight;
+    const r0 = Math.max(0, Math.floor(top / this.rowH) - OVERSCAN);
+    const r1 = Math.min(rows - 1, Math.ceil((top + view) / this.rowH) + OVERSCAN);
+    if (r0 === this.range[0] && r1 === this.range[1] && this.cards.size) return;
+    this.range = [r0, r1];
+    this.grid.style.paddingTop = r0 * this.rowH + 'px';
+    this.grid.style.paddingBottom = (rows - 1 - r1) * this.rowH + 'px';
+    const next = new Map<string, HTMLElement>();
+    const els: HTMLElement[] = [];
+    for (let i = r0 * this.cols; i < Math.min(n, (r1 + 1) * this.cols); i++) {
+      const o = this.list[i];
+      const c = this.cards.get(o.uid) ?? this.card(o);
+      next.set(o.uid, c);
+      els.push(c);
+    }
+    for (const [uid, c] of this.cards) if (!next.has(uid)) this.dropCard(c);
+    this.cards = next;
+    this.grid.replaceChildren(...els);
+  }
+
+  /** a card leaves the grid: its portrait's memory is handed back at once */
+  private dropCard(c: HTMLElement) {
+    const cv = c.querySelector('canvas');
+    if (cv) { this.io.unobserve(cv); cv.width = cv.height = 0; }
+  }
+
+  private clearCards() {
+    for (const c of this.cards.values()) this.dropCard(c);
+    this.cards.clear();
+    this.range = [-1, -1];
+    this.grid.replaceChildren();
+    this.grid.style.padding = '';
   }
 
   /** Card = the koi itself: rarity bar on top, favourite star top-left, level badge top-right. */

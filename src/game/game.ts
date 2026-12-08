@@ -27,6 +27,8 @@ interface Fish { body: KoiBody; genome: KoiGenome; species: Species; sprite: Koi
 interface Npc extends Fish {
   wander: number; pace: number; seed: number; fade: number; dying: boolean;
   progress: number; ticks: number; flee: number; calmT: number; captured: boolean;
+  /** the capture ring's presence (0..1): it grows in and fades out instead of popping */
+  ringA?: number;
   /** what it flees from (defaults to the player), and whether it is a moonlight spirit */
   fromX?: number; fromY?: number; spirit?: boolean;
   /** its rank of arrival: koi of odd and even rank are redrawn on alternate frames */
@@ -274,7 +276,7 @@ export class Game implements ActiveHost {
     const b = n.body, mid = Math.floor(BODY_MID);
     const h = b.heading;
     // anchor point: beside the koi, on the side we're already on, our head level with its middle
-    // (the capture counts from the head: staying a little behind is enough, and it rushes it less)
+    // (a little behind it: still in the zone, and it rushes the koi less)
     const side = Math.sign((p.px[mid] - b.px[mid]) * -Math.sin(h) + (p.py[mid] - b.py[mid]) * Math.cos(h)) || 1;
     const off = (b.length * b.aspect + p.length * p.aspect) * 0.2 + 3;
     const back = Math.hypot(p.px[0] - p.px[mid], p.py[0] - p.py[mid]) * 0.75;
@@ -282,13 +284,13 @@ export class Game implements ActiveHost {
     const ex = ax - p.px[mid], ey = ay - p.py[mid];
     const e = Math.hypot(ex, ey) || 1;
     const reach = ((p.length + b.length) * 0.55 + 6) * this.mods.reach;
-    const dMid = captureDist(p, b);
+    const gap = captureGap(p, b, this.mods.reach);
     const max = this.pilotMax || 64;
     // the koi's own velocity: we pursue where it's going, not where it was
     const kv = n.flee > 0 ? 0 : b.speed * this.timeK;
     let vx = Math.cos(h) * kv, vy = Math.sin(h) * kv;
     const skit = SKITTISH[n.species.rarity];
-    if (dMid < reach * 0.9 && n.flee <= 0) {
+    if (gap < 0.9 && n.flee <= 0) {
       // alongside: match its speed and heading, gently correcting toward the anchor
       const k = Math.min(1.6, e / (reach * 0.5));
       vx += (ex / e) * kv * 0.6 * k; vy += (ey / e) * kv * 0.6 * k;
@@ -1071,9 +1073,8 @@ export class Game implements ActiveHost {
     let target: Npc | null = null, best = 1e9;
     for (const n of this.npcs) {
       if (n.dying || n.flee > 0) continue;
-      const d = captureDist(p, n.body);
-      const reach = ((p.length + n.body.length) * 0.55 + 6) * this.mods.reach;
-      if (d < reach && d < best) { best = d; target = n; }
+      const d = captureGap(p, n.body, this.mods.reach);
+      if (d < 1 && d < best) { best = d; target = n; }
     }
 
     let shimmer = 0;
@@ -1178,6 +1179,9 @@ export class Game implements ActiveHost {
         n.progress = Math.max(0, n.progress - dt * 0.3);
         n.ticks = Math.floor(n.progress * 5);
       }
+      // the ring eases in with a little overshoot and fades out (a koi befriended or let go)
+      const ringTo = n.progress > 0.001 && !n.captured ? 1 : 0;
+      n.ringA = clamp((n.ringA ?? 0) + (ringTo ? realDt * 4 : -realDt * 3), 0, 1);
       this.emitRarityFx(n, dt, n.fade);
       this.emitWake(n, dt, b.speed / (64 * (b.length / BASE_LEN)), n.fade);
       this.swimDepth(n, dt, n.seed);
@@ -1536,10 +1540,14 @@ export class Game implements ActiveHost {
   private drawCaptureRings(ctx: CanvasRenderingContext2D, v: View) {
     const mid = Math.floor(BODY_MID);
     for (const n of this.npcs) {
-      if (n.progress <= 0.001 || n.captured) continue;
+      const k = n.ringA ?? 0;
+      if (k <= 0.01) continue;
       const b = n.body;
       const cx = (b.px[mid] - v.camX) * v.ppu + v.w / 2, cy = (b.py[mid] - v.camY) * v.ppu + v.h / 2;
-      const R = b.length * v.ppu * 0.62 + 3;
+      // ease out with a soft overshoot: from a bit smaller, swelling just past its size, settling
+      const e = 1 - Math.pow(1 - k, 3), grow = 0.72 + 0.28 * e + 0.06 * Math.sin(Math.PI * Math.min(1, k * 1.15));
+      const R = (b.length * v.ppu * 0.62 + 3) * grow;
+      ctx.globalAlpha = e;
       const steps = Math.ceil(R * 8);
       const col = rarityRGB[n.species.rarity];
       const pulse = 0.7 + 0.3 * Math.sin(this.time * 6);
@@ -1570,6 +1578,7 @@ export class Game implements ActiveHost {
         ctx.fillRect(Math.round(cx + c * R), Math.round(cy + s * R), 1, 1);
         ctx.fillRect(Math.round(cx + c * (R + 1)), Math.round(cy + s * (R + 1)), 1, 1);
       }
+      ctx.globalAlpha = 1;
     }
   }
 }
@@ -1577,12 +1586,19 @@ export class Game implements ActiveHost {
 const BODY_MID = 6;
 
 /**
- * How far a koi is from being befriended: from its middle to the nearest of the player's middle and
- * head. The capture starts as soon as the head reaches the zone, even with the player a little behind.
+ * How close a koi is to being befriended, as a share of the reach (below 1: in the zone). Either
+ * side by side as before (middle to middle), or the player's head touching any part of the koi,
+ * down to the tip of its tail: coming up from behind, the capture starts as the head meets the tail.
  */
-function captureDist(p: KoiBody, n: KoiBody) {
+function captureGap(p: KoiBody, n: KoiBody, reachMul: number) {
   const mid = BODY_MID;
-  return Math.min(Math.hypot(n.px[mid] - p.px[mid], n.py[mid] - p.py[mid]), Math.hypot(n.px[mid] - p.px[0], n.py[mid] - p.py[0]));
+  const reach = ((p.length + n.length) * 0.55 + 6) * reachMul;
+  const side = Math.hypot(n.px[mid] - p.px[mid], n.py[mid] - p.py[mid]) / reach;
+  // the head's touch: its own half width and the koi's (thinner toward the tail)
+  const hx = p.px[0], hy = p.py[0], touch = (p.length * p.aspect * 0.1 + n.length * n.aspect * 0.08 + 3) * reachMul;
+  let head = 1e9;
+  for (let i = 0; i < n.px.length; i++) head = Math.min(head, Math.hypot(n.px[i] - hx, n.py[i] - hy));
+  return Math.min(side, head / touch);
 }
 
 function diamond(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, c: RGB) {
@@ -1615,7 +1631,7 @@ export function renderPortrait(cv: HTMLCanvasElement, genome: KoiGenome, time = 
     const b = new KoiBody(Math.cos(h) * S * 0.42, Math.sin(h) * S * 0.42, h, S * 0.92);
     b.phase = 0; b.finPhase = 0;
     for (let i = 0; i < 30; i++) b.update(1 / 60, 0, 0, 0, i / 60);
-    st = { b, sp: new KoiSprite('portrait'), genome, last: time };
+    st = { b, sp: st?.sp ?? new KoiSprite('portrait'), genome, last: time };
     portraits.set(cv, st);
   } else {
     // idle sway in place: the tail keeps a lazy beat, the body never moves
@@ -1626,4 +1642,22 @@ export function renderPortrait(cv: HTMLCanvasElement, genome: KoiGenome, time = 
   c.clearRect(0, 0, S, S);
   rasterizeKoi(st.sp, st.b, genome, { camX: 0, camY: 0, ppu: 1, w: S, h: S }, { water: [47, 115, 117], depthTint: 0, light: 1, time });
   if (st.sp.w) c.drawImage(st.sp.canvas, 0, 0, st.sp.w, st.sp.h, st.sp.ox, st.sp.oy, st.sp.w, st.sp.h);
+}
+
+let stillSprite: KoiSprite | undefined;
+/**
+ * A still portrait (collection cards, garden slots): drawn once with one shared sprite, nothing
+ * kept per canvas (thousands of cards used to keep two canvases each, for good).
+ */
+export function stillPortrait(cv: HTMLCanvasElement, genome: KoiGenome) {
+  const S = cv.width;
+  const c = cv.getContext('2d')!;
+  const h = -Math.PI * 0.72;
+  const b = new KoiBody(Math.cos(h) * S * 0.42, Math.sin(h) * S * 0.42, h, S * 0.92);
+  b.phase = 0; b.finPhase = 0;
+  for (let i = 0; i < 30; i++) b.update(1 / 60, 0, 0, 0, i / 60);
+  const sp = (stillSprite ??= new KoiSprite('portrait'));
+  c.clearRect(0, 0, S, S);
+  rasterizeKoi(sp, b, genome, { camX: 0, camY: 0, ppu: 1, w: S, h: S }, { water: [47, 115, 117], depthTint: 0, light: 1, time: 0 });
+  if (sp.w) c.drawImage(sp.canvas, 0, 0, sp.w, sp.h, sp.ox, sp.oy, sp.w, sp.h);
 }
