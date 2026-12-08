@@ -97,9 +97,9 @@ export function speciesById(id: string): Species {
   if (legacy) return legacy;
   let s = byId.get(id);
   if (s) return s;
-  // "k…": wild koi; "b…" / "c…": born in the garden (same recipe, but its look comes from its parents;
-  // "c" since v1.15: a mix of their patterns, see `mixGenome`)
-  const m = /^([kbc])([0-6])([0-9a-z]+)$/.exec(id);
+  // "k…": wild koi; "b…" / "c…" / "d…": born in the garden (same recipe, but its look comes from its
+  // parents; "c" since v1.15: a mix of their patterns, see `mixGenome`; "d" since v1.18: its skills too, see `effectsOf`)
+  const m = /^([kbcd])([0-6])([0-9a-z]+)$/.exec(id);
   s = m ? makeSpecies(Number(m[2]) as Rarity, parseInt(m[3], 36)) : LEGACY[0];
   if (m && m[1] !== 'k') s = { ...s, id };
   if (byId.size > 2000) byId.clear();
@@ -127,7 +127,7 @@ export function genomeOf(s: Species): KoiGenome {
   if (g) return g;
   const r = mulberry32(s.seed);
   const parents = BRED.get(s.id);
-  g = parents ? (s.id[0] === 'c' ? mixGenome : breedGenome)(genomeOf(speciesById(parents[0])), genomeOf(speciesById(parents[1])), s) : makeGenomeFor(s, r);
+  g = parents ? (s.id[0] === 'b' ? breedGenome : mixGenome)(genomeOf(speciesById(parents[0])), genomeOf(speciesById(parents[1])), s) : makeGenomeFor(s, r);
   if (genomes.size > 600) genomes.clear(); // genomes are deterministic: safe to rebuild on demand
   genomes.set(s.id, g);
   return g;
@@ -199,6 +199,8 @@ function makeGenomeFor(s: Species, r: Rng): KoiGenome {
 const BRED = new Map<string, [string, string]>();
 /** a koi born in the garden: remember its parents (its look is inherited from theirs) */
 export function registerBred(id: string, a: string, b: string) { BRED.set(id, [a, b]); genomes.delete(id); }
+/** the parents of a koi born in the garden */
+export const parentsOf = (id: string) => BRED.get(id);
 
 /**
  * Two koi raise a young one. Its rarity: 20 % of the time the first parent's, 20 % the second's,
@@ -210,7 +212,7 @@ export function breed(a: Species, b: Species, seed: number, luck = 1): Species {
   const v = r();
   const rarity = v < 0.2 ? a.rarity : v < 0.4 ? b.rarity : rollRarity(r, luck);
   const s = makeSpecies(rarity, seed);
-  const child = { ...s, id: 'c' + s.id.slice(1) };
+  const child = { ...s, id: 'd' + s.id.slice(1) };
   registerBred(child.id, a.id, b.id);
   return child;
 }

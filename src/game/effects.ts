@@ -1,6 +1,6 @@
 import { mulberry32 } from '../core/math';
 import { getLang } from '../i18n';
-import type { Species } from './koi/catalog';
+import { parentsOf, speciesById, type Species } from './koi/catalog';
 
 /** Context a passive effect can read to decide its strength. */
 export interface EffectCtx { night: number; rain: number; season: number; still: boolean; surge: boolean }
@@ -124,7 +124,12 @@ export const effectDesc = (e: Effect) => e.desc[getLang() === 'fr' ? 1 : 0];
 const COUNT = [0, 1, 1, 1, 1, 2, 3];
 const cache = new Map<string, Effect[]>();
 
-/** Deterministic effects of a species, favouring the strongest tiers it may use. */
+/**
+ * Deterministic effects of a species, favouring the strongest tiers it may use. A koi born in the
+ * garden (since v1.18) takes its parents' skills first, those its rarity can hold (tier up to its
+ * own), at most one active among them unless there is room to spare; the slots left over, if it has
+ * more than its parents could give, are drawn as for any koi.
+ */
 export function effectsOf(s: Species): Effect[] {
   let out = cache.get(s.id);
   if (out) return out;
@@ -132,12 +137,23 @@ export function effectsOf(s: Species): Effect[] {
   const r = mulberry32(s.seed ^ 0x51ed27);
   const n = COUNT[s.rarity];
   let actives = 0;
-  for (let i = 0; i < n; i++) {
+  const parents = s.id[0] === 'd' ? parentsOf(s.id) : undefined;
+  if (parents && n) {
+    const got: Effect[] = [];
+    for (const id of parents) for (const e of effectsOf(speciesById(id))) if (e.tier <= s.rarity && !got.includes(e)) got.push(e);
+    // shuffled, then the second and later actives go last
+    for (let i = got.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [got[i], got[j]] = [got[j], got[i]]; }
+    const lead = got.find(e => e.active);
+    got.sort((a, b) => +(!!a.active && a !== lead) - +(!!b.active && b !== lead));
+    for (const e of got.slice(0, n)) { out.push(e); if (e.active) actives++; }
+  }
+  for (let i = out.length; i < n; i++) {
     // first effect from the koi's own tier, extras one tier below
     const tier = Math.max(1, s.rarity - (i === 0 ? 0 : 1));
     let pool = EFFECTS.filter(e => e.tier === tier && !out!.includes(e));
-    if (actives >= 1 && i > 0) pool = pool.filter(e => !e.active).length ? pool.filter(e => !e.active) : pool;
+    if (actives >= 1 && out.length > 0) pool = pool.filter(e => !e.active).length ? pool.filter(e => !e.active) : pool;
     const e = pool[Math.floor(r() * pool.length)];
+    if (!e) break;
     if (e.active) actives++;
     out.push(e);
   }

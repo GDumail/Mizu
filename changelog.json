@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.18.0",
+    "title": "Young koi inherit their parents' skills",
+    "changes": [
+      "A koi born in the garden now takes its parents' skills first, in random order, as many as it has room for",
+      "It only inherits the skills its rarity can hold (of its own tier or below); a lower-rarity young keeps the parents' skills it can hold",
+      "At most one inherited active skill unless there is room for more, so passives come first in the extra slots",
+      "If it has more slots than its parents could give (two common parents and a mythic young, say), the remaining skills are drawn at random as before",
+      "Young koi born before this version keep their skills; the new ones get their own id prefix (\"d\") and their look still mixes their parents' patterns"
+    ]
+  },
+  {
     "version": "1.17.2",
     "title": "No more slowdown after hours of play",
     "changes": [
