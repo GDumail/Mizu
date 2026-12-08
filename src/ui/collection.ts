@@ -26,6 +26,8 @@ export class Collection {
   private io: IntersectionObserver;
   private more: IntersectionObserver;
   private sentinel = el('div', 'coll-sentinel');
+  /** when choosing a koi for the garden: who is left out, and what to do with the one chosen */
+  private picking?: { exclude: string[]; done: (uid: string) => void };
   onClose?: () => void;
 
   constructor(parent: HTMLElement, private game: Game) {
@@ -34,7 +36,7 @@ export class Collection {
     const close = cbtn(ICONS.close, 'sm', 'close');
     close.onclick = () => this.close();
     const ttl = el('div', 'coll-title');
-    ttl.append(tx('menu.collection', 'h2'), this.count);
+    ttl.append(tx('menu.collection', 'h2', 'ct-coll'), tx('garden.pick', 'h2', 'ct-pick'), this.count);
     head.append(ttl, close);
     const body = el('div', 'body');
     body.append(this.tabs, this.grid);
@@ -61,10 +63,28 @@ export class Collection {
 
   get isOpen() { return this.modal.classList.contains('on'); }
 
-  open() { this.build(); this.modal.classList.add('on'); sound.menu(true); }
+  open() { this.picking = undefined; this.modal.classList.remove('picking'); this.build(); this.modal.classList.add('on'); sound.menu(true); }
+
+  /**
+   * The collection opened above the garden to choose a resident: same tabs, cards and details,
+   * without the koi already there; the detail's button adds the koi to the garden.
+   */
+  pick(exclude: string[], done: (uid: string) => void) {
+    this.picking = { exclude, done };
+    this.modal.parentElement?.appendChild(this.modal); // above the garden
+    this.modal.classList.add('picking');
+    this.detail.classList.remove('on');
+    this.build();
+    void this.modal.offsetWidth; // the sheet slides in from its resting place
+    this.modal.classList.add('on');
+    sound.tap(2);
+  }
+
   close() {
     if (!this.isOpen) return;
-    this.modal.classList.remove('on'); this.detail.classList.remove('on'); sound.menu(false); this.onClose?.();
+    this.modal.classList.remove('on'); this.detail.classList.remove('on');
+    if (this.picking) { this.picking = undefined; sound.tap(1); return; } // back to the garden, still open
+    sound.menu(false); this.onClose?.();
   }
 
   private chips = new Map<string, HTMLButtonElement>();
@@ -151,7 +171,7 @@ export class Collection {
     this.buildTabs();
     this.updateTabs();
 
-    let list = all.slice();
+    let list = this.picking ? all.filter(k => !this.picking!.exclude.includes(k.uid)) : all.slice();
     if (this.filter === 'fav') list = list.filter(k => k.fav);
     else if (this.filter !== -1) list = list.filter(k => speciesById(k.uid).rarity === this.filter);
     const rar = (k: OwnedKoi) => speciesById(k.uid).rarity;
@@ -301,9 +321,15 @@ export class Collection {
       this.build();
     };
     const swim = el('button', 'pill go');
-    swim.textContent = isActive ? t('coll.swimming') : t('coll.swim');
-    swim.disabled = isActive;
-    swim.onclick = () => { this.game.setActive(s.id); this.game.persist(); sound.chime(true); this.close(); };
+    const picking = this.picking;
+    if (picking) {
+      swim.textContent = t('garden.add');
+      swim.onclick = () => { this.close(); picking.done(s.id); };
+    } else {
+      swim.textContent = isActive ? t('coll.swimming') : t('coll.swim');
+      swim.disabled = isActive;
+      swim.onclick = () => { this.game.setActive(s.id); this.game.persist(); sound.chime(true); this.close(); };
+    }
     d.append(back, fav, pic, info, fx, swim);
     d.classList.add('on');
     anim();

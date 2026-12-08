@@ -50,7 +50,7 @@ game.onJet = () => hud.toast(t('jet.small'), t('jet.big'));
 const actions = new ActionBar(ui, game);
 const collection = new Collection(ui, game);
 collection.onClose = () => { game.paused = false; game.input.enabled = true; };
-const garden = new Garden(ui, game);
+const garden = new Garden(ui, game, collection);
 garden.onClose = () => { game.paused = false; game.input.enabled = true; };
 
 const applySettings = () => {
@@ -248,6 +248,12 @@ if (import.meta.env.DEV) Object.assign(window, { game, sound, diag });
 // main loop
 let last = performance.now();
 let cost = 8, slowFor = 0, fastFor = 0, playFor = 0, calmFor = 0;
+// launch: the pond stays hidden behind a black title until it runs smoothly (floor complete, then
+// half a second of light frames in a row): the heavy first frames are never seen
+let smooth = 0, isReady = false;
+let markReady!: () => void;
+const ready = new Promise<void>(r => { markReady = r; });
+const born = performance.now();
 function frame(now: number) {
   // held at 60 (or at the wallpaper's rate): on a faster screen, refreshes are skipped (evenly paced).
   // A struggling device gets fewer frames rather than less of the pond: 60 at reduced quality, 30 at low
@@ -268,6 +274,10 @@ function frame(now: number) {
   diag.lap('rest');
   const spent = performance.now() - t0;
   diag.end(raw, spent);
+  if (!isReady) {
+    smooth = !game.building && spent < 12 && raw < 40 ? smooth + 1 : 0;
+    if (smooth >= 30 || now - born > 12000) { isReady = true; diag.event('ready', { ms: Math.round(now - born) }); game.showPond(); markReady(); }
+  }
   // auto quality: step down when frames get expensive, back up when there is headroom
   cost += (spent - cost) * 0.05;
   playFor = game.playing ? playFor + dt : 0;
@@ -309,7 +319,7 @@ sound.unlock().catch(() => {});
 const wake = () => { sound.unlock().catch(() => {}); };
 for (const ev of ['pointerdown', 'keydown', 'touchstart'] as const) addEventListener(ev, wake, { once: true, capture: true });
 
-(WALLPAPER ? Promise.resolve() : showTitle(ui)).then(() => {
+(WALLPAPER ? ready : showTitle(ui, ready)).then(() => {
   sound.unlock().then(applySettings);
   applySettings();
   game.playing = true;

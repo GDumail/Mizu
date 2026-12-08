@@ -16,14 +16,12 @@ export function press(b: HTMLElement, fn: () => void) {
 
 /** The list of the sheet open in `root`, if it scrolls (a koi's detail first, when it does). */
 function openList(root: HTMLElement): HTMLElement | null {
-  const m = root.querySelector<HTMLElement>('.modal.on');
+  // the topmost open sheet (the collection can be open above the garden, to choose a resident)
+  const m = [...root.querySelectorAll<HTMLElement>('.modal.on')].pop();
   if (!m) return null;
   // a koi's detail open over the list: only it (when it scrolls), never the list under it
   const det = m.querySelector<HTMLElement>('.coll-detail.on');
   if (det) return det.scrollHeight > det.clientHeight + 1 ? det : null;
-  // the garden's list of koi to place, open over its sheet
-  const pick = m.querySelector<HTMLElement>('.garden-picker.on .gp-grid');
-  if (pick) return pick;
   return m.querySelector<HTMLElement>('.sheet.wide .body') ?? m.querySelector<HTMLElement>('.sheet');
 }
 

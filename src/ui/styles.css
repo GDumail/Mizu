@@ -138,6 +138,13 @@ button { font: inherit; color: inherit; }
   transition: opacity .9s ease, transform .9s cubic-bezier(.22,1,.36,1);
 }
 .title.out { opacity: 0; transform: scale(1.06); pointer-events: none; }
+/* black until the pond is ready, then it lifts to the dark veil above */
+.title::before { content: ''; position: absolute; inset: 0; background: #05090c; transition: opacity 1.4s ease; }
+.title.live::before { opacity: 0; }
+.title .block { position: relative; }
+.title .cta { opacity: 0; transition: opacity .7s ease .5s; }
+.title.live .cta { opacity: 1; }
+.title:not(.live) { cursor: default; }
 .title .block { text-align: center; transform: perspective(900px) rotateY(calc(-10deg + var(--px) * 10deg)) rotateX(calc(var(--py) * -6deg)) rotateZ(-2deg); }
 .title .kanji { font-size: clamp(14px, 2.4vmin, 18px); letter-spacing: .5em; color: rgba(247,249,248,.75); font-weight: 800; font-style: normal; }
 .title h1 { margin: 0; font-weight: 800; font-size: clamp(72px, 18vmin, 160px); line-height: .9; letter-spacing: -.03em; color: var(--paper); text-shadow: 0 6px 0 rgba(0,0,0,.35); }
@@ -561,29 +568,34 @@ button { font: inherit; color: inherit; }
 /* ---------- the personal garden ---------- */
 .garden .body { display: flex; flex-direction: column; gap: 12px; }
 .garden-pond { width: 100%; aspect-ratio: 200 / 124; image-rendering: pixelated; border-radius: 16px; box-shadow: inset 0 0 0 2px rgba(255,255,255,.5), 0 6px 18px rgba(20,40,48,.25); background: #3d7c74; }
-.garden-slots { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
-.gslot { position: relative; aspect-ratio: 1; border-radius: 14px; border: 0; padding: 0; cursor: pointer; background: linear-gradient(#fff, #fff) padding-box, var(--rg, linear-gradient(#cfd9d8, #cfd9d8)) border-box; border: 3px solid transparent; transition: transform .35s cubic-bezier(.34,1.56,.64,1), box-shadow .3s ease; }
-.gslot canvas { width: 100%; height: 100%; border-radius: 10px; image-rendering: pixelated; display: block; }
-.gslot.empty { background: rgba(255,255,255,.55); border: 2px dashed rgba(60,90,96,.35); color: var(--ink-2); display: grid; place-items: center; }
-.gslot.empty .ico { width: 45%; height: 45%; }
-.gslot.sel { transform: scale(1.08); box-shadow: 0 0 0 3px #fff, 0 0 18px var(--rc, #fff); }
-.gslot .gx { position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; border-radius: 50%; background: #fff; color: var(--ink-2); font-style: normal; font-weight: 800; font-size: 14px; line-height: 20px; text-align: center; box-shadow: var(--shadow); }
+.garden-slots { display: flex; justify-content: center; gap: clamp(28px, 12vw, 80px); }
+.gslot { position: relative; width: clamp(72px, 22vw, 104px); aspect-ratio: 1; border-radius: 16px; padding: 0; cursor: pointer; border: 0; background: transparent; }
+/* both faces of a slot live in it at once: the empty one and the koi, cross-fading with a spring */
+.gslot .gs-add, .gslot .gs-koi { position: absolute; inset: 0; border-radius: 16px; transition: opacity .3s ease, transform .5s cubic-bezier(.34,1.56,.64,1); }
+.gslot .gs-add { display: grid; place-items: center; background: rgba(255,255,255,.55); border: 2px dashed rgba(60,90,96,.35); color: var(--ink-2); }
+.gslot .gs-add .ico { width: 42%; height: 42%; }
+.gslot .gs-koi { background: linear-gradient(#fff, #fff) padding-box, var(--rg, linear-gradient(#cfd9d8, #cfd9d8)) border-box; border: 3px solid transparent; opacity: 0; transform: scale(.6) rotate(-8deg); pointer-events: none; }
+.gslot.full .gs-add { opacity: 0; transform: scale(.7) rotate(8deg); pointer-events: none; }
+.gslot.full .gs-koi { opacity: 1; transform: none; pointer-events: auto; }
+.gslot.still .gs-add, .gslot.still .gs-koi { transition: none; }
+.gslot canvas { width: 100%; height: 100%; border-radius: 12px; image-rendering: pixelated; display: block; }
+.gslot .gx { position: absolute; top: -7px; right: -7px; width: 22px; height: 22px; border-radius: 50%; background: #fff; color: var(--ink-2); font-style: normal; font-weight: 800; font-size: 14px; line-height: 22px; text-align: center; box-shadow: var(--shadow); transition: transform .3s cubic-bezier(.34,1.56,.64,1); }
+.gslot .gx:hover { transform: scale(1.15); }
 .garden-hint { margin: 0; font-size: 13px; color: var(--ink-2); text-align: center; }
-.garden-nursery { min-height: 46px; display: grid; place-items: center; }
+/* nursery: message, button and eggs share one cell and cross-fade, so nothing pops in or out */
+.garden-nursery { min-height: 52px; display: grid; place-items: center; }
+.garden-nursery > * { grid-area: 1 / 1; opacity: 0; transform: translateY(8px) scale(.9); pointer-events: none; transition: opacity .3s ease, transform .5s cubic-bezier(.34,1.56,.64,1); }
+.garden-nursery[data-state="msg"] > .gn-msg, .garden-nursery[data-state="breed"] > .gn-breed, .garden-nursery[data-state="eggs"] > .gn-eggs { opacity: 1; transform: none; pointer-events: auto; }
+.gn-eggs { width: min(320px, 80%); display: flex; flex-direction: column; align-items: center; }
 .gn-line { font-size: 14px; color: var(--ink); text-align: center; }
 .gn-line.dim { color: var(--ink-3); }
-.gn-bar { width: min(320px, 80%); height: 8px; border-radius: 6px; background: rgba(60,90,96,.15); overflow: hidden; margin-top: 6px; }
-.gn-bar i { display: block; height: 100%; background: linear-gradient(90deg, #ffb36b, #ff7fa7); transform-origin: left center; transition: transform .5s ease; }
+.gn-bar { width: 100%; height: 8px; border-radius: 6px; background: rgba(60,90,96,.15); overflow: hidden; margin-top: 6px; }
+.gn-bar i { display: block; height: 100%; background: linear-gradient(90deg, #ffb36b, #ff7fa7); transform-origin: left center; transform: scaleX(0); transition: transform .5s ease; }
 .gn-breed { font-weight: 800; padding: 10px 22px; background: linear-gradient(135deg, #ff9a6b, #ff6f9f); color: #fff; border: 0; border-radius: 999px; box-shadow: 0 6px 16px rgba(255,110,140,.35); cursor: pointer; }
-.garden-picker { position: absolute; inset: 0; background: var(--paper, #f7f9f8); border-radius: inherit; display: flex; flex-direction: column; opacity: 0; pointer-events: none; transform: translateY(12px); transition: opacity .3s ease, transform .4s cubic-bezier(.22,1,.36,1); }
-.garden-picker.on { opacity: 1; pointer-events: auto; transform: none; }
-.gp-head { display: flex; align-items: center; gap: 10px; padding: 14px 18px 6px; }
-.gp-head h3 { margin: 0; font-size: 17px; }
-.gp-grid { flex: 1; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 10px; padding: 10px 18px 20px; align-content: start; }
-.gp-card { border: 3px solid transparent; border-radius: 14px; padding: 4px; background: linear-gradient(#fff, #fff) padding-box, var(--rg) border-box; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 2px; transition: transform .3s cubic-bezier(.34,1.56,.64,1); }
-.gp-card:active { transform: scale(.94); }
-.gp-card canvas { width: 100%; aspect-ratio: 1; border-radius: 10px; image-rendering: pixelated; }
-.gp-r { font-size: 10px; font-weight: 800; background: var(--rg); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.garden-nursery[data-state="breed"] > .gn-breed:active { transform: scale(.94); }
+/* the collection as a picker for the garden: its own title */
+.coll .ct-pick, .coll.picking .ct-coll { display: none; }
+.coll.picking .ct-pick { display: block; }
 
 /* ---------- zen statistics ---------- */
 .stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 4px; }

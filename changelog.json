@@ -1,5 +1,20 @@
 [
   {
+    "version": "1.19.0",
+    "title": "A smoother garden, a calm launch, no more light shafts",
+    "changes": [
+      "Fixed the severe slowdown that started after opening the garden's koi picker: it built a card and a portrait for every koi of the collection at once (over 10,000 canvases and 32,000 page elements in the journal sent), which never went away",
+      "Choosing a koi for the garden now opens the collection itself above the garden: same rarity tabs, sorting, cards loaded as you scroll, and a tap on a koi shows its skills",
+      "In that view the detail's button reads \"Add this koi to my garden\" (instead of \"Swim with this koi\"), and the koi already in the garden are left out",
+      "The garden now holds two koi, who are the pair raising young: no more picking two among six",
+      "The garden is built once and only changes state: a koi arriving or leaving springs in and out of its slot, tapping a resident gives a little bounce, and the nursery's message, \"Lay eggs\" button and egg timer cross-fade instead of snapping",
+      "The two koi start on opposite sides of the garden pond and turn away from each other well before meeting",
+      "At launch the title stays on black while the pond gets ready; the pond shows through the dark veil (and the start prompt appears) only once its floor is complete and half a second of frames ran smoothly, so the heavy first frames are never seen",
+      "Removed the light shafts slanting through the kelp and the dawn sun rays",
+      "The born young koi joins the garden only if a place is free"
+    ]
+  },
+  {
     "version": "1.18.1",
     "title": "Diagnostic journal for the slowdown",
     "changes": [

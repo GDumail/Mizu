@@ -46,7 +46,7 @@ type Feat = { x: number; y: number; w: number; seed: number };
  * Living details of the biomes, drawn around the koi:
  * - kelp forests: tall kelp swaying in a slow current, rising from the floor (under the koi) to
  *   spread its golden blades and floats at the surface (over the koi), with their shadows on the
- *   floor and shafts of light slanting through;
+ *   floor;
  * - sunken cherry trees: a carpet of fallen petals on the floor (spring and summer), the dappled
  *   shadow of the crowns, and petals fluttering down to float on the water.
  */
@@ -213,7 +213,7 @@ export class BiomeDecor {
     }
   }
 
-  /** Above everything on the water: falling petals, light shafts. Drawn after the lily pads. */
+  /** Above everything on the water: falling petals. Drawn after the lily pads. */
   drawAir(ctx: CanvasRenderingContext2D, v: View, env: Environment, time: number, dt: number, surface: Surface) {
     // ---- petals fluttering down from the cherry crowns, landing on the water
     const bloom = seasonal(env, [1, 0.8, 0.14, 0]);
@@ -252,27 +252,6 @@ export class BiomeDecor {
     for (const t of this.mangroves) if (Math.random() < dt * 0.12 * t.w) {
       const a = Math.random() * TAU, d = Math.random() * t.r;
       surface.addFloater(t.x + Math.cos(a) * d, t.y + Math.sin(a) * d, 1, Math.random() < 0.5 ? [150, 172, 72] : [196, 178, 74]);
-    }
-    // ---- light shafts slanting through the kelp
-    const k = this.vw.kelp;
-    if (k > 0.05 && env.daylight > 0.05) {
-      ctx.globalCompositeOperation = 'lighter';
-      const n = 5, span = v.w + v.h * 0.6;
-      for (let i = 0; i < n; i++) {
-        const w = 14 + 22 * hash2(i, 3, 190);
-        const x = ((time * (3 + i) + i * span / n) % (span + 120)) - 60 - v.h * 0.3;
-        const a = 0.085 * k * env.daylight * (1 - env.weather.cloud * 0.7) * (0.55 + 0.45 * Math.sin(time * 0.37 + i * 2.3));
-        const g = ctx.createLinearGradient(x, 0, x + w, 0);
-        g.addColorStop(0, 'rgba(230,240,190,0)');
-        g.addColorStop(0.5, `rgba(230,240,190,${a.toFixed(3)})`);
-        g.addColorStop(1, 'rgba(230,240,190,0)');
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.moveTo(x, 0); ctx.lineTo(x + w, 0); ctx.lineTo(x + w + v.h * 0.45, v.h); ctx.lineTo(x + v.h * 0.45, v.h);
-        ctx.closePath();
-        ctx.fill();
-      }
-      ctx.globalCompositeOperation = 'source-over';
     }
   }
 

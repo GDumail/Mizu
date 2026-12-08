@@ -2,8 +2,12 @@ import { el, tx } from './dom';
 
 declare const __APP_VERSION__: string;
 
-/** Title overlay shown over the live pond. Resolves on first interaction (unlocks audio). */
-export function showTitle(parent: HTMLElement): Promise<void> {
+/**
+ * Title overlay. On black while the pond gets ready (its first frames are heavy), then the pond
+ * shows through a dark veil and the prompt appears. Resolves on the first interaction after that
+ * (unlocks audio).
+ */
+export function showTitle(parent: HTMLElement, ready: Promise<void>): Promise<void> {
   const root = el('div', 'title');
   const block = el('div', 'block');
   block.append(el('h1', '', 'Miz<span>u</span>'), tx('title.tagline', 'div', 'tagline'));
@@ -13,10 +17,12 @@ export function showTitle(parent: HTMLElement): Promise<void> {
   block.appendChild(cta);
   root.append(block, el('div', 'ver', 'v' + __APP_VERSION__));
   parent.appendChild(root);
+  let live = false;
+  ready.then(() => { live = true; root.classList.add('live'); });
   return new Promise(resolve => {
     let done = false;
     const go = () => {
-      if (done) return;
+      if (done || !live) return;
       done = true;
       removeEventListener('keydown', go);
       clearInterval(pad);
@@ -24,7 +30,7 @@ export function showTitle(parent: HTMLElement): Promise<void> {
       setTimeout(() => root.remove(), 1000);
       resolve();
     };
-    root.addEventListener('pointerdown', go, { once: true });
+    root.addEventListener('pointerdown', go);
     addEventListener('keydown', go);
     // gamepads: only a fresh press (released → pressed) after the title has settled counts
     const FACE = [0, 1, 2, 3, 9]; // A/B/X/Y (Cross/Circle/Square/Triangle) + Start/Options

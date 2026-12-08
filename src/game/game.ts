@@ -72,6 +72,13 @@ export class Game implements ActiveHost {
    */
   private timeK = 1;
   private shown = false;
+  /** the pond fades in (behind the title's veil): only once its first frames run smoothly */
+  showPond() {
+    if (this.shown) return;
+    this.shown = true;
+    this.cv.classList.add('ready');
+    diag.event('shown');
+  }
   // the light veil over the currents: strength per 8-unit world cell, cached; redrawn as the view moves
   private veilCv = document.createElement('canvas');
   private veilCtx = this.veilCv.getContext('2d')!;
@@ -947,7 +954,7 @@ export class Game implements ActiveHost {
     const child = breed(speciesById(eggs.pair[0]), speciesById(eggs.pair[1]), eggs.seed, eggs.luck);
     (this.save.bred ??= {})[child.id] = [eggs.pair[0], eggs.pair[1]];
     this.save.koi.push({ uid: child.id, level: 1, exp: 0, stars: 0, caught: Date.now() });
-    if (gd.koi.length < 6) gd.koi.push(child.id);
+    if (gd.koi.length < 2) gd.koi.push(child.id);
     sound.captureDone(child.rarity);
     this.buzz('rare');
     this.stats.born++;
@@ -1256,8 +1263,6 @@ export class Game implements ActiveHost {
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
     this.floor.draw(ctx, v, this.time);
-    // at launch the pond fades in once its floor is complete (never a half-built floor)
-    if (!this.shown && (this.floor.missing === 0 || this.time > 4)) { this.shown = true; this.cv.classList.add('ready'); diag.event('shown'); }
     diag.lap('floor');
     this.decor.quality = this.quality;
     this.decor.drawFloor(ctx, v, env, this.time);

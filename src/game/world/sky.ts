@@ -15,7 +15,7 @@ const FW_COLS: [number, number, number][] = [[255, 90, 110], [255, 190, 70], [12
 
 /**
  * The sky, as the pond sees it: reflections on the water (moon with its phases, stars, aurora,
- * rainbow) and the light the sky throws on it (golden hours, dawn rays).
+ * rainbow) and the light the sky throws on it (golden hours).
  * Reflections follow the viewer, not the world, so they stay put on screen while the koi swims.
  */
 export class Sky {
@@ -231,8 +231,8 @@ export class Sky {
     }
   }
 
-  // ------------------------------------------------------------------ golden hours, dawn rays
-  /** warm light raking the water at sunrise and sunset, and shafts of sunlight at dawn */
+  // ------------------------------------------------------------------ golden hours
+  /** warm light raking the water at sunrise and sunset */
   private golden(ctx: CanvasRenderingContext2D, v: View, env: Environment) {
     const t = env.dayT, w = env.weather;
     const dawn = Math.max(0, 1 - Math.abs(t - 0.27) / 0.07), dusk = Math.max(0, 1 - Math.abs(t - 0.73) / 0.07);
@@ -246,25 +246,6 @@ export class Sky {
     grad.addColorStop(1, 'rgba(120,90,170,0)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, v.w, v.h);
-    // dawn: long shafts fanning out from the rising sun
-    if (dawn > 0.01) {
-      ctx.globalCompositeOperation = 'lighter';
-      const sx = v.w * 1.15, sy = -v.h * 0.25, a0 = Math.PI * 0.62;
-      for (let i = 0; i < 7; i++) {
-        const a = a0 + i * 0.075 + Math.sin(env.dayT * 900 + i) * 0.004, spread = 0.018 + 0.012 * hash2(i, 1, 580);
-        const len = v.h * 1.8;
-        const gr = ctx.createLinearGradient(sx, sy, sx + Math.cos(a) * len, sy + Math.sin(a) * len);
-        gr.addColorStop(0, `rgba(255,214,150,${(0.1 * dawn * (1 - w.cloud)).toFixed(3)})`);
-        gr.addColorStop(1, 'rgba(255,214,150,0)');
-        ctx.fillStyle = gr;
-        ctx.beginPath();
-        ctx.moveTo(sx, sy);
-        ctx.lineTo(sx + Math.cos(a - spread) * len, sy + Math.sin(a - spread) * len);
-        ctx.lineTo(sx + Math.cos(a + spread) * len, sy + Math.sin(a + spread) * len);
-        ctx.closePath();
-        ctx.fill();
-      }
-    }
     ctx.globalCompositeOperation = 'source-over';
   }
 }
