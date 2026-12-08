@@ -156,4 +156,5 @@ export const fr: Record<Key, string> = {
   'coll.passive': 'Passif',
   'coll.swim': 'Nager avec cette koi',
   'coll.swimming': 'En train de nager',
+  'coll.now': 'Nage',
 };

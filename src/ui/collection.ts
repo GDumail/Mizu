@@ -266,6 +266,7 @@ export class Collection {
       if (this.filter === 'fav' && !o.fav) this.build(true); else this.updateTabs();
     };
     c.append(cv, fav, el('span', 'klvl', String(o.level)));
+    if (this.game.save.active === s.id) c.append(el('span', 'kswim', `<i></i>${t('coll.now')}`));
     c.onclick = () => { sound.tap(2); this.showDetail(s); };
     return c;
   }

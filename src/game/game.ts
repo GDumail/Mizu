@@ -273,14 +273,16 @@ export class Game implements ActiveHost {
     }
     const b = n.body, mid = Math.floor(BODY_MID);
     const h = b.heading;
-    // anchor point: right beside the koi's middle, on the side we're already on
+    // anchor point: beside the koi, on the side we're already on, our head level with its middle
+    // (the capture counts from the head: staying a little behind is enough, and it rushes it less)
     const side = Math.sign((p.px[mid] - b.px[mid]) * -Math.sin(h) + (p.py[mid] - b.py[mid]) * Math.cos(h)) || 1;
     const off = (b.length * b.aspect + p.length * p.aspect) * 0.2 + 3;
-    const ax = b.px[mid] - Math.sin(h) * off * side, ay = b.py[mid] + Math.cos(h) * off * side;
+    const back = Math.hypot(p.px[0] - p.px[mid], p.py[0] - p.py[mid]) * 0.75;
+    const ax = b.px[mid] - Math.sin(h) * off * side - Math.cos(h) * back, ay = b.py[mid] + Math.cos(h) * off * side - Math.sin(h) * back;
     const ex = ax - p.px[mid], ey = ay - p.py[mid];
     const e = Math.hypot(ex, ey) || 1;
     const reach = ((p.length + b.length) * 0.55 + 6) * this.mods.reach;
-    const dMid = Math.hypot(b.px[mid] - p.px[mid], b.py[mid] - p.py[mid]);
+    const dMid = captureDist(p, b);
     const max = this.pilotMax || 64;
     // the koi's own velocity: we pursue where it's going, not where it was
     const kv = n.flee > 0 ? 0 : b.speed * this.timeK;
@@ -1028,10 +1030,11 @@ export class Game implements ActiveHost {
     }
   }
 
-  persist() {
+  /** saves (`now`: everything at once, the page is going away) */
+  persist(now = false) {
     this.save.env = this.env.s;
     this.save.pos = { x: this.player.body.x, y: this.player.body.y };
-    persist(this.save);
+    persist(this.save, now);
   }
 
   /** Sparkles for legendary / mythic koi (and falling stars for mythics). */
@@ -1064,12 +1067,11 @@ export class Game implements ActiveHost {
     while (this.npcs.filter(n => !n.dying).length < want) this.spawnNpc(p, viewR, sf);
 
     const mid = Math.floor(BODY_MID);
-    const pmx = p.px[mid], pmy = p.py[mid];
     // pick the single closest koi we are befriending
     let target: Npc | null = null, best = 1e9;
     for (const n of this.npcs) {
       if (n.dying || n.flee > 0) continue;
-      const d = Math.hypot(n.body.px[mid] - pmx, n.body.py[mid] - pmy);
+      const d = captureDist(p, n.body);
       const reach = ((p.length + n.body.length) * 0.55 + 6) * this.mods.reach;
       if (d < reach && d < best) { best = d; target = n; }
     }
@@ -1265,6 +1267,13 @@ export class Game implements ActiveHost {
     this.floor.draw(ctx, v, this.time);
     diag.lap('floor');
     this.decor.quality = this.quality;
+    // the koi brushing through kelp bend it: a few points along each spine, with their speed
+    const push = this.decor.pushers;
+    push.length = 0;
+    for (const f of [this.player, ...this.npcs]) {
+      const b = f.body, vx = Math.cos(b.heading) * b.speed, vy = Math.sin(b.heading) * b.speed;
+      for (const i of [0, 4, 8, 12]) push.push({ x: b.px[i], y: b.py[i], r: b.length * (i === 12 ? 0.07 : 0.12), vx, vy });
+    }
     this.decor.drawFloor(ctx, v, env, this.time);
     diag.lap('decorFloor');
     const fc: FaunaCtx = {
@@ -1566,6 +1575,15 @@ export class Game implements ActiveHost {
 }
 
 const BODY_MID = 6;
+
+/**
+ * How far a koi is from being befriended: from its middle to the nearest of the player's middle and
+ * head. The capture starts as soon as the head reaches the zone, even with the player a little behind.
+ */
+function captureDist(p: KoiBody, n: KoiBody) {
+  const mid = BODY_MID;
+  return Math.min(Math.hypot(n.px[mid] - p.px[mid], n.py[mid] - p.py[mid]), Math.hypot(n.px[mid] - p.px[0], n.py[mid] - p.py[0]));
+}
 
 function diamond(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, c: RGB) {
   ctx.fillStyle = 'rgba(20,30,40,0.55)';

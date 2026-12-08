@@ -294,8 +294,8 @@ function frame(now: number) {
 }
 requestAnimationFrame(frame);
 
-document.addEventListener('visibilitychange', () => { if (document.hidden) game.persist(); });
-addEventListener('pagehide', () => game.persist());
+document.addEventListener('visibilitychange', () => { if (document.hidden) game.persist(true); });
+addEventListener('pagehide', () => game.persist(true));
 
 // Android hardware back: close what is open, otherwise open settings (never quits by accident)
 const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
@@ -306,7 +306,7 @@ if (cap?.isNativePlatform?.()) {
       else if (settings.isOpen) settings.close();
       else openSettings();
     });
-    App.addListener('pause', () => game.persist());
+    App.addListener('pause', () => game.persist(true));
   });
 } else if ('serviceWorker' in navigator && import.meta.env.PROD && !WALLPAPER) {
   navigator.serviceWorker.register('./sw.js').catch(() => {});

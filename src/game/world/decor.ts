@@ -60,6 +60,14 @@ export class BiomeDecor {
   private kelpOx = 0; private kelpOy = 0;
   /** the camera when the kelp was last drawn */
   private kelpAt = { ok: false, n: 0, camX: 0, camY: 0, ppu: 0, vw: 0, vh: 0 };
+  /**
+   * Koi moving through the water this frame (points along their spines, world units): the kelp
+   * they brush against bends away, is dragged along in their wake, then sways back.
+   */
+  pushers: { x: number; y: number; r: number; vx: number; vy: number }[] = [];
+  /** kelp bent by passing koi: its tip's offset and speed (world units), by anchor cell */
+  private bend = new Map<string, { dx: number; dy: number; vx: number; vy: number }>();
+  private bendT = -1;
   private shadeCv = document.createElement('canvas');
   private shadeCtx = this.shadeCv.getContext('2d')!;
   private wc = new WeightCache();
@@ -141,6 +149,7 @@ export class BiomeDecor {
     const L = this.bed;
     this.kelpHigh = false;
     if (this.vw.kelp > 0.02) {
+      this.stepBend(v, time);
       // the kelp sways slowly: it is drawn every other frame, a little larger than the view, and
       // simply moved with the camera in between
       const P = KELP_PAD, H = this.kelpTop, k = this.kelpAt;
@@ -382,14 +391,18 @@ export class BiomeDecor {
       const len = k.len * (0.55 + 0.45 * w);
       const ang = flow + (k.seed - 0.5) * 0.9;
       const dx = Math.cos(ang), dy = Math.sin(ang), px = -dy, py = dx;
-      const ex = k.x + dx * len, ey = k.y + dy * len;
+      // bent by a passing koi: the holdfast stays put, the stipe curves more and more toward the tip
+      const bent = this.bend.get(hx + ',' + hy);
+      const bdx = bent?.dx ?? 0, bdy = bent?.dy ?? 0;
+      const stir = bent ? Math.min(1.5, Math.hypot(bent.vx, bent.vy) / 25) : 0;
+      const ex = k.x + dx * len + bdx, ey = k.y + dy * len + bdy;
       if (Math.max(k.x, ex) + 20 < left || Math.min(k.x, ex) - 20 > right || Math.max(k.y, ey) + 20 < top || Math.min(k.y, ey) - 20 > bot) continue;
       const steps = Math.ceil(len);
       const i0 = mode === 'low' ? 0 : Math.floor(SPLIT * steps), i1 = mode === 'low' ? Math.ceil(SPLIT * steps) : steps;
       for (let i = i0; i <= i1; i++) {
         const u = i / steps, deep = 1 - u;
         const sw = (2 + 10 * u) * Math.sin(time * 0.8 + k.seed * 20 - u * 3.4) * u;
-        const wx = k.x + dx * u * len + px * sw, wy = k.y + dy * u * len + py * sw;
+        const wx = k.x + dx * u * len + px * sw + bdx * u * u, wy = k.y + dy * u * len + py * sw + bdy * u * u;
         const sx = this.sx(v, wx) + KELP_PAD, sy = this.sy(v, wy) + KELP_PAD;
         {
           const m = deep * 0.85;
@@ -402,7 +415,8 @@ export class BiomeDecor {
         const side = ((i - 4) / 8) % 2 < 1 ? 1 : -1;
         const bl = 5 + 10 * u * (0.7 + 0.6 * hash2(hx * 31 + i, hy, 191));
         const bw = 0.8 + 1.8 * u;
-        const ba = ang + side * (0.7 + 0.28 * Math.sin(time * 1.1 + i * 0.7 + k.seed * 9));
+        // blades flutter harder while the stipe is moving
+        const ba = ang + side * (0.7 + 0.28 * (1 + stir * 1.6) * Math.sin(time * 1.1 + i * 0.7 + k.seed * 9) + 0.18 * stir * Math.sin(time * 4.3 + i * 1.3));
         const bx = Math.cos(ba), by = Math.sin(ba);
         const bm = deep * 0.85;
         const br = BLADE_SURF[0] + (BLADE_DEEP[0] - BLADE_SURF[0]) * bm, bgc = BLADE_SURF[1] + (BLADE_DEEP[1] - BLADE_SURF[1]) * bm, bbc = BLADE_SURF[2] + (BLADE_DEEP[2] - BLADE_SURF[2]) * bm;
@@ -425,6 +439,62 @@ export class BiomeDecor {
           L.put(sx + bx, sy + by + 1, g[0] * 0.85, g[1] * 0.85, g[2] * 0.85, 255);
         }
       }
+    }
+  }
+
+  /**
+   * Kelp pushed by the koi: each koi spine point brushing a stipe pushes it sideways and drags it
+   * along with the water it moves; the stipe, anchored at the floor, springs back slowly and sways
+   * a few times before it settles (a heavy, supple plant in water).
+   */
+  private stepBend(v: View, time: number) {
+    const dt = this.bendT < 0 ? 0 : Math.min(0.05, Math.max(0, time - this.bendT));
+    this.bendT = time;
+    if (!dt) return;
+    const flow = 0.7 + 0.5 * Math.sin(time * 0.031);
+    const touched = new Set<string>();
+    const halfW = v.w / 2 / v.ppu + 200, halfH = v.h / 2 / v.ppu + 200;
+    for (const p of this.pushers) {
+      if (Math.abs(p.x - v.camX) > halfW || Math.abs(p.y - v.camY) > halfH) continue;
+      const reach = 170 + p.r;
+      const c0 = Math.floor((p.x - reach) / KC), c1 = Math.floor((p.x + reach) / KC);
+      const r0 = Math.floor((p.y - reach) / KC), r1 = Math.floor((p.y + reach) / KC);
+      for (let hy = r0; hy <= r1; hy++) for (let hx = c0; hx <= c1; hx++) {
+        const k = kelpAnchor(hx, hy);
+        if (!k) continue;
+        const key = hx + ',' + hy;
+        const w = this.wc.get('kelp', k.x, k.y, 'k' + key);
+        if (w < 0.3) continue;
+        const len = k.len * (0.55 + 0.45 * w);
+        const ang = flow + (k.seed - 0.5) * 0.9;
+        const s = this.bend.get(key);
+        const ex = k.x + Math.cos(ang) * len + (s?.dx ?? 0), ey = k.y + Math.sin(ang) * len + (s?.dy ?? 0);
+        // nearest point of the stipe (taken straight from holdfast to tip)
+        const sx = ex - k.x, sy = ey - k.y, l2 = sx * sx + sy * sy || 1;
+        const t = Math.max(0.08, Math.min(1, ((p.x - k.x) * sx + (p.y - k.y) * sy) / l2));
+        const qx = k.x + sx * t, qy = k.y + sy * t;
+        const ox = qx - p.x, oy = qy - p.y, d = Math.hypot(ox, oy), R = p.r + 5;
+        if (d >= R) continue;
+        const b = s ?? { dx: 0, dy: 0, vx: 0, vy: 0 };
+        if (!s) this.bend.set(key, b);
+        touched.add(key);
+        // the deeper the koi goes in, the harder the push; a touch near the tip moves it most
+        const pen = (R - d) / R, lever = 0.35 + 0.65 * t;
+        const nx = d > 0.01 ? ox / d : -p.vy, ny = d > 0.01 ? oy / d : p.vx;
+        // pushed aside until it clears the koi, dragged along by the water it moves; held against a
+        // still koi it rests on its flank instead of buzzing (more damping while touching)
+        b.vx += ((nx * pen * 160 + p.vx * pen * 2.5) * lever - b.vx * 4 * pen) * dt;
+        b.vy += ((ny * pen * 160 + p.vy * pen * 2.5) * lever - b.vy * 4 * pen) * dt;
+      }
+    }
+    for (const [key, b] of this.bend) {
+      // a slow spring with little damping: it sways back past its rest a couple of times
+      b.vx += (-b.dx * 5 - b.vx * 1.3) * dt;
+      b.vy += (-b.dy * 5 - b.vy * 1.3) * dt;
+      b.dx += b.vx * dt; b.dy += b.vy * dt;
+      const m = Math.hypot(b.dx, b.dy);
+      if (m > 45) { b.dx *= 45 / m; b.dy *= 45 / m; }
+      if (!touched.has(key) && m < 0.2 && Math.hypot(b.vx, b.vy) < 0.5) this.bend.delete(key);
     }
   }
 

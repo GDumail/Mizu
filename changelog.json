@@ -1,5 +1,18 @@
 [
   {
+    "version": "1.20.0",
+    "title": "No more save freezes, living kelp, earlier captures",
+    "changes": [
+      "Fixed the short freezes every few seconds with a big collection: the game saved everything every five seconds, rewriting the whole collection (over a megabyte of text for ten thousand koi) in one go, then the browser stalled again to reclaim that memory",
+      "The collection is now saved apart, compactly, and only when it changed, in the browser's idle time; the small rest of the save (position, settings, garden...) is still written every few seconds, and everything is written at once when the game is closed or hidden",
+      "Existing saves are converted on the first save, the collection always written before it leaves the main save",
+      "Kelp now reacts to the koi swimming through it: stipes brushed by a koi bend away from its body and are dragged along in its wake, the holdfast staying put, then spring back and sway a couple of times before settling; their blades flutter harder while they move. Wild koi push the kelp too",
+      "The capture zone counts from the koi's head: befriending starts as soon as the head reaches the zone, even with the player's koi a little behind",
+      "Auto play follows the new zone: it holds position beside the koi with its head level with the koi's middle (a little behind, which also rushes skittish koi less)",
+      "The koi swimming now is no longer framed in gold in the collection: a thin white ring and a small \"Swimming\" pill at the foot of its card, with a breathing accent dot"
+    ]
+  },
+  {
     "version": "1.19.0",
     "title": "A smoother garden, a calm launch, no more light shafts",
     "changes": [

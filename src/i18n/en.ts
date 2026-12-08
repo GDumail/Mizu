@@ -154,5 +154,6 @@ export const en = {
   'coll.passive': 'Passive',
   'coll.swim': 'Swim with this koi',
   'coll.swimming': 'Currently swimming',
+  'coll.now': 'Swimming',
 };
 export type Key = keyof typeof en;

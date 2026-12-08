@@ -61,6 +61,21 @@ export interface SaveData {
 }
 
 const KEY = 'mizu.save.v1';
+/**
+ * The collection is stored apart (it can hold thousands of koi): the rest of the save is small and
+ * written every few seconds, the collection only when it changed, compactly, in the browser's idle
+ * time. Writing it all every five seconds (over a megabyte of text for ten thousand koi) froze the
+ * game for a few frames, then again when the memory was reclaimed.
+ */
+const KEY_KOI = 'mizu.save.v1.koi';
+type KoiRow = [string, number, number, number, number, number, string?];
+const toRow = (k: OwnedKoi): KoiRow => k.bonus ? [k.uid, k.level, k.exp, k.stars, k.caught, k.fav ? 1 : 0, k.bonus] : [k.uid, k.level, k.exp, k.stars, k.caught, k.fav ? 1 : 0];
+const fromRow = (r: KoiRow): OwnedKoi => {
+  const k: OwnedKoi = { uid: r[0], level: r[1], exp: r[2], stars: r[3], caught: r[4] };
+  if (r[5]) k.fav = true;
+  if (r[6]) k.bonus = r[6];
+  return k;
+};
 const STARTER = 's000'; // plain Kohaku, see catalog STARTER_ID
 
 export function defaultSave(): SaveData {
@@ -79,7 +94,14 @@ export function load(): SaveData {
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return defaultSave();
-    return migrate(JSON.parse(raw));
+    const d = JSON.parse(raw) as Partial<SaveData> & { split?: number };
+    if (d.split) {
+      // the collection lives under its own key (saves before v1.19.1 held it inline)
+      const k = JSON.parse(localStorage.getItem(KEY_KOI) ?? 'null') as { koi: KoiRow[]; bred?: SaveData['bred'] } | null;
+      if (k) { d.koi = k.koi.map(fromRow); if (k.bred) d.bred = k.bred; }
+      delete d.split;
+    }
+    return migrate(d);
   } catch { return defaultSave(); }
 }
 
@@ -103,9 +125,46 @@ let readOnly = false;
 /** A second copy of the game sharing the same storage (a wallpaper on another screen) plays without saving. */
 export function setReadOnly(on: boolean) { readOnly = on; }
 
-export function persist(d: SaveData) {
+let koiWritten: { of: SaveData; sig: number } | null = null;
+let koiTodo: SaveData | null = null;
+
+/** a cheap signature of the collection: changes when a koi is added, levels, gains exp or stars... */
+function koiSig(d: SaveData) {
+  let h = d.koi.length * 7919 + Object.keys(d.bred ?? {}).length;
+  for (const k of d.koi) {
+    h = (Math.imul(h, 31) + k.level * 97 + Math.round(k.exp * 100) + k.stars * 13 + (k.fav ? 17 : 0) + (k.bonus?.length ?? 0) + k.caught % 100003) | 0;
+    h = (Math.imul(h, 31) + k.uid.charCodeAt(k.uid.length - 1) + k.uid.length) | 0;
+  }
+  return h;
+}
+
+function writeKoi(d: SaveData) {
+  koiTodo = null;
   if (readOnly) return;
-  try { localStorage.setItem(KEY, JSON.stringify(d)); } catch { /* storage unavailable */ }
+  try {
+    localStorage.setItem(KEY_KOI, JSON.stringify({ koi: d.koi.map(toRow), bred: d.bred }));
+    koiWritten = { of: d, sig: koiSig(d) };
+  } catch { /* storage unavailable */ }
+}
+
+/**
+ * Saves. The small part at once; the collection only if it changed since it was last written: in
+ * idle time, or at once with `now` (the page is going away) or the first time.
+ */
+export function persist(d: SaveData, now = false) {
+  if (readOnly) return;
+  const fresh = !koiWritten || koiWritten.of !== d;
+  if (fresh || koiSig(d) !== koiWritten!.sig) {
+    if (fresh || now) writeKoi(d); // first write: before the rest no longer holds the collection
+    else if (!koiTodo) {
+      koiTodo = d;
+      const run = () => { if (koiTodo) writeKoi(koiTodo); };
+      if ('requestIdleCallback' in window) requestIdleCallback(run, { timeout: 2000 }); else setTimeout(run, 300);
+    }
+  } else if (koiTodo && now) writeKoi(koiTodo);
+  if (!koiWritten) return; // never drop the collection from the main save before it is stored apart
+  const { koi: _k, bred: _b, ...rest } = d;
+  try { localStorage.setItem(KEY, JSON.stringify({ ...rest, split: 1 })); } catch { /* storage unavailable */ }
 }
 
 /** a short fingerprint of a text (to recognise a save code already taken) */
@@ -132,4 +191,7 @@ export function importCode(code: string): SaveData | null {
   } catch { return null; }
 }
 
-export function wipe() { try { localStorage.removeItem(KEY); } catch { /* ignore */ } }
+export function wipe() {
+  koiWritten = null; koiTodo = null;
+  try { localStorage.removeItem(KEY); localStorage.removeItem(KEY_KOI); } catch { /* ignore */ }
+}
