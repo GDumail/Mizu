@@ -220,13 +220,18 @@ export class Sky {
   // ------------------------------------------------------------------ rainbow
   private rainbow(c: CanvasRenderingContext2D, v: View, time: number, k: number) {
     const cols = ['255,70,70', '255,150,60', '255,230,80', '90,220,110', '80,170,255', '110,100,240', '180,90,230'];
-    const cx = v.w * 0.1, cy = v.h * 1.12, R = v.h * 0.92;
+    // the right foot always lands on the bottom edge (near the right corner) whatever the screen's
+    // shape; the bow then rises and leaves through the left edge or the bottom
+    const cy = v.h * 1.06, R = Math.min(v.h * 0.92, v.h * 0.6 + v.w * 0.3);
+    const cx = v.w * 0.92 - Math.sqrt(R * R - (cy - v.h) ** 2);
+    const below = v.h + 12; // each band runs until it is past the bottom edge
     c.lineWidth = 2.2;
     for (let i = 0; i < cols.length; i++) {
+      const r = R - i * 2.2, s = Math.asin(Math.min(1, (cy - below) / r));
       const shimmer = 0.85 + 0.15 * Math.sin(time * 0.8 + i);
       c.strokeStyle = `rgba(${cols[i]},${(0.2 * k * shimmer).toFixed(3)})`;
       c.beginPath();
-      c.arc(cx, cy, R - i * 2.2, Math.PI * 1.08, Math.PI * 1.92);
+      c.arc(cx, cy, r, Math.PI + s, Math.PI * 2 - s);
       c.stroke();
     }
   }

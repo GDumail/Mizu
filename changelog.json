@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.23.1",
+    "title": "A rainbow that touches the ground",
+    "changes": [
+      "The rainbow now always reaches the bottom of the screen: its right foot lands near the bottom-right corner on every screen shape (16:9, 9:16, square, ultrawide)",
+      "Each band is drawn until it is past the bottom edge instead of stopping at a fixed angle, so the bow no longer ends in mid-air",
+      "The bow's size follows the screen's shape: as large as before on wide screens, smaller on tall phones so it stays on screen and still comes down to the ground"
+    ]
+  },
+  {
     "version": "1.23.0",
     "title": "Fewer currents",
     "changes": [
