@@ -86,8 +86,20 @@ export class Collection {
     sound.tap(2);
   }
 
+  /** opens one koi's details above the garden (its last born); closing goes back to the garden */
+  peek(uid: string) {
+    const sp = speciesById(uid);
+    if (!findKoi(this.game.save, uid)) return;
+    this.pick([], () => { /* only looking */ });
+    this.peeking = true;
+    this.modal.classList.remove('picking'); // titled as the collection: nothing is being chosen
+    this.showDetail(sp);
+  }
+  private peeking = false;
+
   close() {
     if (!this.isOpen) return;
+    this.peeking = false;
     this.modal.classList.remove('on'); this.detail.classList.remove('on');
     // once it has faded out, the cards go (and their portraits' memory with them)
     clearTimeout(this.releaseT);
@@ -467,7 +479,7 @@ export class Collection {
     };
     const swim = el('button', 'pill go');
     const picking = this.picking;
-    if (picking) {
+    if (picking && !this.peeking) {
       swim.textContent = t('garden.add');
       swim.onclick = () => { this.close(); picking.done(s.id); };
     } else {

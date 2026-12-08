@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.24.0",
+    "title": "The garden shows its last born",
+    "changes": [
+      "My Garden now shows the last koi born there: its portrait, its name and its rarity, in a card bordered with the rarity's colours",
+      "The card sits on the same row as the nursery (eggs button or hatching bar) and wraps below it on narrow phones",
+      "Tapping the card opens that koi's details (skills, level, favourite, swim with it) above the garden; closing them goes back to the garden",
+      "The card appears with a springy splash when eggs hatch while the garden is open, and bounces when a newer koi replaces it",
+      "The garden now remembers its last born in the save; older saves use the newest koi bred so far",
+      "The card hides itself if there is no last born, or if it is no longer in the collection"
+    ]
+  },
+  {
     "version": "1.23.1",
     "title": "A rainbow that touches the ground",
     "changes": [

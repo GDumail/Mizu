@@ -605,6 +605,18 @@ button { font: inherit; color: inherit; }
 .gn-bar i { display: block; height: 100%; background: linear-gradient(90deg, #ffb36b, #ff7fa7); transform-origin: left center; transform: scaleX(0); transition: transform .5s ease; }
 .gn-breed { font-weight: 800; padding: 10px 22px; background: linear-gradient(135deg, #ff9a6b, #ff6f9f); color: #fff; border: 0; border-radius: 999px; box-shadow: 0 6px 16px rgba(255,110,140,.35); cursor: pointer; }
 .garden-nursery[data-state="breed"] > .gn-breed:active { transform: scale(.94); }
+.garden-foot { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 12px 18px; }
+.garden-foot .garden-nursery { flex: 1 1 220px; max-width: 360px; }
+.gn-last { display: flex; align-items: center; gap: 12px; padding: 8px 18px 8px 8px; border: 3px solid transparent; border-radius: 18px; cursor: pointer;
+  background: linear-gradient(#fff, #fff) padding-box, var(--rg, linear-gradient(#cfd9d8, #cfd9d8)) border-box; box-shadow: var(--shadow); font: inherit; color: var(--ink);
+  transition: transform .3s cubic-bezier(.34,1.56,.64,1); }
+.gn-last[hidden] { display: none; }
+.gn-last:active { transform: scale(.95); }
+.gn-last canvas { width: 52px; height: 52px; border-radius: 12px; image-rendering: pixelated; flex: none; }
+.gn-last .gl-text { display: flex; flex-direction: column; align-items: flex-start; text-align: left; min-width: 0; line-height: 1.25; }
+.gn-last .gl-tag { font-size: 9px; letter-spacing: .14em; text-transform: uppercase; font-weight: 800; color: var(--ink-3); }
+.gn-last b { font-size: 15px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 52vw; }
+.gn-last .gl-rar { font-size: 12px; color: var(--ink-2); }
 /* the collection as a picker for the garden: its own title */
 .coll .ct-pick, .coll.picking .ct-coll { display: none; }
 .coll.picking .ct-pick { display: block; }

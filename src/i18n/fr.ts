@@ -114,6 +114,7 @@ export const fr: Record<Key, string> = {
   'garden.add': 'Ajouter cette koi à mon jardin',
   'garden.eggs': 'Éclosion dans',
   'garden.born': 'Née dans ton jardin',
+  'garden.last': 'Dernière-née',
   'jet.small': 'Porté par l’eau',
   'jet.big': 'Courant porteur',
   'biome.garden': 'Bassin aux koi',

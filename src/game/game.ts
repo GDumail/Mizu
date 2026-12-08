@@ -960,6 +960,7 @@ export class Game implements ActiveHost {
     const child = breed(speciesById(eggs.pair[0]), speciesById(eggs.pair[1]), eggs.seed, eggs.luck);
     (this.save.bred ??= {})[child.id] = [eggs.pair[0], eggs.pair[1]];
     this.save.koi.push({ uid: child.id, level: 1, exp: 0, stars: 0, caught: Date.now() });
+    gd.last = child.id;
     if (gd.koi.length < 2) gd.koi.push(child.id);
     sound.captureDone(child.rarity);
     this.buzz('rare');

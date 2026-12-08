@@ -3,7 +3,7 @@ import { mulberry32, TAU } from '../core/math';
 import type { Game } from '../game/game';
 import { stillPortrait } from '../game/game';
 import { KoiBody } from '../game/koi/body';
-import { genomeOf, rarityName, setRarityVars, speciesById } from '../game/koi/catalog';
+import { genomeOf, rarityName, setRarityVars, speciesById, speciesName } from '../game/koi/catalog';
 import type { Collection } from './collection';
 import { findKoi } from '../save/save';
 import type { KoiGenome } from '../game/koi/genome';
@@ -178,6 +178,12 @@ export class Garden {
   private eggsEl = el('div', 'gn-eggs');
   private eggTime = el('b');
   private eggBar = el('i');
+  /** the last koi born here: its portrait and name; a tap opens its details */
+  private lastEl = el('button', 'gn-last');
+  private lastCv = el('canvas');
+  private lastName = el('b');
+  private lastRar = el('span', 'gl-rar');
+  private lastUid?: string;
   private timer = 0;
   onClose?: () => void;
 
@@ -199,7 +205,16 @@ export class Garden {
     this.eggsEl.append(line, bar);
     this.msg.append(tx('garden.empty'));
     this.nursery.append(this.msg, this.breedBtn, this.eggsEl);
-    body.append(this.pond.canvas, this.slots, hint, this.nursery);
+    this.lastCv.width = this.lastCv.height = 64;
+    const lt = el('span', 'gl-text');
+    lt.append(tx('garden.last', 'span', 'gl-tag'), this.lastName, this.lastRar);
+    this.lastEl.append(this.lastCv, lt);
+    this.lastEl.hidden = true;
+    this.lastEl.onclick = () => { if (this.lastUid) { sound.tap(2); this.collection.peek(this.lastUid); } };
+    // the nursery and the last born share one row (wrapping on narrow phones)
+    const foot = el('div', 'garden-foot');
+    foot.append(this.lastEl, this.nursery);
+    body.append(this.pond.canvas, this.slots, hint, foot);
     sheet.append(head, body);
     this.modal.appendChild(sheet);
     this.modal.addEventListener('pointerdown', e => { if (e.target === this.modal) this.close(); });
@@ -270,6 +285,33 @@ export class Garden {
       if (!animate) requestAnimationFrame(() => requestAnimationFrame(() => b.classList.remove('still')));
     });
     this.updateNursery();
+    this.syncLast(animate);
+  }
+
+  /**
+   * The last born, from the garden's own record (saves before v1.24 fall back on the newest bred
+   * koi); it appears with a little splash when it hatches while the garden is open.
+   */
+  private syncLast(animate: boolean) {
+    const save = this.game.save, d = this.data;
+    if (!d.last && save.bred) { const ids = Object.keys(save.bred); d.last = ids[ids.length - 1]; }
+    const uid = d.last && findKoi(save, d.last) ? d.last : undefined;
+    if (uid === this.lastUid) return;
+    this.lastUid = uid;
+    const b = this.lastEl;
+    if (!uid) { b.hidden = true; return; }
+    const sp = speciesById(uid);
+    setRarityVars(b, sp.rarity);
+    b.dataset.rarity = String(sp.rarity);
+    this.lastName.textContent = speciesName(sp);
+    this.lastRar.textContent = rarityName(sp.rarity);
+    stillPortrait(this.lastCv, genomeOf(sp));
+    const was = b.hidden;
+    b.hidden = false;
+    if (animate) b.animate(was
+      ? [{ opacity: 0, transform: 'translateY(14px) scale(.85)' }, { opacity: 1, transform: 'translateY(-3px) scale(1.04)', offset: 0.6 }, { opacity: 1, transform: 'none' }]
+      : [{ transform: 'scale(1)' }, { transform: 'scale(.92)', offset: 0.3 }, { transform: 'scale(1.06)', offset: 0.65 }, { transform: 'scale(1)' }],
+      { duration: 560, easing: 'cubic-bezier(.34,1.56,.64,1)' });
   }
 
   private remove(uid: string) {
@@ -282,6 +324,7 @@ export class Garden {
   /** the nursery: two koi in the garden can lay eggs, then watch them ripen */
   private updateNursery() {
     const d = this.data;
+    if (d.last !== this.lastUid) this.syncLast(true); // hatched while the garden is open
     const left = !d.eggs ? 0 : Math.max(0, Math.ceil(d.eggs.due ? (d.eggs.due - Date.now()) / 1000 : d.eggs.at - this.game.save.playTime));
     this.pond.eggs = d.eggs ? Math.max(0.01, Math.min(1, 1 - left / (d.eggs.due ? HATCH_TIME : 180))) : 0;
     const state = d.eggs ? 'eggs' : d.koi.length >= 2 ? 'breed' : 'msg';

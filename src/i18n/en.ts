@@ -112,6 +112,7 @@ export const en = {
   'garden.add': 'Add this koi to my garden',
   'garden.eggs': 'The eggs hatch in',
   'garden.born': 'Born in your garden',
+  'garden.last': 'Last born',
   'jet.small': 'Carried by the water',
   'jet.big': 'Carrier current',
   'biome.garden': 'Koi garden',

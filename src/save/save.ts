@@ -52,9 +52,9 @@ export interface SaveData {
   hints?: string[];   // one-time tips already shown
   /**
    * the personal garden: its koi, and eggs ripening. They hatch at `due` (the clock, ms; before v1.15
-   * at `at` seconds of play); `luck`: the luck passives when they were laid
+   * at `at` seconds of play); `luck`: the luck passives when they were laid; `last`: the last koi born there
    */
-  garden?: { koi: string[]; eggs?: { pair: [string, string]; at: number; due?: number; seed: number; luck?: number } };
+  garden?: { koi: string[]; last?: string; eggs?: { pair: [string, string]; at: number; due?: number; seed: number; luck?: number } };
   /** koi born in the garden, with their parents (their look is inherited) */
   bred?: Record<string, [string, string]>;
   /** zen statistics */
