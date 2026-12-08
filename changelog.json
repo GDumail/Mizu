@@ -1,5 +1,18 @@
 [
   {
+    "version": "1.18.1",
+    "title": "Diagnostic journal for the slowdown",
+    "changes": [
+      "Intermediate build to track down the slowdown after hours of play: a discreet journal mark beside the version, at the bottom of the settings, exports the diagnostic journal (web and Android only, not the wallpaper)",
+      "The journal now keeps a digest of every minute for 24 hours: frame rate (median, low, worst), cost of each part of the frame, JS heap, and a fixed little benchmark to tell a slower device from more work",
+      "Every minute it also records the browser resources held: canvases alive and their pixel memory (with the line of code that made them), audio nodes, intervals, event listeners, frame callbacks, worker messages, DOM nodes, running animations, and costly canvas calls",
+      "Every array, map and set reachable from the game and the sound is measured each minute, along with the module caches (corals, genomes, effects), to spot anything that keeps growing",
+      "Every load is logged with its reason: floor chunks (asked for the view, prefetch, preload, zoom, built on the spot, arrived, evicted), decor tiles, tree crowns, glows, lily pads and their shadows, koi sprites, wild koi arriving and leaving, ambient sounds, and cache clears",
+      "The export adds a trend section comparing the first and the last ten minutes, a snapshot of the moment, and keeps the first events since launch",
+      "Window focus, blur and page hide are now logged too"
+    ]
+  },
+  {
     "version": "1.18.0",
     "title": "Young koi inherit their parents' skills",
     "changes": [

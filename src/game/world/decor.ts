@@ -21,7 +21,7 @@ class WeightCache {
     let w = this.m.get(key);
     if (w === undefined) {
       w = biomeAt(x, y, tmpW, true)[b];
-      if (this.m.size > 30000) this.m.clear();
+      if (this.m.size > 30000) { this.m.clear(); diag.load('cache', 'clear', { name: 'decorWeights' }); }
       this.m.set(key, w);
     }
     return w;
@@ -102,6 +102,7 @@ export class BiomeDecor {
     let cv = this.glowCv.get(key);
     if (cv) return cv;
     cv = document.createElement('canvas');
+    diag.load('glow', 'new', { k: key, n: this.glowCv.size + 1 });
     cv.width = cv.height = 64;
     const c = cv.getContext('2d')!;
     const g = c.createRadialGradient(32, 32, 0, 32, 32, 32);
@@ -496,8 +497,10 @@ export class BiomeDecor {
       // a visible hole is filled right away; outdated or off-screen tiles wait for spare time
       if (!(visible && !e) && performance.now() - t0 > 3) continue;
       if (e?.cv) releaseCanvas(e.cv);
-      cache.set(key, { cv: build(tx, ty, T), lvl });
+      const cv = build(tx, ty, T);
+      cache.set(key, { cv, lvl });
       diag.count('tile');
+      diag.load('tile', !e ? (visible ? 'view' : 'around') : 'stale', { k: key, cv: cv ? cv.width : 0, n: cache.size });
     }
     for (let ty = r0; ty <= r1; ty++) for (let tx = c0; tx <= c1; tx++) {
       const e = cache.get(tx + ',' + ty);
@@ -506,7 +509,7 @@ export class BiomeDecor {
     if (cache.size > 220) {
       for (const k of cache.keys()) {
         const [x, y] = k.split(',').map(Number);
-        if (x < c0 - 6 || x > c1 + 6 || y < r0 - 6 || y > r1 + 6) { const cv = cache.get(k)!.cv; if (cv) releaseCanvas(cv); cache.delete(k); }
+        if (x < c0 - 6 || x > c1 + 6 || y < r0 - 6 || y > r1 + 6) { const cv = cache.get(k)!.cv; if (cv) releaseCanvas(cv); cache.delete(k); diag.load('tile', 'evict', { k }); }
       }
     }
   }
@@ -596,9 +599,10 @@ export class BiomeDecor {
     ctx.putImageData(img, 0, 0);
     // drop the least recently seen crowns one by one (never the whole cache: emptying it while
     // more trees than it holds were in view rebuilt every crown on every frame)
-    while (this.canopy.size >= 180) { const k = this.canopy.keys().next().value!; releaseCanvas(this.canopy.get(k)!); this.canopy.delete(k); }
+    while (this.canopy.size >= 180) { const k = this.canopy.keys().next().value!; releaseCanvas(this.canopy.get(k)!); this.canopy.delete(k); diag.load('crown', 'evict', { k }); }
     this.canopy.set(t.key, cv);
     diag.count('canopy');
+    diag.load('crown', 'view', { k: t.key, s: size, n: this.canopy.size });
     return cv;
   }
 }

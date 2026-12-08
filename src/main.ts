@@ -22,6 +22,7 @@ import { showTitle } from './ui/title';
 const ui = document.getElementById('ui')!;
 diag.watch();
 diag.event('start');
+diag.root('sound', sound);
 initParallax();
 let save: SaveData = load();
 if (save.settings.lang) setLang(save.settings.lang);

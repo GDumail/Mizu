@@ -5,6 +5,7 @@ import { exportCode, importCode, type SaveData } from '../save/save';
 import { cbtn, el, ICONS, snack, tx } from './dom';
 import { haptic } from '../core/haptics';
 import { BIOMES } from '../game/world/biomes';
+import { exportDiag } from '../core/diag';
 
 declare const __APP_VERSION__: string;
 
@@ -180,6 +181,20 @@ export class SettingsPanel {
 
     const foot = el('div', 'foot');
     foot.append(el('span', '', 'Mizu'), el('span', '', `${t('settings.version')} ${__APP_VERSION__}`));
+    if (!WALLPAPER) {
+      // the diagnostic journal: a tiny mark at the end of the footer, nothing more
+      const j = el('button', 'journal', '<svg viewBox="0 0 16 16"><path d="M4 2.5h6l2.5 2.5v8.5H4z M6.5 7.5h3.5 M6.5 10.5h3.5" /></svg>');
+      j.setAttribute('aria-label', t('settings.journal'));
+      j.title = t('settings.journal');
+      j.onclick = async () => {
+        sound.tap(2); this.haptic();
+        j.disabled = true;
+        const how = await exportDiag();
+        j.disabled = false;
+        snack(t(('diag.' + how) as Key));
+      };
+      foot.lastElementChild!.append(j);
+    }
     b.appendChild(foot);
   }
 

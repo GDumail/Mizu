@@ -1,3 +1,4 @@
+import { diag } from '../../core/diag';
 import { hash2, TAU, type RGB } from '../../core/math';
 import type { KoiBody } from '../koi/body';
 import type { View } from '../koi/render';
@@ -335,7 +336,7 @@ export class Fauna {
       }
       this.frog(L, x, y, f.face, s, f.state === 1);
     }
-    if (this.frogs.size > 400) this.frogs.clear();
+    if (this.frogs.size > 400) { this.frogs.clear(); diag.load('cache', 'clear', { name: 'frogs' }); }
     if (any) L.flush(ctx);
   }
 
@@ -538,7 +539,7 @@ export class Fauna {
   /** the heron's shadow seen from below at a wing elevation (degrees): broad wings, neck folded, legs trailing.
    *  Raised or lowered, the wings are foreshortened (shorter span) and their tips sweep back */
   private heronShadow(deg: number, z: number): HTMLCanvasElement {
-    if (z !== this.heronZ) { this.heronZ = z; this.heronCv.clear(); }
+    if (z !== this.heronZ) { this.heronZ = z; this.heronCv.clear(); diag.load('cache', 'clear', { name: 'heron', z }); }
     let cv = this.heronCv.get(deg);
     if (cv) return cv;
     const W = Math.ceil(90 * z), H = W;

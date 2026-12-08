@@ -1,3 +1,4 @@
+import { diag } from '../../core/diag';
 import { clamp, hash2, mix, mulberry32, TAU, type RGB } from '../../core/math';
 import type { View } from '../koi/render';
 import type { Environment } from './environment';
@@ -578,7 +579,7 @@ export class LilyPads {
       }
     }
     this.chunkPads.set(key, p);
-    if (this.chunkPads.size > 200) this.chunkPads.clear();
+    if (this.chunkPads.size > 200) { this.chunkPads.clear(); diag.load('cache', 'clear', { name: 'chunkPads' }); }
     return p;
   }
 
@@ -712,14 +713,20 @@ export class LilyPads {
    */
   private remember(key: string, cv: HTMLCanvasElement) {
     this.cache.set(key, cv);
+    diag.load('pad', this.seenIds.has(key.slice(0, key.indexOf('|'))) ? 'redraw' : 'view', { k: key, s: cv.width, n: this.cache.size });
+    this.seenIds.add(key.slice(0, key.indexOf('|')));
+    if (this.seenIds.size > 5000) this.seenIds.clear();
     while (this.cache.size > LilyPads.KEEP) {
       const [k, old] = this.cache.entries().next().value!;
       this.cache.delete(k);
       const sh = this.shadows.get(old);
       if (sh) { this.shadows.delete(old); releaseCanvas(sh); }
       releaseCanvas(old);
+      diag.load('pad', 'evict', { k });
     }
   }
+  /** pads already drawn once (a new sprite for one of them is a redraw: size or colour changed) */
+  private seenIds = new Set<string>();
 
   private sprite(p: Pad, ppu: number, pad: RGB, dark: RGB, flowerCol: RGB | null): HTMLCanvasElement {
     // whole-pixel radius: a zoom change only re-rasterises a pad when its size really changes
@@ -791,6 +798,7 @@ export class LilyPads {
     let sh = this.shadows.get(s);
     if (sh) return sh;
     sh = document.createElement('canvas');
+    diag.load('padShadow', 'new', { s: s.width });
     sh.width = s.width; sh.height = s.height;
     const c = sh.getContext('2d')!;
     c.drawImage(s, 0, 0);
@@ -835,6 +843,6 @@ export class LilyPads {
     for (const d of draws) { ctx.globalAlpha = d.a; ctx.drawImage(d.s, d.x, d.y); }
     this.lastDraws = draws;
     ctx.globalAlpha = 1;
-    if (this.fade.size > 2000) this.fade.clear();
+    if (this.fade.size > 2000) { this.fade.clear(); diag.load('cache', 'clear', { name: 'padFade' }); }
   }
 }

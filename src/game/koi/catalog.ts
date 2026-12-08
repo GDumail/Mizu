@@ -128,7 +128,7 @@ export function genomeOf(s: Species): KoiGenome {
   const r = mulberry32(s.seed);
   const parents = BRED.get(s.id);
   g = parents ? (s.id[0] === 'b' ? breedGenome : mixGenome)(genomeOf(speciesById(parents[0])), genomeOf(speciesById(parents[1])), s) : makeGenomeFor(s, r);
-  if (genomes.size > 600) genomes.clear(); // genomes are deterministic: safe to rebuild on demand
+  if (genomes.size > 600) { genomes.clear(); onCacheClear?.('genomes'); } // genomes are deterministic: safe to rebuild on demand
   genomes.set(s.id, g);
   return g;
 }
@@ -198,6 +198,11 @@ function makeGenomeFor(s: Species, r: Rng): KoiGenome {
 // ---------------------------------------------------------------- breeding
 const BRED = new Map<string, [string, string]>();
 /** a koi born in the garden: remember its parents (its look is inherited from theirs) */
+/** told when a cache is emptied (the journal listens) */
+export let onCacheClear: ((name: string) => void) | undefined;
+export const setOnCacheClear = (f: (name: string) => void) => { onCacheClear = f; };
+export const catalogSizes = () => ({ genomes: genomes.size, bred: BRED.size, species: byId.size });
+
 export function registerBred(id: string, a: string, b: string) { BRED.set(id, [a, b]); genomes.delete(id); }
 /** the parents of a koi born in the garden */
 export const parentsOf = (id: string) => BRED.get(id);

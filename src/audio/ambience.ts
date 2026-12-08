@@ -1,3 +1,4 @@
+import { diag } from '../core/diag';
 import type { AudioEngine } from './engine';
 
 export interface AmbMood { daylight: number; rain: number; storm: number; wind: number; season: number; snow: number; stream: number; beach: number; deep: number;
@@ -69,8 +70,11 @@ export class Ambience {
     const b = this.bufs.get(name);
     if (b !== undefined) return b;
     this.bufs.set(name, null);
+    const t0 = performance.now();
+    diag.load('sound', 'fetch', { name });
     fetch(`${import.meta.env.BASE_URL}sfx/${name}.mp3`).then(r => r.arrayBuffer()).then(a => this.eng.ctx.decodeAudioData(a))
-      .then(d => this.bufs.set(name, d)).catch(() => { /* offline: that sound just stays silent */ });
+      .then(d => { this.bufs.set(name, d); diag.load('sound', 'ready', { name, ms: Math.round(performance.now() - t0), s: Math.round(d.duration) }); })
+      .catch(e => { diag.load('sound', 'failed', { name, e: String(e).slice(0, 120) }); /* offline: that sound just stays silent */ });
     return null;
   }
 

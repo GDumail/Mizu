@@ -5,14 +5,14 @@ import { Input } from '../input/input';
 import { persist, type OwnedKoi, type SaveData } from '../save/save';
 import type { Hud } from '../ui/hud';
 import { KoiBody } from './koi/body';
-import { CAPTURE_EXP, CAPTURE_TIME, genomeOf, randomSpecies, RARITY_COLOR, rollRarity, SKITTISH, speciesById, type Species, breed, registerBred } from './koi/catalog';
+import { CAPTURE_EXP, CAPTURE_TIME, genomeOf, randomSpecies, RARITY_COLOR, rollRarity, SKITTISH, speciesById, type Species, breed, registerBred, catalogSizes, setOnCacheClear } from './koi/catalog';
 import type { KoiGenome } from './koi/genome';
 import { KoiSprite, rasterizeKoi, type View } from './koi/render';
-import { defaultMods, EFFECT_BY_ID, EFFECTS, effectPower, effectsOf, type ActiveHost, type Effect, type EffectCtx, type Mods } from './effects';
+import { defaultMods, EFFECT_BY_ID, EFFECTS, effectCacheSize, effectPower, effectsOf, type ActiveHost, type Effect, type EffectCtx, type Mods } from './effects';
 import { Particles } from './particles';
 import { aspectFor, BASE_LEN, expToNext, MAX_LEVEL, sizeFactor, speedFactor, WILD_SIZE } from './progression';
 import { Environment, newEnv, WEATHERS, type WeatherKind } from './world/environment';
-import { biomeAt, jetAt, jetFlow, streamAt, waterLook, dominant, streamFlow, type BiomeId, type BiomeW } from './world/biomes';
+import { biomeAt, coralCacheSize, jetAt, jetFlow, streamAt, waterLook, dominant, streamFlow, type BiomeId, type BiomeW } from './world/biomes';
 import { Caustics, noiseTile, PondFloor } from './world/pond';
 import { LilyPads, Surface } from './world/surface';
 import { BiomeDecor } from './world/decor';
@@ -129,6 +129,12 @@ export class Game implements ActiveHost {
         world: `${this.env.season}/${this.env.weatherKind}/${Math.round(this.env.daylight * 100) / 100}`,
       };
     };
+    diag.root('game', this);
+    diag.gauge('coralCache', coralCacheSize);
+    diag.gauge('effectCache', effectCacheSize);
+    for (const k of ['genomes', 'bred', 'species'] as const) diag.gauge(k, () => catalogSizes()[k]);
+    diag.gauge('savedKoi', () => this.save.koi.length);
+    setOnCacheClear(name => diag.load('cache', 'clear', { name }));
     this.cv = document.getElementById('game') as HTMLCanvasElement;
     this.ctx = this.cv.getContext('2d', { alpha: false })!;
     this.input = new Input(this.cv);
@@ -159,7 +165,7 @@ export class Game implements ActiveHost {
     const prev = this.player?.body;
     const body = new KoiBody(prev?.x ?? this.save.pos.x, prev?.y ?? this.save.pos.y, prev?.heading ?? -Math.PI / 2, this.playerLength(o.level, genome));
     body.aspect = aspectFor(sizeFactor(o.level));
-    this.player = { body, genome, species, sprite: new KoiSprite(), depth: 0.32, baseDepth: 0.3, kissT: 3 };
+    this.player = { body, genome, species, sprite: new KoiSprite('player'), depth: 0.32, baseDepth: 0.3, kissT: 3 };
     diag.event('koi', { r: species.rarity, lvl: o.level, len: Math.round(body.length), fx: [...effectsOf(species).map(e => e.id), ...(o.bonus ? [o.bonus] : [])] });
     this.zoom = 1 / sizeFactor(o.level);
     const bonus = o.bonus ? EFFECT_BY_ID.get(o.bonus) : undefined;
@@ -969,7 +975,7 @@ export class Game implements ActiveHost {
         if (w === undefined) {
           const X = (ix + 0.5) * C, Y = (iy + 0.5) * C;
           w = Math.max(streamAt(X, Y), jetAt(X, Y));
-          if (this.veilCache.size > 60000) this.veilCache.clear();
+          if (this.veilCache.size > 60000) { this.veilCache.clear(); diag.load('cache', 'clear', { name: 'veil' }); }
           this.veilCache.set(k, w);
         }
         const a = smoothstep(0.12, 0.85, w);
@@ -1167,7 +1173,9 @@ export class Game implements ActiveHost {
       this.emitWake(n, dt, b.speed / (64 * (b.length / BASE_LEN)), n.fade);
       this.swimDepth(n, dt, n.seed);
     }
+    const before = this.npcs.length;
     this.npcs = this.npcs.filter(n => !(n.dying && n.fade <= 0));
+    if (this.npcs.length < before) diag.load('npc', 'gone', { n: this.npcs.length, gone: before - this.npcs.length });
 
     this.mythicNear = shimmer;
     this.shimmerT -= dt;
@@ -1195,6 +1203,7 @@ export class Game implements ActiveHost {
       progress: 0, ticks: 0, flee: 0, calmT: 0, captured: false, spirit, seq: this.npcSeq++,
     };
     this.npcs.push(npc);
+    diag.load('npc', forced !== undefined ? 'forced' : viewR ? 'density' : 'near', { r: rarity, n: this.npcs.length, spirit: spirit ? 1 : undefined });
     return npc;
   }
 
@@ -1583,7 +1592,7 @@ export function renderPortrait(cv: HTMLCanvasElement, genome: KoiGenome, time = 
     const b = new KoiBody(Math.cos(h) * S * 0.42, Math.sin(h) * S * 0.42, h, S * 0.92);
     b.phase = 0; b.finPhase = 0;
     for (let i = 0; i < 30; i++) b.update(1 / 60, 0, 0, 0, i / 60);
-    st = { b, sp: new KoiSprite(), genome, last: time };
+    st = { b, sp: new KoiSprite('portrait'), genome, last: time };
     portraits.set(cv, st);
   } else {
     // idle sway in place: the tail keeps a lazy beat, the body never moves

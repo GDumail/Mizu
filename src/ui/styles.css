@@ -203,7 +203,11 @@ button { font: inherit; color: inherit; }
 .btns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .btns .pill { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 10px 8px; font-size: clamp(11px, 3.1vw, 14px); }
 .row > label { transition: color .2s; }
-.foot { margin-top: 18px; font-size: 11px; color: var(--ink-3); font-weight: 800; letter-spacing: .1em; text-transform: uppercase; display: flex; justify-content: space-between; }
+.foot { margin-top: 18px; font-size: 11px; color: var(--ink-3); font-weight: 800; letter-spacing: .1em; text-transform: uppercase; display: flex; justify-content: space-between; align-items: center; }
+.foot .journal { all: unset; cursor: pointer; display: inline-grid; place-items: center; width: 22px; height: 22px; margin: -6px -4px -6px 4px; vertical-align: middle; border-radius: 6px; opacity: .45; transition: opacity .2s; }
+.foot .journal:hover, .foot .journal:focus-visible { opacity: .9; }
+.foot .journal:disabled { opacity: .2; }
+.foot .journal svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 
 /* ---------- toast (slanted banner) ---------- */
 .toast {

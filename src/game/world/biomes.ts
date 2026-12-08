@@ -355,6 +355,7 @@ const coralGeo = (hx: number, hy: number) => hash2(hx, hy, 92) > 0.84 ? null : {
 };
 const cls = (hx: number, hy: number) => (((hx % 3) + 3) % 3) + 3 * (((hy % 3) + 3) % 3);
 const coralCache = new Map<number, Coral | null>();
+export const coralCacheSize = () => coralCache.size;
 function coralAt(hx: number, hy: number): Coral | null {
   const key = (hx + 32768) * 65536 + (hy + 32768);
   const hit = coralCache.get(key);

@@ -1,3 +1,4 @@
+import { diag } from '../../core/diag';
 import { clamp, hash2, TAU, type RGB } from '../../core/math';
 import { KoiBody, TAIL_LEN } from './body';
 import { patternColor, type KoiGenome } from './genome';
@@ -51,6 +52,7 @@ export function profile(u: number): number {
 }
 
 export class KoiSprite {
+  constructor(why = 'npc') { diag.load('koiSprite', why); }
   canvas = document.createElement('canvas');
   ox = 0; oy = 0; w = 0; h = 0;
   private ctx = this.canvas.getContext('2d')!;
@@ -159,7 +161,7 @@ const profLuts = new Map<number, Float32Array>();
 function profLut(aspect: number): Float32Array {
   let t = profLuts.get(aspect);
   if (!t) {
-    if (profLuts.size > 64) profLuts.clear();
+    if (profLuts.size > 64) { profLuts.clear(); diag.load('cache', 'clear', { name: 'profLuts' }); }
     t = lutOf(u => profileA(u, aspect));
     profLuts.set(aspect, t);
   }

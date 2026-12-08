@@ -1,4 +1,5 @@
 import { diag } from '../../core/diag';
+import { workerReply } from '../../core/probe';
 import { fbm, mulberry32, smoothstep, TAU, type RGB } from '../../core/math';
 import type { View } from '../koi/render';
 import { biomeAt, type BiomeW } from './biomes';
@@ -63,13 +64,15 @@ export class PondFloor {
         const w = new Worker(new URL('./floor.worker.ts', import.meta.url), { type: 'module' });
         w.onmessage = (e: MessageEvent<{ cx: number; cy: number; q: number; px: Uint8ClampedArray }>) => {
           const { cx, cy, q, px } = e.data;
+          workerReply();
           this.ready = true;
           const key = cx + ',' + cy;
           this.pending.delete(key);
           this.idle.push(w);
           const have = this.cache.get(key);
           const t0 = performance.now();
-          if (!have || have.q !== q) { if (have) releaseCanvas(have.canvas); this.cache.set(key, this.finish(cx, cy, q, px)); }
+          if (!have || have.q !== q) { if (have) releaseCanvas(have.canvas); this.cache.set(key, this.finish(cx, cy, q, px)); diag.load('chunk', have ? 'redensity' : 'arrived', { c: key, q: Math.round(q * 100) / 100, ms: Math.round((performance.now() - t0) * 10) / 10, n: this.cache.size }); }
+          else diag.load('chunk', 'unneeded', { c: key });
           diag.count('chunkIn'); diag.count('chunkInMs', performance.now() - t0);
         };
         w.onerror = e => { diag.event('error', { msg: 'floor worker: ' + (e.message || 'failed') }); this.workers = []; this.idle = []; this.pending.clear(); };
@@ -78,8 +81,9 @@ export class PondFloor {
     } catch { this.workers = []; this.idle = []; }
   }
 
-  private build(cx: number, cy: number, ppu: number): Chunk {
+  private build(cx: number, cy: number, ppu: number, why: string): Chunk {
     diag.count('floorSync');
+    diag.load('chunk', 'sync-' + why, { c: cx + ',' + cy, q: Math.round(ppu * 100) / 100 });
     return this.finish(cx, cy, ppu, floorPixels(cx, cy, ppu));
   }
 
@@ -133,6 +137,7 @@ export class PondFloor {
         if (!worker) break;
         if (this.cache.has(key) || this.pending.has(key)) { this.idle.push(worker); continue; }
         this.pending.add(key);
+        diag.load('chunk', 'ask-warmup', { c: key });
         worker.postMessage({ cx, cy, q });
       }
     }
@@ -151,9 +156,9 @@ export class PondFloor {
       if (!pooled || this.cache.size === 0) {
         // before the workers answer (at launch), a few chunks per frame are built here: building the
         // whole view at once froze the launch for half a second on a phone
-        if (!ch && (elapsed < 8 || this.cache.size === 0)) { ch = this.build(cx, cy, q); this.cache.set(key, ch); }
-        else if (ch && ch.q !== q && staleRebuilds > 0 && elapsed < 3) { staleRebuilds--; releaseCanvas(ch.canvas); ch = this.build(cx, cy, q); this.cache.set(key, ch); }
-      } else if (!ch && !this.pending.has(key) && elapsed < 3) { ch = this.build(cx, cy, q); this.cache.set(key, ch); } // e.g. right after a warp
+        if (!ch && (elapsed < 8 || this.cache.size === 0)) { ch = this.build(cx, cy, q, pooled ? 'empty' : 'noWorker'); this.cache.set(key, ch); }
+        else if (ch && ch.q !== q && staleRebuilds > 0 && elapsed < 3) { staleRebuilds--; releaseCanvas(ch.canvas); ch = this.build(cx, cy, q, 'zoom'); this.cache.set(key, ch); }
+      } else if (!ch && !this.pending.has(key) && elapsed < 3) { ch = this.build(cx, cy, q, 'hole'); this.cache.set(key, ch); } // e.g. right after a warp
       else ask(cx, cy, 0);
       const sx = Math.round((cx * FC - camX) * P + v.w / 2), sy = Math.round((cy * FC - camY) * P + v.h / 2);
       const ex = Math.round(((cx + 1) * FC - camX) * P + v.w / 2), ey = Math.round(((cy + 1) * FC - camY) * P + v.h / 2);
@@ -167,7 +172,7 @@ export class PondFloor {
       if (pooled) ask(cx, cy, -1);
       else {
         const ch = this.cache.get(k);
-        if ((!ch || ch.q !== q) && performance.now() - t0 < 8) { if (ch) releaseCanvas(ch.canvas); this.cache.set(k, this.build(cx, cy, q)); }
+        if ((!ch || ch.q !== q) && performance.now() - t0 < 8) { if (ch) releaseCanvas(ch.canvas); this.cache.set(k, this.build(cx, cy, q, 'preload')); }
       }
     }
     if (pooled) {
@@ -185,6 +190,7 @@ export class PondFloor {
         const worker = this.idle.pop();
         if (!worker) break;
         this.pending.add(w.cx + ',' + w.cy);
+        diag.load('chunk', w.d < 0 ? 'ask-preload' : w.d === 0 ? (this.cache.has(w.cx + ',' + w.cy) ? 'ask-zoom' : 'ask-view') : 'ask-prefetch', { c: w.cx + ',' + w.cy });
         worker.postMessage({ cx: w.cx, cy: w.cy, q });
       }
     }
@@ -192,7 +198,7 @@ export class PondFloor {
     if (this.cache.size > 320) {
       for (const k of this.cache.keys()) {
         const [x, y] = k.split(',').map(Number);
-        if ((x < c0 - 10 || x > c1 + 10 || y < r0 - 10 || y > r1 + 10) && !this.pre.has(k)) { releaseCanvas(this.cache.get(k)!.canvas); this.cache.delete(k); }
+        if ((x < c0 - 10 || x > c1 + 10 || y < r0 - 10 || y > r1 + 10) && !this.pre.has(k)) { releaseCanvas(this.cache.get(k)!.canvas); this.cache.delete(k); diag.load('chunk', 'evict', { c: k }); }
       }
     }
     // plants

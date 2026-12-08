@@ -1,6 +1,6 @@
 import { mulberry32 } from '../core/math';
 import { getLang } from '../i18n';
-import { parentsOf, speciesById, type Species } from './koi/catalog';
+import { onCacheClear, parentsOf, speciesById, type Species } from './koi/catalog';
 
 /** Context a passive effect can read to decide its strength. */
 export interface EffectCtx { night: number; rain: number; season: number; still: boolean; surge: boolean }
@@ -123,6 +123,7 @@ export const effectDesc = (e: Effect) => e.desc[getLang() === 'fr' ? 1 : 0];
 /** Number of effects per rarity: none for commons, 2 for legendary, 3 for mythic. */
 const COUNT = [0, 1, 1, 1, 1, 2, 3];
 const cache = new Map<string, Effect[]>();
+export const effectCacheSize = () => cache.size;
 
 /**
  * Deterministic effects of a species, favouring the strongest tiers it may use. A koi born in the
@@ -157,7 +158,7 @@ export function effectsOf(s: Species): Effect[] {
     if (e.active) actives++;
     out.push(e);
   }
-  if (cache.size > 1000) cache.clear();
+  if (cache.size > 1000) { cache.clear(); onCacheClear?.('effects'); }
   cache.set(s.id, out);
   return out;
 }
