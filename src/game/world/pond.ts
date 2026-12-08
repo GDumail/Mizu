@@ -3,7 +3,7 @@ import { fbm, mulberry32, smoothstep, TAU, type RGB } from '../../core/math';
 import type { View } from '../koi/render';
 import { biomeAt, type BiomeW } from './biomes';
 import { FC, floorPixels } from './floorgen';
-import { PixelLayer } from './surface';
+import { PixelLayer, releaseCanvas } from './surface';
 
 export const CHUNK = 192;
 /** 1 = the floor stays aligned with the world (biomes, currents and visuals always match) */
@@ -69,7 +69,7 @@ export class PondFloor {
           this.idle.push(w);
           const have = this.cache.get(key);
           const t0 = performance.now();
-          if (!have || have.q !== q) this.cache.set(key, this.finish(cx, cy, q, px));
+          if (!have || have.q !== q) { if (have) releaseCanvas(have.canvas); this.cache.set(key, this.finish(cx, cy, q, px)); }
           diag.count('chunkIn'); diag.count('chunkInMs', performance.now() - t0);
         };
         w.onerror = e => { diag.event('error', { msg: 'floor worker: ' + (e.message || 'failed') }); this.workers = []; this.idle = []; this.pending.clear(); };
@@ -152,7 +152,7 @@ export class PondFloor {
         // before the workers answer (at launch), a few chunks per frame are built here: building the
         // whole view at once froze the launch for half a second on a phone
         if (!ch && (elapsed < 8 || this.cache.size === 0)) { ch = this.build(cx, cy, q); this.cache.set(key, ch); }
-        else if (ch && ch.q !== q && staleRebuilds > 0 && elapsed < 3) { staleRebuilds--; ch = this.build(cx, cy, q); this.cache.set(key, ch); }
+        else if (ch && ch.q !== q && staleRebuilds > 0 && elapsed < 3) { staleRebuilds--; releaseCanvas(ch.canvas); ch = this.build(cx, cy, q); this.cache.set(key, ch); }
       } else if (!ch && !this.pending.has(key) && elapsed < 3) { ch = this.build(cx, cy, q); this.cache.set(key, ch); } // e.g. right after a warp
       else ask(cx, cy, 0);
       const sx = Math.round((cx * FC - camX) * P + v.w / 2), sy = Math.round((cy * FC - camY) * P + v.h / 2);
@@ -167,7 +167,7 @@ export class PondFloor {
       if (pooled) ask(cx, cy, -1);
       else {
         const ch = this.cache.get(k);
-        if ((!ch || ch.q !== q) && performance.now() - t0 < 8) this.cache.set(k, this.build(cx, cy, q));
+        if ((!ch || ch.q !== q) && performance.now() - t0 < 8) { if (ch) releaseCanvas(ch.canvas); this.cache.set(k, this.build(cx, cy, q)); }
       }
     }
     if (pooled) {
@@ -192,7 +192,7 @@ export class PondFloor {
     if (this.cache.size > 320) {
       for (const k of this.cache.keys()) {
         const [x, y] = k.split(',').map(Number);
-        if ((x < c0 - 10 || x > c1 + 10 || y < r0 - 10 || y > r1 + 10) && !this.pre.has(k)) this.cache.delete(k);
+        if ((x < c0 - 10 || x > c1 + 10 || y < r0 - 10 || y > r1 + 10) && !this.pre.has(k)) { releaseCanvas(this.cache.get(k)!.canvas); this.cache.delete(k); }
       }
     }
     // plants

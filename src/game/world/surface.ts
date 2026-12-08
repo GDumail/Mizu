@@ -9,6 +9,9 @@ import { biomeAt, PAD_MUL, streamFlow, weighted, type BiomeW } from './biomes';
  * since the last clear: clearing, uploading and drawing only touch that box (a few petals or
  * sparkles no longer cost a whole screen's upload), and an empty layer costs nothing.
  */
+/** hands a canvas's pixels back right away (instead of whenever it is garbage collected) */
+export function releaseCanvas(cv: HTMLCanvasElement) { cv.width = cv.height = 0; }
+
 export class PixelLayer {
   canvas = document.createElement('canvas');
   ctx = this.canvas.getContext('2d')!;
@@ -509,6 +512,8 @@ interface Pad { id: number; x: number; y: number; r: number; notch: number; h: n
 export class LilyPads {
   private cache = new Map<string, HTMLCanvasElement>();
   private shadows = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
+  /** sprites kept: room for every pad on screen in the densest lotus field, and then some */
+  private static KEEP = 700;
   private chunkPads = new Map<string, Pad[]>();
   private fade = new Map<number, number>();
   /** pads drawn last frame (sprite and position), so reflections can avoid them */
@@ -629,8 +634,7 @@ export class LilyPads {
       }
     }
     ctx.putImageData(img, 0, 0);
-    this.cache.set(key, cv);
-    if (this.cache.size > 500) this.cache.clear();
+    this.remember(key, cv);
     return cv;
   }
 
@@ -690,9 +694,31 @@ export class LilyPads {
       }
     }
     ctx.putImageData(img, 0, 0);
-    this.cache.set(key, cv);
-    if (this.cache.size > 500) this.cache.clear();
+    this.remember(key, cv);
     return cv;
+  }
+
+  /** a cached sprite, marked as just used */
+  private recall(key: string) {
+    const cv = this.cache.get(key);
+    if (cv) { this.cache.delete(key); this.cache.set(key, cv); }
+    return cv;
+  }
+
+  /**
+   * Keeps a new sprite; past the limit, the ones unused for longest go, and their memory (and their
+   * shadow's) is handed back at once. Emptying the whole cache instead redrew every pad on screen into
+   * new canvases, thousands an hour, and after hours of play the pond slowed down.
+   */
+  private remember(key: string, cv: HTMLCanvasElement) {
+    this.cache.set(key, cv);
+    while (this.cache.size > LilyPads.KEEP) {
+      const [k, old] = this.cache.entries().next().value!;
+      this.cache.delete(k);
+      const sh = this.shadows.get(old);
+      if (sh) { this.shadows.delete(old); releaseCanvas(sh); }
+      releaseCanvas(old);
+    }
   }
 
   private sprite(p: Pad, ppu: number, pad: RGB, dark: RGB, flowerCol: RGB | null): HTMLCanvasElement {
@@ -700,14 +726,14 @@ export class LilyPads {
     const R = Math.max(2, Math.round(p.r * ppu));
     if (p.kind === 1) {
       const key = `L${p.id}|${R}|${pad.map(c => c | 0).join()}|${flowerCol ? 1 : 0}`;
-      return this.cache.get(key) ?? this.lotusSprite(p, R, pad, dark, key, !!flowerCol);
+      return this.recall(key) ?? this.lotusSprite(p, R, pad, dark, key, !!flowerCol);
     }
     if (p.kind === 2) {
       const key = `V${p.id}|${R}|${pad.map(c => c | 0).join()}|${flowerCol ? 1 : 0}`;
-      return this.cache.get(key) ?? this.giantSprite(p, R, pad, key, !!flowerCol);
+      return this.recall(key) ?? this.giantSprite(p, R, pad, key, !!flowerCol);
     }
     const key = `${p.id}|${R}|${pad.map(c => c | 0).join()}|${flowerCol ? flowerCol.map(c => c | 0).join() : '-'}`;
-    let cv = this.cache.get(key);
+    let cv = this.recall(key);
     if (cv) return cv;
     const size = Math.ceil(R * 2 + 4);
     cv = document.createElement('canvas');
@@ -757,8 +783,7 @@ export class LilyPads {
       ctx.fillStyle = '#f6d65a';
       ctx.fillRect(Math.round(fx - 0.5), Math.round(fy - 0.5), 1, 1);
     }
-    this.cache.set(key, cv);
-    if (this.cache.size > 500) this.cache.clear();
+    this.remember(key, cv);
     return cv;
   }
 

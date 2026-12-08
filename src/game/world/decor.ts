@@ -3,7 +3,7 @@ import { fbm, hash2, mix, smoothstep, TAU, vnoise, type RGB } from '../../core/m
 import type { View } from '../koi/render';
 import { biomeAt, KC, kelpAnchor, SAKURA_CELL, sakuraTree, type BiomeId, type BiomeW } from './biomes';
 import type { Environment } from './environment';
-import { PixelLayer, type Surface } from './surface';
+import { PixelLayer, releaseCanvas, type Surface } from './surface';
 import { CRYSTAL_CELL, CRYSTAL_COLS, crystalCluster, MANGROVE_CELL, mangroveTree, VILLAGE_CELL, villageBuilding, villageLanterns } from './lands';
 
 const SEASONS = ['spring', 'summer', 'autumn', 'winter'];
@@ -495,6 +495,7 @@ export class BiomeDecor {
       const visible = tx >= c0 && tx <= c1 && ty >= r0 && ty <= r1;
       // a visible hole is filled right away; outdated or off-screen tiles wait for spare time
       if (!(visible && !e) && performance.now() - t0 > 3) continue;
+      if (e?.cv) releaseCanvas(e.cv);
       cache.set(key, { cv: build(tx, ty, T), lvl });
       diag.count('tile');
     }
@@ -505,7 +506,7 @@ export class BiomeDecor {
     if (cache.size > 220) {
       for (const k of cache.keys()) {
         const [x, y] = k.split(',').map(Number);
-        if (x < c0 - 6 || x > c1 + 6 || y < r0 - 6 || y > r1 + 6) cache.delete(k);
+        if (x < c0 - 6 || x > c1 + 6 || y < r0 - 6 || y > r1 + 6) { const cv = cache.get(k)!.cv; if (cv) releaseCanvas(cv); cache.delete(k); }
       }
     }
   }
@@ -595,7 +596,7 @@ export class BiomeDecor {
     ctx.putImageData(img, 0, 0);
     // drop the least recently seen crowns one by one (never the whole cache: emptying it while
     // more trees than it holds were in view rebuilt every crown on every frame)
-    while (this.canopy.size >= 180) this.canopy.delete(this.canopy.keys().next().value!);
+    while (this.canopy.size >= 180) { const k = this.canopy.keys().next().value!; releaseCanvas(this.canopy.get(k)!); this.canopy.delete(k); }
     this.canopy.set(t.key, cv);
     diag.count('canopy');
     return cv;
