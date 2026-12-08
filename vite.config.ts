@@ -19,6 +19,6 @@ const wallpaperProject = (): Plugin => ({
 export default defineConfig(({ mode }) => ({
   base: './',
   define: { __APP_VERSION__: JSON.stringify(pkg.version) },
-  build: { target: 'es2020', assetsInlineLimit: 0, outDir: mode === 'wallpaper' ? 'dist-wallpaper' : 'dist' },
+  build: { target: 'es2022', assetsInlineLimit: 0, outDir: mode === 'wallpaper' ? 'dist-wallpaper' : 'dist' },
   plugins: mode === 'wallpaper' ? [wallpaperProject()] : [],
 }));

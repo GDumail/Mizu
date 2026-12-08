@@ -1,5 +1,20 @@
 [
   {
+    "version": "1.22.0",
+    "title": "Built for a million koi",
+    "changes": [
+      "Fixed the collection staying blank after scrolling: the browser's scroll anchoring moved the view away from the cards being built; the list now never shifts by itself",
+      "The collection is a true virtual list: only the cards in view exist, absolutely placed in a list as tall as the whole collection (scaled into the scroll range past a few million pixels), so it scrolls the same with ten koi or a million",
+      "Portraits are drawn a few per frame within a small time budget, fade in, and the latest 600 are kept, so scrolling back is instant",
+      "Sorting and filtering go through the collection in one pass (newest first, or bucketed by rarity and level), and the counts on the tabs too; a koi's rarity is read from its id instead of rebuilding its species (the species cache kept emptying itself with big collections)",
+      "The collection is now saved in IndexedDB, spread over 512 buckets: a capture or a level only rewrites its koi's bucket, and a million koi read back in about a quarter of a second (localStorage could not hold more than a few hundred thousand koi)",
+      "Existing saves move there on their first save; the main save points to the new storage only once the whole collection is safely written. Where IndexedDB is unavailable, the previous storage is kept",
+      "Koi are found by id through an index built in the background, a slice at a time, instead of searching the whole collection at each capture",
+      "Save codes now carry the collection as compact rows and are encoded in slices (a very large collection overflowed before); older codes still import",
+      "Tested with a million koi: the pond keeps its usual frame cost, the collection opens, filters and sorts in a blink"
+    ]
+  },
+  {
     "version": "1.21.0",
     "title": "A light collection, a fairer catch, a smooth ring",
     "changes": [

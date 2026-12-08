@@ -91,6 +91,12 @@ export function makeSpecies(rarity: Rarity, seed: number): Species {
 }
 
 const byId = new Map<string, Species>();
+/** a koi's rarity straight from its id (no species built): "k3…" is rare 3, legacy "s…" looked up */
+export function rarityOf(id: string): Rarity {
+  if (id.charCodeAt(0) === 115 /* s */) return (LEGACY_BY_ID.get(id)?.rarity ?? 0) as Rarity;
+  const r = id.charCodeAt(1) - 48;
+  return (r >= 0 && r <= 6 ? r : 0) as Rarity;
+}
 /** Resolves any koi id (procedural "k…" or legacy "s…"). */
 export function speciesById(id: string): Species {
   const legacy = LEGACY_BY_ID.get(id);

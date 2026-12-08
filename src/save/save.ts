@@ -1,5 +1,6 @@
 import type { EnvState } from '../game/world/environment';
 import type { Lang } from '../i18n';
+import { bucketOf, BUCKETS, clearBuckets, loadRows, putBuckets, type KoiRow } from './koistore';
 
 /** One entry per befriended species. `uid` is the species id (see catalog). */
 export interface OwnedKoi { uid: string; level: number; exp: number; stars: number; caught: number; fav?: boolean; bonus?: string /* level-10 effect id */ }
@@ -62,13 +63,12 @@ export interface SaveData {
 
 const KEY = 'mizu.save.v1';
 /**
- * The collection is stored apart (it can hold thousands of koi): the rest of the save is small and
- * written every few seconds, the collection only when it changed, compactly, in the browser's idle
- * time. Writing it all every five seconds (over a megabyte of text for ten thousand koi) froze the
- * game for a few frames, then again when the memory was reclaimed.
+ * Where the collection lives. Since v1.22 in IndexedDB, in buckets (see koistore.ts): a capture
+ * writes its koi's bucket only, whatever the size of the collection. Before, in localStorage under
+ * KEY_KOI (v1.20-1.21, kept as the fallback when IndexedDB is unavailable), and inline in the main
+ * save before that. The main save (settings, position, garden...) stays small, in localStorage.
  */
 const KEY_KOI = 'mizu.save.v1.koi';
-type KoiRow = [string, number, number, number, number, number, string?];
 const toRow = (k: OwnedKoi): KoiRow => k.bonus ? [k.uid, k.level, k.exp, k.stars, k.caught, k.fav ? 1 : 0, k.bonus] : [k.uid, k.level, k.exp, k.stars, k.caught, k.fav ? 1 : 0];
 const fromRow = (r: KoiRow): OwnedKoi => {
   const k: OwnedKoi = { uid: r[0], level: r[1], exp: r[2], stars: r[3], caught: r[4] };
@@ -90,18 +90,27 @@ export function defaultSave(): SaveData {
   };
 }
 
-export function load(): SaveData {
+/** the save, with its collection (read from IndexedDB, or where older versions kept it) */
+export async function load(): Promise<SaveData> {
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return defaultSave();
     const d = JSON.parse(raw) as Partial<SaveData> & { split?: number };
-    if (d.split) {
-      // the collection lives under its own key (saves before v1.19.1 held it inline)
-      const k = JSON.parse(localStorage.getItem(KEY_KOI) ?? 'null') as { koi: KoiRow[]; bred?: SaveData['bred'] } | null;
-      if (k) { d.koi = k.koi.map(fromRow); if (k.bred) d.bred = k.bred; }
-      delete d.split;
+    const inDb = d.split === 2;
+    if (inDb) {
+      const rows = await loadRows();
+      if (rows?.length) d.koi = rows.map(fromRow);
     }
-    return migrate(d);
+    if (d.split && !d.koi) {
+      // v1.20-1.21 (or no IndexedDB here): the collection under its own localStorage key
+      const k = JSON.parse(localStorage.getItem(KEY_KOI) ?? 'null') as { koi: KoiRow[]; bred?: SaveData['bred'] } | null;
+      if (k) { d.koi = k.koi.map(fromRow); if (k.bred && !d.bred) d.bred = k.bred; }
+    }
+    delete d.split;
+    const out = migrate(d);
+    // what is in storage now: a save that came from IndexedDB needs no rewrite
+    if (inDb && d.koi) { adopt(out); ready = true; }
+    return out;
   } catch { return defaultSave(); }
 }
 
@@ -125,46 +134,99 @@ let readOnly = false;
 /** A second copy of the game sharing the same storage (a wallpaper on another screen) plays without saving. */
 export function setReadOnly(on: boolean) { readOnly = on; }
 
-let koiWritten: { of: SaveData; sig: number } | null = null;
-let koiTodo: SaveData | null = null;
+// ---- the collection's storage ----
+/** the save whose collection is in IndexedDB, how many of its koi are stored, and its buckets */
+let stored: SaveData | null = null;
+let storedN = 0;
+let buckets: OwnedKoi[][] = [];
+/** buckets changed since they were last written */
+const dirty = new Set<number>();
+let flushing = false;
+/** the collection in IndexedDB is complete (the main save may say so) */
+let ready = false;
+let fallback = false; // no IndexedDB here: the whole collection in localStorage, as before
 
-/** a cheap signature of the collection: changes when a koi is added, levels, gains exp or stars... */
-function koiSig(d: SaveData) {
-  let h = d.koi.length * 7919 + Object.keys(d.bred ?? {}).length;
-  for (const k of d.koi) {
-    h = (Math.imul(h, 31) + k.level * 97 + Math.round(k.exp * 100) + k.stars * 13 + (k.fav ? 17 : 0) + (k.bonus?.length ?? 0) + k.caught % 100003) | 0;
-    h = (Math.imul(h, 31) + k.uid.charCodeAt(k.uid.length - 1) + k.uid.length) | 0;
-  }
-  return h;
+/** this save's collection is the one stored: sort its koi into their buckets */
+function adopt(d: SaveData) {
+  stored = d; storedN = d.koi.length; dirty.clear();
+  buckets = Array.from({ length: BUCKETS }, () => []);
+  for (const k of d.koi) buckets[bucketOf(k.uid)].push(k);
 }
 
-function writeKoi(d: SaveData) {
-  koiTodo = null;
-  if (readOnly) return;
-  try {
-    localStorage.setItem(KEY_KOI, JSON.stringify({ koi: d.koi.map(toRow), bred: d.bred }));
-    koiWritten = { of: d, sig: koiSig(d) };
-  } catch { /* storage unavailable */ }
+/** a koi of the collection changed (level, exp, stars, favourite...): it is written with the next save */
+export function touchKoi(k: OwnedKoi) { dirty.add(bucketOf(k.uid)); }
+
+/**
+ * Finds a koi of the collection by id. The index is built in the background, a slice at a time
+ * (a million koi at once would hold a frame for half a second); until it is ready, a plain search.
+ */
+const indexes = new WeakMap<OwnedKoi[], { map: Map<string, OwnedKoi>; n: number; busy: boolean }>();
+export function findKoi(d: SaveData, uid: string): OwnedKoi | undefined {
+  let ix = indexes.get(d.koi);
+  if (!ix) { ix = { map: new Map(), n: 0, busy: false }; indexes.set(d.koi, ix); }
+  const list = d.koi;
+  if (list.length - ix.n < 2000) {
+    // koi are only ever added at the end: index the new ones
+    for (; ix.n < list.length; ix.n++) ix.map.set(list[ix.n].uid, list[ix.n]);
+    return ix.map.get(uid);
+  }
+  if (!ix.busy) {
+    ix.busy = true;
+    const x = ix;
+    const step = () => {
+      const end = Math.min(list.length, x.n + 40000);
+      for (; x.n < end; x.n++) x.map.set(list[x.n].uid, list[x.n]);
+      if (x.n < list.length) setTimeout(step, 0); else x.busy = false;
+    };
+    setTimeout(step, 0);
+  }
+  return ix.map.get(uid) ?? list.find(k => k.uid === uid);
+}
+
+function writeMain(d: SaveData, split: number) {
+  const { koi: _k, bred: _b, ...rest } = d;
+  try { localStorage.setItem(KEY, JSON.stringify({ ...rest, bred: d.bred, split })); } catch { /* storage unavailable */ }
+}
+
+function legacyKoi(d: SaveData) {
+  try { localStorage.setItem(KEY_KOI, JSON.stringify({ koi: d.koi.map(toRow), bred: d.bred })); } catch { /* full */ }
 }
 
 /**
- * Saves. The small part at once; the collection only if it changed since it was last written: in
- * idle time, or at once with `now` (the page is going away) or the first time.
+ * Saves. The small part at once (localStorage); in the collection, only the buckets holding koi
+ * added or changed since the last save (IndexedDB, in the background). A new save (first launch
+ * with this version, a save imported) is stored whole first; the main save says where the
+ * collection is only once it is safely there.
  */
 export function persist(d: SaveData, now = false) {
   if (readOnly) return;
-  const fresh = !koiWritten || koiWritten.of !== d;
-  if (fresh || koiSig(d) !== koiWritten!.sig) {
-    if (fresh || now) writeKoi(d); // first write: before the rest no longer holds the collection
-    else if (!koiTodo) {
-      koiTodo = d;
-      const run = () => { if (koiTodo) writeKoi(koiTodo); };
-      if ('requestIdleCallback' in window) requestIdleCallback(run, { timeout: 2000 }); else setTimeout(run, 300);
-    }
-  } else if (koiTodo && now) writeKoi(koiTodo);
-  if (!koiWritten) return; // never drop the collection from the main save before it is stored apart
-  const { koi: _k, bred: _b, ...rest } = d;
-  try { localStorage.setItem(KEY, JSON.stringify({ ...rest, split: 1 })); } catch { /* storage unavailable */ }
+  if (fallback) { legacyKoi(d); writeMain(d, 1); return; }
+  if (stored !== d) {
+    // a whole collection to store: until it is, the main save keeps pointing to the old copy
+    const mine = d;
+    adopt(d); ready = false;
+    putBuckets(buckets.map((b, i) => [i, b.map(toRow)] as [number, KoiRow[]]), true).then(ok => {
+      if (stored !== mine) return;
+      if (!ok) { fallback = true; persist(mine, true); return; }
+      ready = true;
+      writeMain(mine, 2);
+      try { localStorage.removeItem(KEY_KOI); } catch { /* ignore */ }
+    });
+    return;
+  }
+  for (; storedN < d.koi.length; storedN++) {
+    const k = d.koi[storedN], b = bucketOf(k.uid);
+    buckets[b].push(k);
+    dirty.add(b);
+  }
+  if (ready) writeMain(d, 2);
+  // (not while a whole collection is still being stored: its slices would overwrite these buckets)
+  if (ready && dirty.size && (!flushing || now)) {
+    flushing = true;
+    const blocks = [...dirty].map(b => [b, buckets[b].map(toRow)] as [number, KoiRow[]]);
+    dirty.clear();
+    putBuckets(blocks).then(ok => { flushing = false; if (!ok) { fallback = true; persist(d, true); } });
+  }
 }
 
 /** a short fingerprint of a text (to recognise a save code already taken) */
@@ -174,11 +236,19 @@ export function fingerprint(s: string) {
   return (h >>> 0).toString(36) + ':' + s.length;
 }
 
-const enc = (s: string) => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
+const enc = (s: string) => {
+  // in slices: spreading millions of bytes into one call overflows the stack
+  const b = new TextEncoder().encode(s);
+  let out = '';
+  for (let i = 0; i < b.length; i += 0x8000) out += String.fromCharCode(...b.subarray(i, i + 0x8000));
+  return btoa(out);
+};
 const dec = (s: string) => new TextDecoder().decode(Uint8Array.from(atob(s), c => c.charCodeAt(0)));
 
 export function exportCode(d: SaveData): string {
-  return 'MIZU1:' + enc(JSON.stringify(d));
+  // the collection as compact rows (read back by importCode)
+  const { koi, ...rest } = d;
+  return 'MIZU1:' + enc(JSON.stringify({ ...rest, koi: [], rows: koi.map(toRow) }));
 }
 
 export function importCode(code: string): SaveData | null {
@@ -187,11 +257,13 @@ export function importCode(code: string): SaveData | null {
     if (!c.startsWith('MIZU1:')) return null;
     const d = JSON.parse(dec(c.slice(6)));
     if (!d || d.v !== 1 || !Array.isArray(d.koi)) return null;
+    if (Array.isArray(d.rows)) { d.koi = (d.rows as KoiRow[]).map(fromRow); delete d.rows; }
     return migrate(d);
   } catch { return null; }
 }
 
 export function wipe() {
-  koiWritten = null; koiTodo = null;
+  stored = null; storedN = 0; dirty.clear(); ready = false; buckets = [];
+  clearBuckets();
   try { localStorage.removeItem(KEY); localStorage.removeItem(KEY_KOI); } catch { /* ignore */ }
 }

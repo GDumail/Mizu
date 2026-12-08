@@ -428,7 +428,14 @@ button { font: inherit; color: inherit; }
   transition: transform .3s cubic-bezier(.34,1.56,.64,1); }
 .kcard:hover { transform: translateY(-3px); }
 .kcard::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 5px; background: var(--rg); z-index: 1; }
-.kcard canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+.kcard canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; opacity: 0; transition: opacity .25s ease; }
+.kcard canvas.in { opacity: 1; }
+/* the virtual list: cards placed absolutely in a grid as tall as the whole collection; the view
+   never shifts by itself when cards come and go (no scroll anchoring) */
+.coll .body { overflow-anchor: none; }
+.coll-grid { display: block !important; position: relative; }
+.coll-grid .kcard { position: absolute; aspect-ratio: auto; }
+.coll-grid .coll-empty { position: static; }
 .kcard[data-rarity="4"], .kcard[data-rarity="5"] { box-shadow: 0 4px 12px rgba(20,40,48,.22), 0 0 14px color-mix(in srgb, var(--rc) 55%, transparent); }
 .kcard[data-rarity="6"] { box-shadow: 0 4px 12px rgba(20,40,48,.22), 0 0 16px rgba(255,140,210,.5), 0 0 22px rgba(120,200,255,.35); }
 /* the koi swimming now: a thin paper-white ring inside the card and a small "swimming" pill at its

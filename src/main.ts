@@ -24,7 +24,8 @@ diag.watch();
 diag.event('start');
 diag.root('sound', sound);
 initParallax();
-let save: SaveData = load();
+// the collection is read from IndexedDB first (the title stays on black meanwhile)
+let save: SaveData = await load();
 if (save.settings.lang) setLang(save.settings.lang);
 
 const hud = new Hud(ui);

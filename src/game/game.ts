@@ -2,7 +2,7 @@ import { sound } from '../audio/sound';
 import { angleDiff, clamp, css, damp, hex, mix, mulberry32, smoothstep, TAU, vnoise, type RGB } from '../core/math';
 import { t, type Key } from '../i18n';
 import { Input } from '../input/input';
-import { persist, type OwnedKoi, type SaveData } from '../save/save';
+import { findKoi, persist, touchKoi, type OwnedKoi, type SaveData } from '../save/save';
 import type { Hud } from '../ui/hud';
 import { KoiBody } from './koi/body';
 import { CAPTURE_EXP, CAPTURE_TIME, genomeOf, randomSpecies, RARITY_COLOR, rollRarity, SKITTISH, speciesById, type Species, breed, registerBred, catalogSizes, setOnCacheClear } from './koi/catalog';
@@ -166,7 +166,7 @@ export class Game implements ActiveHost {
   get activeSpecies(): Species { return this.player.species; }
 
   setActive(uid: string) {
-    const o = this.save.koi.find(k => k.uid === uid) ?? this.save.koi[0];
+    const o = findKoi(this.save, uid) ?? this.save.koi[0];
     this.owned = o;
     this.save.active = o.uid;
     const species = speciesById(o.uid);
@@ -346,7 +346,7 @@ export class Game implements ActiveHost {
     let luck = this.mods.luck;
     const ctx = this.effectCtx();
     for (const uid of new Set(pair)) {
-      const o = this.save.koi.find(k => k.uid === uid);
+      const o = findKoi(this.save, uid);
       if (!o || uid === this.save.active) continue;
       const s = speciesById(uid), m = defaultMods();
       const bonus = o.bonus ? EFFECT_BY_ID.get(o.bonus) : undefined;
@@ -632,6 +632,7 @@ export class Game implements ActiveHost {
   gainExp(n: number): number {
     const o = this.owned;
     o.exp += n;
+    touchKoi(o);
     let up = 0;
     while (o.level < MAX_LEVEL && o.exp >= expToNext(o.level)) { o.exp -= expToNext(o.level); o.level++; up++; }
     if (o.level >= MAX_LEVEL) { o.exp = 0; if (!o.bonus) this.grantMaxBonus(o); }
@@ -659,6 +660,7 @@ export class Game implements ActiveHost {
     const pick = pool[Math.floor(Math.random() * pool.length)];
     if (!pick) return;
     o.bonus = pick.id;
+    touchKoi(o);
     if (o === this.owned) {
       // rebuild the ability bar / passives without moving the koi
       const cds = new Map(this.actives.map(a => [a.effect.id, a.cd]));
@@ -1238,10 +1240,10 @@ export class Game implements ActiveHost {
     this.stats.caught++;
     this.stats.byBiome[this.biome] = (this.stats.byBiome[this.biome] ?? 0) + 1;
 
-    let owned = this.save.koi.find(k => k.uid === s.id);
+    let owned = findKoi(this.save, s.id);
     const isNew = !owned;
     if (!owned) { owned = { uid: s.id, level: 1, exp: 0, stars: 0, caught: Date.now() }; this.save.koi.push(owned); }
-    else owned.stars = Math.min(5, owned.stars + 1);
+    else { owned.stars = Math.min(5, owned.stars + 1); touchKoi(owned); }
     const lucky = Math.random() < this.mods.doubleChance;
     const exp = Math.round(CAPTURE_EXP[r] * (isNew ? 1 : 1.5) * (1 + this.owned.level * 0.08) * this.mods.exp * (lucky ? 2 : 1));
     this.fx.surgeT = 3;

@@ -1,10 +1,10 @@
 import { sound } from '../audio/sound';
 import { EFFECT_BY_ID, effectDesc, effectName, effectsOf } from '../game/effects';
 import { renderPortrait, stillPortrait, type Game } from '../game/game';
-import { genomeOf, RARITIES, setRarityVars, rarityName, speciesById, type Species } from '../game/koi/catalog';
+import { genomeOf, RARITIES, rarityOf, setRarityVars, rarityName, speciesById, type Species } from '../game/koi/catalog';
 import { expToNext } from '../game/progression';
-import type { OwnedKoi } from '../save/save';
-import { onLang, t, type Key } from '../i18n';
+import { findKoi, touchKoi, type OwnedKoi } from '../save/save';
+import { getLang, onLang, t, type Key } from '../i18n';
 import { cbtn, el, ICONS, tx } from './dom';
 
 type Sort = 'recent' | 'rarity' | 'level';
@@ -24,18 +24,19 @@ export class Collection {
   private sort: Sort = 'recent';
   private list: OwnedKoi[] = [];
   /**
-   * Only the cards in view (and a couple of rows around) exist: the grid is padded above and below
-   * to the full height of the list, so the scrollbar is right from the start, and cards are reused
-   * as you scroll. Building every card as you scrolled kept thousands of portraits alive (hundreds
-   * of megabytes) and slowed the whole game down, even after the collection was closed.
+   * A virtual list, made to hold a million koi: only the cards in view (and a couple of rows
+   * around) exist, absolutely placed in a grid as tall as the whole list (so the scrollbar is right
+   * from the start); past a few million pixels the list is scaled into the scroll range. Portraits
+   * are drawn a few per frame (within a time budget) and the latest few hundred are kept, so
+   * scrolling back is instant. Sorting and filtering go through the list in one pass (no sort).
    */
   private body!: HTMLElement;
   private cards = new Map<string, HTMLElement>();
-  private range = [-1, -1];
-  private cols = 1;
-  private rowH = 100;
+  private geo = { cols: 1, cell: 100, gap: 10, rowH: 110, H: 0, ratio: 1 };
   private releaseT = 0;
-  private io: IntersectionObserver;
+  private portraits = new Map<string, HTMLCanvasElement>();
+  private queue = new Set<HTMLElement>();
+  private drawing = false;
   /** when choosing a koi for the garden: who is left out, and what to do with the one chosen */
   private picking?: { exclude: string[]; done: (uid: string) => void };
   onClose?: () => void;
@@ -57,23 +58,11 @@ export class Collection {
       queued = true;
       requestAnimationFrame(() => { queued = false; this.renderRange(); });
     }, { passive: true });
-    addEventListener('resize', () => { if (this.isOpen) { this.range = [-1, -1]; this.renderRange(); } });
+    addEventListener('resize', () => { if (this.isOpen) this.renderRange(true); });
     sheet.append(head, body, this.detail);
     this.modal.appendChild(sheet);
     this.modal.addEventListener('pointerdown', e => { if (e.target === this.modal) this.close(); });
     parent.appendChild(this.modal);
-    // portraits are rendered only when their card scrolls into view
-    this.io = new IntersectionObserver(entries => {
-      for (const en of entries) {
-        if (!en.isIntersecting) continue;
-        const cv = en.target as HTMLCanvasElement;
-        this.io.unobserve(cv);
-        // fine portrait: about two device pixels per art pixel, whatever the screen density
-        const n = Math.max(48, Math.round((cv.clientWidth * (window.devicePixelRatio || 1)) / 2));
-        cv.width = cv.height = n;
-        stillPortrait(cv, genomeOf(speciesById(cv.dataset.id!)));
-      }
-    }, { root: body, rootMargin: '160px' });
     onLang(() => { if (this.chips.size) this.updateTabs(); if (this.isOpen) this.build(); });
   }
 
@@ -168,13 +157,25 @@ export class Collection {
     this.build(true);
   }
 
+  /** how many koi of each rarity, and favourites (one pass, kept until the collection changes) */
+  private counts = { n: -1, ver: -1, r: [0, 0, 0, 0, 0, 0, 0], fav: 0 };
+  private favVer = 0;
+  private tally() {
+    const all = this.game.save.koi, c = this.counts;
+    if (c.n === all.length && c.ver === this.favVer) return c;
+    c.r = [0, 0, 0, 0, 0, 0, 0]; c.fav = 0;
+    for (let i = 0; i < all.length; i++) { const k = all[i]; c.r[rarityOf(k.uid)]++; if (k.fav) c.fav++; }
+    c.n = all.length; c.ver = this.favVer;
+    return c;
+  }
+
   private updateTabs() {
-    const all = this.game.save.koi;
+    const c = this.tally();
     const sel = this.filter === -1 ? 'all' : this.filter === 'fav' ? 'fav' : 'r' + this.filter;
     for (const [k, b] of this.chips) b.classList.toggle('sel', k === sel);
-    const favN = String(all.filter(k => k.fav).length);
+    const favN = String(c.fav);
     this.chips.get('fav')!.querySelectorAll('.lbl span').forEach(s => { s.textContent = favN; });
-    RARITIES.forEach((_, r) => { const n = String(all.filter(k => speciesById(k.uid).rarity === r).length); this.chips.get('r' + r)!.querySelectorAll('.lbl span').forEach(s => { s.textContent = n; }); });
+    RARITIES.forEach((_, r) => { const n = String(c.r[r]); this.chips.get('r' + r)!.querySelectorAll('.lbl span').forEach(s => { s.textContent = n; }); });
     const size = this.sortBtn.querySelector('.sort-size')!;
     size.innerHTML = SORTS.map(k => `<span>${t(('coll.sort.' + k) as Key)}</span>`).join('');
     const cur = this.sortBtn.querySelector('.sort-lbl:not(.out)');
@@ -187,30 +188,23 @@ export class Collection {
    */
   private build(animate = false) {
     const all = this.game.save.koi;
-    this.count.textContent = `${all.length} koi`;
+    this.count.textContent = `${all.length.toLocaleString(getLang())} koi`;
     this.buildTabs();
     this.updateTabs();
 
-    let list = this.picking ? all.filter(k => !this.picking!.exclude.includes(k.uid)) : all.slice();
-    if (this.filter === 'fav') list = list.filter(k => k.fav);
-    else if (this.filter !== -1) list = list.filter(k => speciesById(k.uid).rarity === this.filter);
-    const rar = (k: OwnedKoi) => speciesById(k.uid).rarity;
-    if (this.sort === 'recent') list.sort((a, b) => b.caught - a.caught);
-    if (this.sort === 'rarity') list.sort((a, b) => rar(b) - rar(a) || b.level - a.level);
-    if (this.sort === 'level') list.sort((a, b) => b.level - a.level || rar(b) - rar(a));
-    const ai = list.findIndex(k => k.uid === this.game.save.active);
-    if (ai > 0) list.unshift(...list.splice(ai, 1));
-    this.list = list;
+    this.list = this.order(all);
 
     // FIRST: remember where every visible card was
     const before = new Map<string, DOMRect>();
     const leaving: HTMLElement[] = [];
-    const keep = new Set(list.map(k => k.uid));
+    // a card shown now leaves if its koi no longer passes the filter (checked for those cards only)
+    const f = this.filter;
+    const stays = (uid: string) => { const k = findKoi(this.game.save, uid); return !!k && (f === -1 || (f === 'fav' ? !!k.fav : rarityOf(uid) === f)); };
     if (animate) {
       for (const c of Array.from(this.grid.querySelectorAll<HTMLElement>('.kcard'))) {
         const r = c.getBoundingClientRect();
         before.set(c.dataset.uid!, r);
-        if (!keep.has(c.dataset.uid!)) {
+        if (!stays(c.dataset.uid!)) {
           // ghost of a leaving card, animated out above the grid
           const ghost = c.cloneNode(true) as HTMLElement;
           const host = this.modal.querySelector('.sheet')!.getBoundingClientRect();
@@ -222,14 +216,15 @@ export class Collection {
       }
     }
 
-    this.clearCards();
+    this.clearCards(true);
     const sheet = this.modal.querySelector('.sheet')!;
     for (const gh of leaving) {
       sheet.appendChild(gh);
       gh.animate([{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(.8)' }], { duration: 220, easing: 'ease-in', fill: 'forwards' }).onfinish = () => gh.remove();
     }
+    const list = this.list;
     if (!list.length) {
-      this.grid.style.padding = '';
+      this.grid.style.height = '';
       const empty = el('div', 'coll-empty', t(this.filter === 'fav' ? 'coll.emptyFav' : 'coll.empty'));
       this.grid.appendChild(empty);
       if (animate) empty.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'ease-out' });
@@ -253,54 +248,139 @@ export class Collection {
     }
   }
 
-  /** the grid's columns and row height, read from its layout (cards are square) */
-  private measure() {
-    const cs = getComputedStyle(this.grid);
-    const tracks = cs.gridTemplateColumns.split(' ').filter(s => s.endsWith('px'));
-    this.cols = Math.max(1, tracks.length);
-    const colW = parseFloat(tracks[0] ?? '100') || 100;
-    this.rowH = colW + (parseFloat(cs.rowGap) || 0);
+  /**
+   * The list in display order, in one pass: newest first ('recent': the collection is kept in the
+   * order koi were befriended), or bucketed by rarity then level ('rarity'), level then rarity
+   * ('level'); the koi swimming now first. Never a comparison sort: a million koi take a blink.
+   */
+  private order(all: OwnedKoi[]): OwnedKoi[] {
+    const f = this.filter, ex = this.picking ? new Set(this.picking.exclude) : null, active = this.game.save.active;
+    const keep = (k: OwnedKoi) => (f === -1 || (f === 'fav' ? !!k.fav : rarityOf(k.uid) === f)) && !(ex && ex.has(k.uid));
+    let lead: OwnedKoi | undefined;
+    const out: OwnedKoi[] = [];
+    if (this.sort === 'recent') {
+      for (let i = all.length - 1; i >= 0; i--) { const k = all[i]; if (!keep(k)) continue; if (k.uid === active) lead = k; else out.push(k); }
+    } else {
+      // buckets[a][b]: a = first key (descending), b = second key (descending); newest first inside
+      const byRar = this.sort === 'rarity';
+      const buckets: OwnedKoi[][][] = Array.from({ length: byRar ? 7 : 11 }, () => Array.from({ length: byRar ? 11 : 7 }, () => []));
+      for (let i = all.length - 1; i >= 0; i--) {
+        const k = all[i];
+        if (!keep(k)) continue;
+        if (k.uid === active) { lead = k; continue; }
+        const r = rarityOf(k.uid), l = Math.max(0, Math.min(10, k.level | 0));
+        (byRar ? buckets[r][l] : buckets[l][r]).push(k);
+      }
+      for (let a = buckets.length - 1; a >= 0; a--) for (let b = buckets[a].length - 1; b >= 0; b--) for (const k of buckets[a][b]) out.push(k);
+    }
+    if (lead) out.unshift(lead);
+    return out;
   }
 
-  /** builds the cards of the rows in view (reusing those already there) and pads the rest */
-  private renderRange() {
+  /** columns, card size and the grid's height (the same sizes the stylesheet used to give) */
+  private layout() {
+    const W = this.grid.clientWidth || this.body.clientWidth || 600;
+    const vmin = Math.min(innerWidth, innerHeight) / 100;
+    const narrow = innerWidth <= 520;
+    const min = narrow ? 84 : Math.max(96, Math.min(160, 9.5 * vmin));
+    const gap = narrow ? 8 : Math.max(10, Math.min(16, vmin));
+    const cols = Math.max(1, Math.floor((W + gap) / (min + gap)));
+    const cell = (W - gap * (cols - 1)) / cols, rowH = cell + gap;
+    const total = Math.max(0, Math.ceil(this.list.length / cols) * rowH - gap);
+    // browsers cap an element's height: past that, the list is scaled into the scroll range
+    const view = this.body.clientHeight || innerHeight;
+    const H = Math.min(total, 6_000_000);
+    const ratio = total > H ? (total - view) / Math.max(1, H - view) : 1;
+    this.geo = { cols, cell, gap, rowH, H, ratio };
+    this.grid.style.height = H + 'px';
+  }
+
+  /** places the cards of the rows in view (reusing those already there); `relayout` after a resize */
+  private renderRange(relayout = false) {
     const n = this.list.length;
-    if (!n) return;
-    this.measure();
-    const rows = Math.ceil(n / this.cols);
-    const gridTop = this.grid.getBoundingClientRect().top - this.body.getBoundingClientRect().top + this.body.scrollTop;
-    const top = this.body.scrollTop - gridTop, view = this.body.clientHeight || innerHeight;
-    const r0 = Math.max(0, Math.floor(top / this.rowH) - OVERSCAN);
-    const r1 = Math.min(rows - 1, Math.ceil((top + view) / this.rowH) + OVERSCAN);
-    if (r0 === this.range[0] && r1 === this.range[1] && this.cards.size) return;
-    this.range = [r0, r1];
-    this.grid.style.paddingTop = r0 * this.rowH + 'px';
-    this.grid.style.paddingBottom = (rows - 1 - r1) * this.rowH + 'px';
+    if (!n || !this.modal.isConnected) return;
+    if (relayout || !this.geo.H) this.layout();
+    const g = this.geo;
+    const gridTop = this.grid.offsetTop;
+    const view = this.body.clientHeight || innerHeight;
+    const s = Math.max(0, Math.min(g.H, this.body.scrollTop - gridTop));
+    const vs = s * g.ratio; // where the view is in the whole (unscaled) list
+    const rows = Math.ceil(n / g.cols);
+    const r0 = Math.max(0, Math.floor(vs / g.rowH) - OVERSCAN);
+    const r1 = Math.min(rows - 1, Math.ceil((vs + view) / g.rowH) + OVERSCAN);
     const next = new Map<string, HTMLElement>();
-    const els: HTMLElement[] = [];
-    for (let i = r0 * this.cols; i < Math.min(n, (r1 + 1) * this.cols); i++) {
+    const fresh: HTMLElement[] = [];
+    for (let i = r0 * g.cols; i < Math.min(n, (r1 + 1) * g.cols); i++) {
       const o = this.list[i];
-      const c = this.cards.get(o.uid) ?? this.card(o);
+      let c = this.cards.get(o.uid);
+      if (!c) { c = this.card(o); fresh.push(c); }
       next.set(o.uid, c);
-      els.push(c);
+      const row = Math.floor(i / g.cols), col = i - row * g.cols;
+      const x = col * (g.cell + g.gap), y = row * g.rowH - vs + s;
+      const st = c.style;
+      st.left = x + 'px'; st.top = y + 'px';
+      if (st.width !== g.cell + 'px') { st.width = st.height = g.cell + 'px'; }
     }
     for (const [uid, c] of this.cards) if (!next.has(uid)) this.dropCard(c);
     this.cards = next;
-    this.grid.replaceChildren(...els);
+    if (fresh.length) this.grid.append(...fresh);
+    this.pump();
   }
 
-  /** a card leaves the grid: its portrait's memory is handed back at once */
+  /** draws waiting portraits a few at a time, within a few milliseconds per frame */
+  private pump() {
+    if (this.drawing || !this.queue.size) return;
+    this.drawing = true;
+    requestAnimationFrame(() => {
+      this.drawing = false;
+      const t0 = performance.now();
+      for (const c of this.queue) {
+        this.queue.delete(c);
+        if (c.isConnected) this.paint(c);
+        if (performance.now() - t0 > 5) break;
+      }
+      this.pump();
+    });
+  }
+
+  /** a card's portrait: from the kept ones, or drawn now (then kept) */
+  private paint(c: HTMLElement) {
+    const uid = c.dataset.uid!;
+    const n = Math.max(48, Math.round((this.geo.cell * (window.devicePixelRatio || 1)) / 2));
+    const key = uid + '|' + n;
+    let cv = this.portraits.get(key);
+    if (cv) this.portraits.delete(key);
+    else {
+      cv = el('canvas');
+      cv.width = cv.height = n;
+      stillPortrait(cv, genomeOf(speciesById(uid)));
+    }
+    this.portraits.set(key, cv); // most recent last
+    while (this.portraits.size > 600) {
+      const [k, old] = this.portraits.entries().next().value!;
+      this.portraits.delete(k);
+      if (!old.isConnected) old.width = old.height = 0;
+    }
+    const was = c.querySelector('canvas');
+    if (was !== cv) { cv.classList.remove('in'); if (was) was.replaceWith(cv); else c.prepend(cv); }
+    if (!cv.classList.contains('in')) requestAnimationFrame(() => cv!.classList.add('in'));
+  }
+
+  /** a card leaves the grid (its portrait stays among the kept ones) */
   private dropCard(c: HTMLElement) {
-    const cv = c.querySelector('canvas');
-    if (cv) { this.io.unobserve(cv); cv.width = cv.height = 0; }
+    this.queue.delete(c);
+    c.remove();
   }
 
-  private clearCards() {
+  /** `keep`: the portraits are kept (a filter changed); otherwise they go too (closed) */
+  private clearCards(keep = false) {
     for (const c of this.cards.values()) this.dropCard(c);
     this.cards.clear();
-    this.range = [-1, -1];
+    this.queue.clear();
     this.grid.replaceChildren();
-    this.grid.style.padding = '';
+    this.grid.style.height = '';
+    this.geo.H = 0;
+    if (!keep) { for (const cv of this.portraits.values()) cv.width = cv.height = 0; this.portraits.clear(); }
   }
 
   /** Card = the koi itself: rarity bar on top, favourite star top-left, level badge top-right. */
@@ -311,29 +391,30 @@ export class Collection {
     c.dataset.rarity = String(s.rarity);
     c.dataset.uid = s.id;
     c.title = rarityName(s.rarity);
-    const cv = el('canvas');
-    cv.width = cv.height = 40;
-    cv.dataset.id = s.id;
-    this.io.observe(cv);
     const fav = el('button', 'kfav' + (o.fav ? ' on' : ''), STAR);
     fav.setAttribute('aria-label', t(o.fav ? 'coll.unfav' : 'coll.fav'));
     fav.onclick = e => {
       e.stopPropagation();
       o.fav = !o.fav;
+      touchKoi(o);
+      this.favVer++;
       fav.classList.toggle('on', !!o.fav);
       fav.classList.remove('pop'); void fav.offsetWidth; fav.classList.add('pop');
       sound.tap(o.fav ? 4 : 1);
       this.game.persist();
       if (this.filter === 'fav' && !o.fav) this.build(true); else this.updateTabs();
     };
-    c.append(cv, fav, el('span', 'klvl', String(o.level)));
+    c.append(fav, el('span', 'klvl', String(o.level)));
+    // its portrait: at once if kept, otherwise drawn within the next frames
+    const n = Math.max(48, Math.round((this.geo.cell * (window.devicePixelRatio || 1)) / 2));
+    if (this.portraits.has(s.id + '|' + n)) this.paint(c); else this.queue.add(c);
     if (this.game.save.active === s.id) c.append(el('span', 'kswim', `<i></i>${t('coll.now')}`));
     c.onclick = () => { sound.tap(2); this.showDetail(s); };
     return c;
   }
 
   private showDetail(s: Species) {
-    const o = this.game.save.koi.find(k => k.uid === s.id)!;
+    const o = findKoi(this.game.save, s.id)!;
     const d = this.detail;
     d.innerHTML = '';
     setRarityVars(d, s.rarity);
@@ -375,6 +456,8 @@ export class Collection {
     fav.setAttribute('aria-label', t(o.fav ? 'coll.unfav' : 'coll.fav'));
     fav.onclick = () => {
       o.fav = !o.fav;
+      touchKoi(o);
+      this.favVer++;
       fav.classList.toggle('on', !!o.fav);
       fav.setAttribute('aria-label', t(o.fav ? 'coll.unfav' : 'coll.fav'));
       fav.classList.remove('pop'); void fav.offsetWidth; fav.classList.add('pop');

@@ -5,6 +5,7 @@ import { stillPortrait } from '../game/game';
 import { KoiBody } from '../game/koi/body';
 import { genomeOf, rarityName, setRarityVars, speciesById } from '../game/koi/catalog';
 import type { Collection } from './collection';
+import { findKoi } from '../save/save';
 import type { KoiGenome } from '../game/koi/genome';
 import { KoiSprite, rasterizeKoi, type View } from '../game/koi/render';
 import { noiseTile } from '../game/world/pond';
@@ -250,7 +251,7 @@ export class Garden {
   /** puts the slots, the pond and the nursery in step with the save (animating what changed) */
   private sync(animate = true) {
     const d = this.data;
-    d.koi = d.koi.filter(uid => this.game.save.koi.some(k => k.uid === uid)).slice(0, GARDEN_SIZE);
+    d.koi = d.koi.filter(uid => !!findKoi(this.game.save, uid)).slice(0, GARDEN_SIZE);
     this.pond.setFish(d.koi);
     this.slotEls.forEach((s, i) => {
       const uid = d.koi[i];
