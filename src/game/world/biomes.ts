@@ -116,12 +116,18 @@ export function dominant(w: BiomeW): BiomeId {
 
 export const weighted = (w: BiomeW, table: BiomeW) => BIOMES.reduce((a, b) => a + w[b] * table[b], 0);
 
+/** share of the river network and of the carrier currents that actually run (higher: fewer) */
+const STREAM_KEEP = 0.49, JET_KEEP = 0.44;
+
 /** how strong a stream runs at a point (cheap: no region lookup), 0..1 */
 export function streamAt(x: number, y: number): number {
   const depth = fbm(x / 1700, y / 1700, 101, 2);
   const riv = Math.abs(fbm(x / 1200, y / 1200, 303, 2) - 0.5);
   const home = smoothstep(500, 950, Math.hypot(x, y));
-  return smoothstep(0.03, 0.017, riv) * (1 - smoothstep(0.4, 0.32, depth) * home) * home;
+  // only some stretches of the river network run: elsewhere the streams thin out and fade away
+  const run = smoothstep(STREAM_KEEP, STREAM_KEEP + 0.06, fbm(x / 3400, y / 3400, 404, 2));
+  if (run <= 0) return 0;
+  return smoothstep(0.03, 0.017, riv) * (1 - smoothstep(0.4, 0.32, depth) * home) * home * run;
 }
 
 // ---------------------------------------------------------------- carrier currents
@@ -132,7 +138,9 @@ export function streamAt(x: number, y: number): number {
 const JET = 4200;
 export function jetAt(x: number, y: number): number {
   const n = fbm(x / JET + 31, y / JET - 17, 808, 2);
-  return smoothstep(0.013, 0.005, Math.abs(n - 0.5)) * smoothstep(900, 1500, Math.hypot(x, y));
+  const run = smoothstep(JET_KEEP, JET_KEEP + 0.05, fbm(x / 9000 - 7, y / 9000 + 3, 909, 2));
+  if (run <= 0) return 0;
+  return smoothstep(0.013, 0.005, Math.abs(n - 0.5)) * smoothstep(900, 1500, Math.hypot(x, y)) * run;
 }
 /** direction of a carrier current (along its ridge, one consistent way) */
 export function jetFlow(x: number, y: number): [number, number] {

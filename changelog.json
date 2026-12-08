@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.23.0",
+    "title": "Fewer currents",
+    "changes": [
+      "Only some stretches of the river network run now: elsewhere the streams thin out and fade away. They cover about 4% of the pond instead of 9%, and swimming straight you meet one about four times less often",
+      "Carrier currents are rarer too, a very wide pattern keeping only part of them: about 2.7% of the pond instead of 4.3%",
+      "The currents that remain look and flow as before, and the home pond still has none"
+    ]
+  },
+  {
     "version": "1.22.0",
     "title": "Built for a million koi",
     "changes": [
