@@ -684,8 +684,15 @@ export class Game implements ActiveHost {
   /** CSS pixels per art pixel at level 1 (the game's reference pixel size). */
   private baseCss = 4;
   get artPx() { return this.baseCss; }
-  /** CSS pixels per art pixel as the pond is shown right now (the garden draws at the same size) */
-  get shownCss() { return this.dpp ? this.dpp / (window.devicePixelRatio || 1) : this.baseCss; }
+  /**
+   * CSS pixels per art pixel the pond is shown at while swimming with a koi of this level (the same
+   * rounding to whole device pixels as `applyCanvas`): the garden is framed like this for a grown koi,
+   * whatever koi the player happens to be swimming with right now
+   */
+  cssAt(level: number) {
+    const dpr = window.devicePixelRatio || 1;
+    return Math.max(1, Math.round(this.baseCss * dpr / sizeFactor(level))) / dpr;
+  }
   /** device pixels per art pixel currently used (shrinks as the camera zooms out). */
   private dpp = 0;
   /** effective zoom actually displayed (dpp-quantised), 1 at level 1 */

@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.32.5",
+    "title": "The garden keeps its size",
+    "changes": [
+      "The garden's framing no longer follows the koi you are swimming with: swimming with a young koi (the open pond zoomed in on it) used to make the garden zoom in too, so its full-grown parents filled the whole pond",
+      "The garden is now always shown at the pixel size of the open pond when swimming with a full-grown koi, so level-10 parents look exactly as they do in the pond and the garden never changes scale",
+      "The game exposes the pixel size for any koi level (same whole-device-pixel rounding as the pond's own canvas) instead of its current one"
+    ]
+  },
+  {
     "version": "1.32.4",
     "title": "No more getting stuck at 30 frames",
     "changes": [

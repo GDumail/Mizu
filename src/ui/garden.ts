@@ -381,9 +381,13 @@ export class Garden {
   private get data() { return (this.game.save.garden ??= { koi: [] }); }
 
   private wrap!: HTMLElement;
-  /** the pond fills its room, its art pixels as big as the open pond's right now */
+  /**
+   * The pond fills its room, its art pixels as big as the open pond's when swimming with a grown
+   * koi. The garden's parents are full-grown, and its framing never follows the koi the player swims
+   * with: a young one (zoomed in) used to make the parents fill the whole garden.
+   */
   private fit() {
-    const k = this.game.shownCss, w = this.wrap.clientWidth, h = this.wrap.clientHeight;
+    const k = this.game.cssAt(MAX_LEVEL), w = this.wrap.clientWidth, h = this.wrap.clientHeight;
     if (!w || !h) return;
     this.pond.size(Math.floor(w / k), Math.floor(h / k));
     this.pond.canvas.style.width = (this.pond.W * k) + 'px';
