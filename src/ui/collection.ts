@@ -4,7 +4,7 @@ import { renderPortrait, stillPortrait, type Game } from '../game/game';
 import { genomeOf, RARITIES, rarityOf, setRarityVars, rarityName, speciesById, type Species } from '../game/koi/catalog';
 import { expToNext } from '../game/progression';
 import { findKoi, touchKoi, type OwnedKoi } from '../save/save';
-import { getLang, onLang, t, type Key } from '../i18n';
+import { getLang, onLang, t, tf, type Key } from '../i18n';
 import { cbtn, el, ICONS, tx } from './dom';
 
 type Sort = 'recent' | 'rarity' | 'level';
@@ -200,7 +200,7 @@ export class Collection {
    */
   private build(animate = false) {
     const all = this.game.save.koi;
-    this.count.textContent = `${all.length.toLocaleString(getLang())} koi`;
+    this.count.textContent = tf('coll.count', { n: all.length.toLocaleString(getLang()) });
     this.buildTabs();
     this.updateTabs();
 
@@ -459,7 +459,7 @@ export class Collection {
       const row = el('div', 'fx' + (e === bonus ? ' bonus' : ''));
       // tags first (Lv.10 for the level-10 skill, then Active / Passive), then the skill name
       if (e === bonus) row.append(el('span', 'fx-kind b', t('coll.bonus')));
-      row.append(el('span', 'fx-kind ' + (e.active ? 'a' : 'p'), e.active ? t('coll.active') : t('coll.passive')), el('b', '', effectName(e)), el('span', 'fx-desc', effectDesc(e) + (e.active ? ` (${e.active.cd}s)` : '')));
+      row.append(el('span', 'fx-kind ' + (e.active ? 'a' : 'p'), e.active ? t('coll.active') : t('coll.passive')), el('b', '', effectName(e)), el('span', 'fx-desc', effectDesc(e) + (e.active ? tf('coll.cd', { s: e.active.cd }) : '')));
       fx.appendChild(row);
     }
     const isActive = this.game.save.active === s.id;

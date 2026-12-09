@@ -159,4 +159,8 @@ export const fr: Record<Key, string> = {
   'coll.swim': 'Nager avec cette koi',
   'coll.swimming': 'En train de nager',
   'coll.now': 'Nage',
+  'coll.count': '{n} koi',
+  'coll.cd': ' ({s} s)',
+  'unit.hm': '{h} h {m}',
+  'unit.min': '{m} min',
 };

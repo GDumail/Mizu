@@ -157,5 +157,9 @@ export const en = {
   'coll.swim': 'Swim with this koi',
   'coll.swimming': 'Currently swimming',
   'coll.now': 'Swimming',
+  'coll.count': '{n} koi',
+  'coll.cd': ' ({s}s)',
+  'unit.hm': '{h} h {m}',
+  'unit.min': '{m} min',
 };
 export type Key = keyof typeof en;

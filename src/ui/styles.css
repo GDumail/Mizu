@@ -32,6 +32,15 @@ html, body {
   font-family: var(--font); font-style: italic; font-weight: 550; color: var(--ink);
   user-select: none; -webkit-user-select: none; touch-action: none; overscroll-behavior: none;
 }
+/* Japanese: Montserrat keeps the Latin letters and digits, a Japanese face draws the kana and kanji;
+   upright, since slanted kana look wrong (the logo keeps its slant) */
+html:lang(ja) { --font: 'Montserrat Variable', 'Montserrat', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic UI', 'Yu Gothic', YuGothic, 'Noto Sans JP', 'Noto Sans CJK JP', Meiryo, system-ui, sans-serif; }
+html:lang(ja), html:lang(ja) body { font-style: normal; line-break: strict; word-break: normal; overflow-wrap: anywhere; }
+html:lang(ja) .title h1 { font-style: italic; }
+/* kanji need more room than capitals: the tiny spaced-out labels grow a little and lose their tracking */
+html:lang(ja) .tag, html:lang(ja) .fx-kind, html:lang(ja) .cap-top, html:lang(ja) .kswim, html:lang(ja) .gn-last .gl-tag { font-size: 11px; letter-spacing: .04em; }
+html:lang(ja) .drarity, html:lang(ja) .foot, html:lang(ja) .cap-tags { letter-spacing: .04em; }
+html:lang(ja) .stat span, html:lang(ja) .act-label { font-size: 12px; }
 #game { position: fixed; left: 0; top: 0; image-rendering: pixelated; image-rendering: crisp-edges; touch-action: none; opacity: 0; transition: opacity .8s ease; }
 #game.ready { opacity: 1; }
 #ui { position: fixed; inset: 0; pointer-events: none; }

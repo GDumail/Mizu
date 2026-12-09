@@ -1,6 +1,6 @@
 import { WALLPAPER } from '../wallpaper';
 import { sound } from '../audio/sound';
-import { getLang, onLang, setLang, t, type Key, type Lang } from '../i18n';
+import { getLang, LANG_NAME, LANGS, onLang, setLang, t, tf, type Key } from '../i18n';
 import { exportCode, importCode, type SaveData } from '../save/save';
 import { cbtn, el, ICONS, snack, tx } from './dom';
 import { haptic } from '../core/haptics';
@@ -95,13 +95,13 @@ export class SettingsPanel {
     // language
     const lang = sec('settings.language');
     const seg = el('div', 'seg');
-    (['fr', 'en'] as Lang[]).forEach((l, i) => {
+    LANGS.forEach((l, i) => {
       const btn = cbtn('', getLang() === l ? 'sel' : '');
       btn.textContent = l.toUpperCase();
       btn.onclick = () => { st.lang = l; setLang(l); this.hooks.apply(); sound.tap(i + 2); this.haptic(); };
       seg.appendChild(btn);
     });
-    const lr = el('div', 'row'); lr.append(el('label', '', getLang() === 'fr' ? 'Français' : 'English'), seg); lang.appendChild(lr);
+    const lr = el('div', 'row'); lr.append(el('label', '', LANG_NAME[getLang()]), seg); lang.appendChild(lr);
 
     // audio
     const au = sec('settings.audio');
@@ -147,7 +147,7 @@ export class SettingsPanel {
       const ss = sec('settings.stats');
       const known = new Set<string>(BIOMES);
       const S = d.stats ?? { dist: 0, caught: 0, born: 0, med: 0, medBest: 0, jets: 0, biomes: [], byBiome: {} };
-      const dur = (sec: number) => { const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60); return h ? `${h} h ${String(m).padStart(2, '0')}` : `${m} min`; };
+      const dur = (sec: number) => { const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60); return h ? tf('unit.hm', { h, m: String(m).padStart(2, '0') }) : tf('unit.min', { m }); };
       const metres = S.dist / 40;
       const tiles: [Key, string][] = [
         ['stats.time', dur(d.playTime)],

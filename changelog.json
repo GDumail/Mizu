@@ -1,5 +1,21 @@
 [
   {
+    "version": "1.26.0",
+    "title": "日本語 — Mizu speaks Japanese",
+    "changes": [
+      "New language: Japanese (日本語), chosen automatically on Japanese systems and selectable in Settings next to FR and EN",
+      "Every interface text translated into natural Japanese: menus, settings, tips, garden, collection, statistics, seasons, weather, times of day and every zone",
+      "Koi varieties use their real Japanese names (紅白, 大正三色, 昭和三色, 九紋竜, 落葉しぐれ, 山吹黄金…)",
+      "Koi names read the Japanese way: an epithet then the variety or title, e.g. 「月の紅白」, 「宵の九紋竜」, 「鶴の鳳凰」",
+      "All 51 skills have a Japanese name and description (止水, 昇り龍, 天の道, 奇跡…)",
+      "Counts, durations and cooldowns follow each language: 240匹, 1時間05分, （18秒）",
+      "Japanese text uses a proper Japanese typeface (Hiragino, Yu Gothic, Noto Sans JP, Meiryo) while Montserrat keeps the Latin letters and digits",
+      "Japanese text stays upright (slanted kana look wrong), with Japanese line breaking; tiny spaced-out labels grow a little so kanji stay readable",
+      "The settings show the current language in its own name (Français, English, 日本語)",
+      "Removed an outdated comment that said rarity odds depended on where you swim: they only depend on the luck skills of the koi you swim with"
+    ]
+  },
+  {
     "version": "1.25.0",
     "title": "Grown-up parents, a longer road to level 10",
     "changes": [

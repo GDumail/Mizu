@@ -2,6 +2,7 @@ import { hex, mix, mulberry32, pick, range, type RGB, type Rng } from '../../cor
 import { getLang, t, type Key } from '../../i18n';
 import { C, layer, makeGenome, type KoiGenome } from './genome';
 import { EPITHETS, NOUNS, RARITY_NOUNS } from './names';
+import { JA_EPITHETS, JA_NOUNS } from '../../i18n/ja-content';
 
 export const RARITIES = ['common', 'uncommon', 'rare', 'veryRare', 'epic', 'legendary', 'mythic'] as const;
 export type Rarity = 0 | 1 | 2 | 3 | 4 | 5 | 6;
@@ -114,12 +115,13 @@ export function speciesById(id: string): Species {
 }
 
 export function speciesName(s: Species): string {
-  const fr = getLang() === 'fr';
+  const l = getLang(), fr = l === 'fr', ja = l === 'ja';
   const noun = NOUNS[s.base];
-  const baseName = noun ? noun[fr ? 1 : 0] : t(('variety.' + s.base) as Key);
+  const baseName = noun ? (ja ? JA_NOUNS[s.base] ?? noun[0] : noun[fr ? 1 : 0]) : t(('variety.' + s.base) as Key);
   if (s.epithet < 0) return baseName;
   const e = EPITHETS[s.epithet];
-  return fr ? `${baseName} ${e[1]}` : `${e[0]} ${baseName}`;
+  // 「月の紅白」, "Kohaku de Lune", "Moon Kohaku"
+  return ja ? `${JA_EPITHETS[s.epithet] ?? e[0]}の${baseName}` : fr ? `${baseName} ${e[1]}` : `${e[0]} ${baseName}`;
 }
 
 export const rarityName = (r: Rarity) => t(('rarity.' + RARITIES[r]) as Key);
@@ -334,13 +336,14 @@ function breedGenome(A: KoiGenome, B: KoiGenome, s: Species): KoiGenome {
   return finishBred(g, A, B, s.rarity, either);
 }
 
-/** Weighted rarity roll; `luck` > 1 shifts odds toward rarer koi. */
 /**
- * How strongly luck lifts each rarity: luck^k. Gentle on purpose: even at the luckiest (about 2.5:
- * every luck skill, far from home, in a generous area) a legendary stays a few in a thousand and a
- * mythic a few in ten thousand.
+ * How strongly luck lifts each rarity: luck^k. Gentle on purpose: luck only comes from the skills of
+ * the koi you swim with (about 1.5 for Miracle + Lucky Star + Fortune on a five-star mythic, a bit
+ * more with a fourth luck skill), and even then a legendary stays a few in a thousand and a mythic a
+ * few in ten thousand.
  */
 const LUCK_POW = [0, 0, 0.6, 0.8, 1, 1.1, 1.2];
+/** Weighted rarity roll; `luck` > 1 shifts odds toward rarer koi. */
 export function rollRarity(rng: Rng, luck = 1): Rarity {
   const w = RARITY_WEIGHT.map((x, i) => x * Math.pow(Math.max(1, luck), LUCK_POW[i]));
   const total = w.reduce((a, b) => a + b, 0);

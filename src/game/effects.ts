@@ -1,6 +1,7 @@
 import { mulberry32 } from '../core/math';
 import { getLang } from '../i18n';
 import { onCacheClear, parentsOf, speciesById, type Species } from './koi/catalog';
+import { JA_EFFECTS } from '../i18n/ja-content';
 
 /** Context a passive effect can read to decide its strength. */
 export interface EffectCtx { night: number; rain: number; season: number; still: boolean; surge: boolean }
@@ -125,8 +126,8 @@ export function bonusPool(s: Species): Effect[] {
   return EFFECTS.filter(e => e.tier <= Math.max(1, s.rarity) && !have.has(e.id) && !e.xp);
 }
 
-export const effectName = (e: Effect) => e.name[getLang() === 'fr' ? 1 : 0];
-export const effectDesc = (e: Effect) => e.desc[getLang() === 'fr' ? 1 : 0];
+export const effectName = (e: Effect) => { const l = getLang(); return l === 'ja' ? JA_EFFECTS[e.id]?.[0] ?? e.name[0] : e.name[l === 'fr' ? 1 : 0]; };
+export const effectDesc = (e: Effect) => { const l = getLang(); return l === 'ja' ? JA_EFFECTS[e.id]?.[1] ?? e.desc[0] : e.desc[l === 'fr' ? 1 : 0]; };
 
 /** Number of effects per rarity: none for commons, 2 for legendary, 3 for mythic. */
 const COUNT = [0, 1, 1, 1, 1, 2, 3];
