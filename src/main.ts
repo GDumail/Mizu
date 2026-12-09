@@ -286,10 +286,13 @@ function frame(now: number) {
   // teleport and the building of the floor it lands on, nor the few seconds after
   calmFor = game.building ? 0 : calmFor + dt;
   if (game.playing && !document.hidden && playFor > 8 && calmFor > 4) {
-    slowFor = cost > 13 ? slowFor + dt : 0;
-    fastFor = cost < 5 ? fastFor + dt : 0;
-    if (slowFor > 3 && game.quality > 0) { diag.event('quality', { to: game.quality - 1, cost: Math.round(cost * 10) / 10 }); game.quality--; slowFor = 0; game.resize(); game.render(0); game.particles.cap = game.quality ? 600 : 250; }
-    if (fastFor > 20 && game.quality < 2) { diag.event('quality', { to: game.quality + 1, cost: Math.round(cost * 10) / 10 }); game.quality++; fastFor = 0; game.resize(); game.render(0); game.particles.cap = 600; }
+    // down a step only after five seconds of heavy frames, and to the lowest (30 frames a second) only
+    // when even 60 is out of reach; back up as soon as there is clear headroom for ten seconds (it
+    // used to need frames under 5 ms for 20 s: a fast PC at 7 ms stayed stuck at 30 for good)
+    slowFor = cost > (game.quality === 1 ? 16 : 13) ? slowFor + dt : 0;
+    fastFor = cost < (game.quality === 0 ? 10 : 8) ? fastFor + dt : 0;
+    if (slowFor > 5 && game.quality > 0) { diag.event('quality', { to: game.quality - 1, cost: Math.round(cost * 10) / 10 }); game.quality--; slowFor = 0; game.resize(); game.render(0); game.particles.cap = game.quality ? 600 : 250; }
+    if (fastFor > 10 && game.quality < 2) { diag.event('quality', { to: game.quality + 1, cost: Math.round(cost * 10) / 10 }); game.quality++; fastFor = 0; game.resize(); game.render(0); game.particles.cap = 600; }
   }
   requestAnimationFrame(frame);
 }

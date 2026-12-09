@@ -188,7 +188,8 @@ class GardenPond implements World {
     const loop = (now: number) => {
       // the next frame is asked first: whatever happens in this one, the garden keeps living
       this.raf = requestAnimationFrame(loop);
-      const dt = Math.min(0.05, (now - this.last) / 1000);
+      // the first frame's time can be a little before the moment the loop started: never a negative step
+      const dt = Math.min(0.05, Math.max(0, (now - this.last) / 1000));
       this.last = now;
       try { this.frame(dt); } catch (e) { this.failed(e); }
     };

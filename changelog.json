@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.32.4",
+    "title": "No more getting stuck at 30 frames",
+    "changes": [
+      "Fixed the game staying at 30 frames a second for the rest of a session: after a few heavy frames (biome changes while new ground is generated) it lowered its quality, and only came back up with frames under 5 ms for 20 seconds in a row, which even a very fast PC at 7 ms never reached",
+      "The quality now comes back up after 10 seconds with clear headroom (frames under 8 ms, under 10 ms from the lowest level)",
+      "It goes down only after 5 seconds of heavy frames (3 before), and to the lowest level (30 frames a second) only when even 60 is out of reach",
+      "Fixed the garden's first frame: its clock could step slightly backwards, which made the water's light pattern ask for a frame that doesn't exist (the cause of the garden freezing with a half-drawn background before 1.32.2)",
+      "The water's light pattern now always picks a valid frame, whatever its clock says"
+    ]
+  },
+  {
     "version": "1.32.3",
     "title": "Kelp rising in the garden",
     "changes": [

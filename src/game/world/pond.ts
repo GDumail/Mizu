@@ -305,7 +305,7 @@ export class Caustics {
     };
     // the classic repeating caustic pattern (one layer, crisp)...
     c.globalCompositeOperation = 'source-over';
-    tile(c, this.frames[Math.floor(time * 6) % F], bx, by, T);
+    tile(c, this.frames[((Math.floor(time * 6) % F) + F) % F], bx, by, T); // a clock that went back a little still picks a frame
     // ...lit by a drifting, non-repeating brightness mask = product of two noise fields (built full-screen first:
     // destination-in clears everything outside the drawn image, so it must be one draw)
     const [M, M2] = this.maskCanvases(v.w, v.h);
