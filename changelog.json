@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.29.1",
+    "title": "Calmer garden water, koi with somewhere to go",
+    "changes": [
+      "Removed the drifting cloud-like veil over the garden pond (and the flat tint laid over everything): the water and the koi read clearly",
+      "The garden koi no longer circle endlessly: each picks a spot of the pond, away from the banks and the other koi, swims there at its own pace, sometimes lingers a few seconds, then picks another",
+      "They turn toward where they are going at a calm, steady rate, ease in as they arrive, and look elsewhere if another koi is already there"
+    ]
+  },
+  {
     "version": "1.29.0",
     "title": "A bigger garden, grown-up koi",
     "changes": [

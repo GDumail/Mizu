@@ -8,7 +8,6 @@ import type { Collection } from './collection';
 import { findKoi } from '../save/save';
 import type { KoiGenome } from '../game/koi/genome';
 import { KoiSprite, rasterizeKoi, type View } from '../game/koi/render';
-import { noiseTile } from '../game/world/pond';
 import { cbtn, el, ICONS, tx } from './dom';
 import { KoiDetail, koiCard, swimAction } from './koicard';
 import { aspectFor, MAX_LEVEL, sizeFactor } from '../game/progression';
@@ -18,7 +17,15 @@ export const GARDEN_SIZE = 2;
 /** how long eggs take to hatch, in seconds (by the clock: they ripen even with the game closed) */
 export const HATCH_TIME = 3600;
 
-interface Resident { uid: string; level: number; body: KoiBody; genome: KoiGenome; sprite: KoiSprite; wander: number; seed: number }
+/**
+ * A koi of the garden. It swims from place to place: picks a spot of the pond (away from the banks
+ * and the others), glides there at its own pace, sometimes lingers a while, then picks another.
+ * `dir` is the heading it aims for, turned toward its goal at a calm rate (no endless circling).
+ */
+interface Resident {
+  uid: string; level: number; body: KoiBody; genome: KoiGenome; sprite: KoiSprite;
+  tx: number; ty: number; dir: number; pace: number; rest: number;
+}
 /** a koi's length in the garden pond, before its level (a level-10 koi is 2.5 times longer) */
 const POND_LEN = 24;
 
@@ -33,7 +40,6 @@ class GardenPond {
   onPick?: (uid: string) => void;
   private ctx: CanvasRenderingContext2D;
   private bg: HTMLCanvasElement;
-  private caustic = noiseTile(64, 77, 4, [236, 250, 244], 0.55, 0.72);
   private fish: Resident[] = [];
   private raf = 0;
   private last = 0;
@@ -60,7 +66,7 @@ class GardenPond {
     this.ctx.imageSmoothingEnabled = false;
     this.bg.width = this.bg.height = 0;
     this.bg = this.makeBg();
-    for (const f of this.fish) f.body.place(f.body.x * sx, f.body.y * sy);
+    for (const f of this.fish) { f.body.place(f.body.x * sx, f.body.y * sy); f.tx *= sx; f.ty *= sy; }
   }
 
   /** the koi under the pointer (generous: a finger is wide), or none */
@@ -128,8 +134,27 @@ class GardenPond {
       const side = [0.26, 0.74, 0.5][i % 3];
       const body = new KoiBody(this.W * (side + (Math.random() - 0.5) * 0.08), this.H * (0.35 + 0.3 * Math.random()), Math.random() * TAU, len);
       body.aspect = aspectFor(sizeFactor(level));
-      return { uid, level, body, genome: g, sprite: new KoiSprite('garden'), wander: Math.random() * TAU, seed: i * 31.7 + Math.random() * 100 };
+      const f: Resident = { uid, level, body, genome: g, sprite: new KoiSprite('garden'), tx: body.x, ty: body.y, dir: body.heading, pace: 0.6, rest: 0 };
+      return f;
     });
+  }
+
+  /** a new spot to swim to: inside the banks, a fair way off, not where another koi is */
+  private pickGoal(f: Resident, m: number) {
+    const b = f.body;
+    let best = { x: b.x, y: b.y }, score = -Infinity;
+    for (let i = 0; i < 8; i++) {
+      const x = m + Math.random() * (this.W - 2 * m), y = m + Math.random() * (this.H - 2 * m);
+      const far = Math.hypot(x - b.x, y - b.y);
+      let crowd = Infinity;
+      for (const o of this.fish) if (o !== f) crowd = Math.min(crowd, Math.hypot(x - o.body.x, y - o.body.y), Math.hypot(x - o.tx, y - o.ty));
+      // somewhere a fair way off, rather ahead than behind, away from the others
+      const ahead = Math.cos(Math.atan2(y - b.y, x - b.x) - b.heading);
+      const sc = Math.min(far, Math.min(this.W, this.H) * 0.6) + Math.min(crowd, 80) * 0.8 + ahead * 25;
+      if (sc > score) { score = sc; best = { x, y }; }
+    }
+    f.tx = best.x; f.ty = best.y;
+    f.pace = 0.5 + Math.random() * 0.4;
   }
 
   start() {
@@ -151,13 +176,6 @@ class GardenPond {
     c.globalCompositeOperation = 'source-over';
     c.globalAlpha = 1;
     c.drawImage(this.bg, 0, 0);
-    // light dancing on the bed
-    const T = 128, ox = (this.time * 4) % T, oy = (this.time * 1.6) % T;
-    c.globalAlpha = 0.2;
-    c.globalCompositeOperation = 'screen';
-    for (let y = -T + oy; y < H; y += T) for (let x = -T + ox; x < W; x += T) c.drawImage(this.caustic, Math.round(x), Math.round(y), T, T);
-    c.globalCompositeOperation = 'source-over';
-    c.globalAlpha = 1;
     // eggs: a cluster of translucent amber pearls by the lily pads, glowing as they ripen
     if (this.eggs > 0) {
       const r = mulberry32(7);
@@ -176,20 +194,35 @@ class GardenPond {
     const look = { water: [70, 120, 112] as [number, number, number], depthTint: 0.12, light: 1, time: this.time };
     for (const f of this.fish) {
       const b = f.body;
-      f.wander += (Math.sin(this.time * 0.3 + f.seed) * 0.8 + Math.sin(this.time * 0.11 + f.seed * 2) * 0.6) * dt;
-      let dx = Math.cos(f.wander), dy = Math.sin(f.wander);
-      const m = 22 + b.length * 0.3; // bigger koi turn earlier
-      if (b.x < m) dx += (m - b.x) / m * 2; if (b.x > W - m) dx -= (b.x - W + m) / m * 2;
-      if (b.y < m) dy += (m - b.y) / m * 2; if (b.y > H - m) dy -= (b.y - H + m) / m * 2;
-      // each keeps its own part of the pond: they turn away from each other well before meeting
+      const m = 18 + b.length * 0.35; // bigger koi keep further from the banks
+      const near = Math.hypot(f.tx - b.x, f.ty - b.y);
+      if (f.rest > 0) f.rest -= dt;
+      else if (near < Math.max(10, b.length * 0.5)) {
+        // arrived: sometimes linger a little, then head somewhere new
+        if (Math.random() < 0.45) f.rest = 1.5 + Math.random() * 3.5;
+        this.pickGoal(f, m);
+      }
+      // steer toward the goal, away from the banks and from the others (gently, from a distance)
+      let dx = (f.tx - b.x) / (near || 1), dy = (f.ty - b.y) / (near || 1);
+      const edge = (d: number) => d < m ? (1 - d / m) * 1.6 : 0;
+      dx += edge(b.x) - edge(W - b.x); dy += edge(b.y) - edge(H - b.y);
       for (const o of this.fish) {
         if (o === f) continue;
         const ex = b.x - o.body.x, ey = b.y - o.body.y, d = Math.hypot(ex, ey);
-        const R = 40 + (b.length + o.body.length) * 0.5;
-        if (d < R && d > 0.1) { const k = (1 - d / R) * 2.4; dx += ex / d * k; dy += ey / d * k; }
+        const R = 24 + (b.length + o.body.length) * 0.45;
+        if (d < R && d > 0.1) { const k = (1 - d / R) * 1.4; dx += ex / d * k; dy += ey / d * k; }
+        // the goal is taken by another koi: look elsewhere
+        if (Math.hypot(f.tx - o.body.x, f.ty - o.body.y) < R * 0.6 && f.rest <= 0) this.pickGoal(f, m);
       }
-      f.wander = Math.atan2(dy, dx);
-      b.update(dt, dx * 0.45, dy * 0.45, 16 * (0.7 + b.length / POND_LEN * 0.3), this.time);
+      // the heading turns toward where it wants to go at a calm, steady rate
+      const want = Math.atan2(dy, dx);
+      let diff = want - f.dir;
+      diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+      f.dir += Math.max(-1.1 * dt, Math.min(1.1 * dt, diff));
+      // cruise, ease in near the goal, barely drift while lingering
+      const slow = Math.min(1, near / (b.length * 1.5 + 8));
+      const throttle = f.rest > 0 ? 0.08 : f.pace * (0.35 + 0.65 * slow);
+      b.update(dt, Math.cos(f.dir) * throttle, Math.sin(f.dir) * throttle, 16 * (0.7 + b.length / POND_LEN * 0.3), this.time);
       rasterizeKoi(f.sprite, b, f.genome, view, look);
     }
     for (const f of this.fish) {
@@ -204,9 +237,6 @@ class GardenPond {
       const s = f.sprite;
       if (s.w) c.drawImage(s.canvas, 0, 0, s.w, s.h, s.ox, s.oy, s.w, s.h);
     }
-    // water: a soft veil and a vignette
-    c.fillStyle = 'rgba(64,140,140,0.16)';
-    c.fillRect(0, 0, W, H);
   }
 }
 
