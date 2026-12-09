@@ -3,13 +3,14 @@ import { mulberry32, TAU } from '../core/math';
 import type { Game } from '../game/game';
 import { stillPortrait } from '../game/game';
 import { KoiBody } from '../game/koi/body';
-import { genomeOf, rarityName, setRarityVars, speciesById, speciesName } from '../game/koi/catalog';
+import { genomeOf, speciesById } from '../game/koi/catalog';
 import type { Collection } from './collection';
 import { findKoi } from '../save/save';
 import type { KoiGenome } from '../game/koi/genome';
 import { KoiSprite, rasterizeKoi, type View } from '../game/koi/render';
 import { noiseTile } from '../game/world/pond';
 import { cbtn, el, ICONS, tx } from './dom';
+import { KoiDetail, koiCard, swimAction } from './koicard';
 import { MAX_LEVEL } from '../game/progression';
 import { t } from '../i18n';
 
@@ -173,7 +174,7 @@ export class Garden {
   modal = el('div', 'modal garden');
   private pond = new GardenPond();
   private slots = el('div', 'garden-slots');
-  private slotEls: { b: HTMLButtonElement; cv: HTMLCanvasElement; lv: HTMLElement; uid?: string; level?: number }[] = [];
+  private slotEls: { b: HTMLElement; koi: HTMLElement; uid?: string; key?: string }[] = [];
   private nursery = el('div', 'garden-nursery');
   private msg = el('div', 'gn-msg gn-line dim');
   private needEl = el('div', 'gn-need gn-line dim');
@@ -181,12 +182,13 @@ export class Garden {
   private eggsEl = el('div', 'gn-eggs');
   private eggTime = el('b');
   private eggBar = el('i');
-  /** the last koi born here: its portrait and name; a tap opens its details */
-  private lastEl = el('button', 'gn-last');
-  private lastCv = el('canvas');
-  private lastName = el('b');
-  private lastRar = el('span', 'gl-rar');
+  /** the last koi born here, on the right of its parents */
+  private child = el('div', 'gslot child');
+  private childKoi = el('div', 'gs-koi');
   private lastUid?: string;
+  private lastKey?: string;
+  /** a koi's details open right here, over the garden (not in the collection) */
+  private detail: KoiDetail;
   private timer = 0;
   onClose?: () => void;
 
@@ -198,7 +200,7 @@ export class Garden {
     head.append(tx('menu.garden', 'h2'), close);
     const body = el('div', 'body');
     const hint = tx('garden.hint', 'p', 'garden-hint');
-    for (let i = 0; i < GARDEN_SIZE; i++) this.slotEls.push(this.makeSlot(i));
+    for (let i = 0; i < GARDEN_SIZE; i++) this.slotEls.push(this.makeSlot());
     // nursery: three states stacked in one place, cross-fading (nothing appears or vanishes at once)
     this.breedBtn.append(tx('garden.breed'));
     this.breedBtn.onclick = () => this.lay();
@@ -208,17 +210,14 @@ export class Garden {
     this.eggsEl.append(line, bar);
     this.msg.append(tx('garden.empty'));
     this.nursery.append(this.msg, this.needEl, this.breedBtn, this.eggsEl);
-    this.lastCv.width = this.lastCv.height = 64;
-    const lt = el('span', 'gl-text');
-    lt.append(tx('garden.last', 'span', 'gl-tag'), this.lastName, this.lastRar);
-    this.lastEl.append(this.lastCv, lt);
-    this.lastEl.hidden = true;
-    this.lastEl.onclick = () => { if (this.lastUid) { sound.tap(2); this.collection.peek(this.lastUid); } };
-    // the nursery and the last born share one row (wrapping on narrow phones)
-    const foot = el('div', 'garden-foot');
-    foot.append(this.lastEl, this.nursery);
-    body.append(this.pond.canvas, this.slots, hint, foot);
-    sheet.append(head, body);
+    // the last born, on the right of the two parents, with its little label underneath
+    this.child.append(this.childKoi, tx('garden.last', 'span', 'gs-tag'));
+    this.child.hidden = true;
+    this.slots.appendChild(this.child);
+    this.detail = new KoiDetail(game);
+    this.detail.onFav = () => this.sync();
+    body.append(this.pond.canvas, this.slots, hint, this.nursery);
+    sheet.append(head, body, this.detail.el);
     this.modal.appendChild(sheet);
     this.modal.addEventListener('pointerdown', e => { if (e.target === this.modal) this.close(); });
     parent.appendChild(this.modal);
@@ -237,6 +236,7 @@ export class Garden {
   close() {
     if (!this.isOpen) return;
     if (this.collection.isOpen) this.collection.close();
+    this.detail.close();
     this.modal.classList.remove('on');
     this.pond.stop();
     clearInterval(this.timer);
@@ -244,27 +244,47 @@ export class Garden {
     this.onClose?.();
   }
 
-  private makeSlot(i: number) {
-    const b = el('button', 'gslot');
-    const add = el('span', 'gs-add', ICONS.plus);
-    const koi = el('span', 'gs-koi');
-    const cv = el('canvas');
-    cv.width = cv.height = 64;
-    const lv = el('span', 'gs-lv');
-    const x = el('i', 'gx', '×');
-    x.onclick = e => { e.stopPropagation(); const s = this.slotEls[i]; if (s.uid) { sound.tap(1); this.remove(s.uid); } };
-    koi.append(cv, lv, x);
+  private makeSlot() {
+    const b = el('div', 'gslot');
+    const add = el('button', 'gs-add', ICONS.plus);
+    add.onclick = () => { sound.tap(2); this.openPicker(); };
+    const koi = el('div', 'gs-koi');
     b.append(add, koi);
-    b.onclick = () => {
-      const s = this.slotEls[i];
-      if (!s.uid) { sound.tap(2); this.openPicker(); return; }
-      // a resident just answers the tap with a little springy bounce
-      sound.tap(3);
-      b.animate([{ transform: 'scale(1)' }, { transform: 'scale(.9)', offset: 0.3 }, { transform: 'scale(1.06)', offset: 0.65 }, { transform: 'scale(1)' }],
-        { duration: 460, easing: 'cubic-bezier(.34,1.56,.64,1)' });
-    };
     this.slots.appendChild(b);
-    return { b, cv, lv };
+    return { b, koi };
+  }
+
+  /**
+   * A koi's card in the garden: the collection's own card (portrait, rarity, level, favourite,
+   * "swimming"); a tap opens its details here. `remove`: the parents' little × to send them back.
+   */
+  private card(uid: string, remove: boolean): HTMLElement {
+    const o = findKoi(this.game.save, uid)!;
+    const c = koiCard(this.game, o, () => this.showKoi(uid), () => this.sync());
+    const cv = el('canvas');
+    cv.width = cv.height = Math.max(64, Math.round(110 * (window.devicePixelRatio || 1) / 2));
+    stillPortrait(cv, genomeOf(speciesById(uid)));
+    cv.classList.add('in');
+    c.prepend(cv);
+    if (!remove) return c;
+    const x = el('button', 'gx', '×');
+    x.setAttribute('aria-label', t('menu.close'));
+    x.onclick = e => { e.stopPropagation(); sound.tap(1); this.remove(uid); };
+    const w = el('div', 'gs-card');
+    w.append(c, x);
+    return w;
+  }
+
+  /** what a card shows (a new card is made only when this changes) */
+  private cardKey(uid: string) {
+    const o = findKoi(this.game.save, uid);
+    return o ? `${uid}|${o.level}|${o.fav ? 1 : 0}|${this.game.save.active === uid ? 1 : 0}` : uid;
+  }
+
+  private showKoi(uid: string) {
+    const o = findKoi(this.game.save, uid);
+    if (!o) return;
+    this.detail.show(o, swimAction(this.game, o, () => { this.detail.close(); this.sync(); }));
   }
 
   /** puts the slots, the pond and the nursery in step with the save (animating what changed) */
@@ -274,25 +294,13 @@ export class Garden {
     this.pond.setFish(d.koi);
     this.slotEls.forEach((s, i) => {
       const uid = d.koi[i];
-      // its level (they may have grown since): breeding needs level 10
-      const level = uid ? findKoi(this.game.save, uid)?.level ?? 1 : undefined;
-      if (level !== s.level) {
-        s.level = level;
-        s.lv.textContent = level ? String(level) : '';
-        s.lv.classList.toggle('max', (level ?? 0) >= MAX_LEVEL);
-      }
+      const key = uid ? this.cardKey(uid) : undefined;
+      if (key !== s.key) { s.key = key; s.koi.replaceChildren(...(uid ? [this.card(uid, true)] : [])); }
       if (uid === s.uid) return;
       s.uid = uid;
       const b = s.b;
       b.classList.toggle('full', !!uid);
       b.classList.toggle('still', !animate);
-      if (uid) {
-        const sp = speciesById(uid);
-        setRarityVars(b, sp.rarity);
-        b.dataset.rarity = String(sp.rarity);
-        b.title = rarityName(sp.rarity);
-        stillPortrait(s.cv, genomeOf(sp));
-      } else { b.removeAttribute('title'); delete b.dataset.rarity; }
       if (!animate) requestAnimationFrame(() => requestAnimationFrame(() => b.classList.remove('still')));
     });
     this.updateNursery();
@@ -301,26 +309,23 @@ export class Garden {
 
   /**
    * The last born, from the garden's own record (saves before v1.24 fall back on the newest bred
-   * koi); it appears with a little splash when it hatches while the garden is open.
+   * koi), on the right of its parents; it pops in when it hatches while the garden is open.
    */
   private syncLast(animate: boolean) {
     const save = this.game.save, d = this.data;
     if (!d.last && save.bred) { const ids = Object.keys(save.bred); d.last = ids[ids.length - 1]; }
     const uid = d.last && findKoi(save, d.last) ? d.last : undefined;
-    if (uid === this.lastUid) return;
-    this.lastUid = uid;
-    const b = this.lastEl;
-    if (!uid) { b.hidden = true; return; }
-    const sp = speciesById(uid);
-    setRarityVars(b, sp.rarity);
-    b.dataset.rarity = String(sp.rarity);
-    this.lastName.textContent = speciesName(sp);
-    this.lastRar.textContent = rarityName(sp.rarity);
-    stillPortrait(this.lastCv, genomeOf(sp));
+    const key = uid ? this.cardKey(uid) : undefined;
+    if (key === this.lastKey) return;
+    const isNew = uid !== this.lastUid;
+    this.lastUid = uid; this.lastKey = key;
+    const b = this.child;
+    if (!uid) { b.hidden = true; this.childKoi.replaceChildren(); return; }
+    this.childKoi.replaceChildren(this.card(uid, false));
     const was = b.hidden;
     b.hidden = false;
-    if (animate) b.animate(was
-      ? [{ opacity: 0, transform: 'translateY(14px) scale(.85)' }, { opacity: 1, transform: 'translateY(-3px) scale(1.04)', offset: 0.6 }, { opacity: 1, transform: 'none' }]
+    if (animate && isNew) b.animate(was
+      ? [{ opacity: 0, transform: 'translateX(-14px) scale(.8)' }, { opacity: 1, transform: 'translateX(2px) scale(1.05)', offset: 0.6 }, { opacity: 1, transform: 'none' }]
       : [{ transform: 'scale(1)' }, { transform: 'scale(.92)', offset: 0.3 }, { transform: 'scale(1.06)', offset: 0.65 }, { transform: 'scale(1)' }],
       { duration: 560, easing: 'cubic-bezier(.34,1.56,.64,1)' });
   }

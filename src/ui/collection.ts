@@ -1,24 +1,22 @@
 import { sound } from '../audio/sound';
-import { EFFECT_BY_ID, effectDesc, effectName, effectsOf } from '../game/effects';
-import { renderPortrait, stillPortrait, type Game } from '../game/game';
+import { stillPortrait, type Game } from '../game/game';
 import { genomeOf, RARITIES, rarityOf, setRarityVars, rarityName, speciesById, type Species } from '../game/koi/catalog';
-import { expToNext } from '../game/progression';
-import { findKoi, touchKoi, type OwnedKoi } from '../save/save';
+import { findKoi, type OwnedKoi } from '../save/save';
 import { getLang, onLang, t, tf, type Key } from '../i18n';
 import { cbtn, el, ICONS, tx } from './dom';
+import { KoiDetail, koiCard, STAR, swimAction } from './koicard';
 
 type Sort = 'recent' | 'rarity' | 'level';
 const SORTS: Sort[] = ['recent', 'rarity', 'level'];
 /** rows built beyond each edge of the visible part of the grid */
 const OVERSCAN = 2;
-const STAR = '<svg viewBox="0 0 24 24" class="ico"><path d="M12 3.5l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/></svg>';
 
 /** Collection of befriended koi (unlimited): favourites, rarity filters, sorting, detail sheet. */
 export class Collection {
   modal = el('div', 'modal coll');
   private grid = el('div', 'coll-grid');
   private tabs = el('div', 'coll-tabs');
-  private detail = el('div', 'coll-detail');
+  private detail: KoiDetail;
   private count = el('div', 'coll-count');
   private filter: number | 'fav' | -1 = -1;
   private sort: Sort = 'recent';
@@ -42,6 +40,9 @@ export class Collection {
   onClose?: () => void;
 
   constructor(parent: HTMLElement, private game: Game) {
+    this.detail = new KoiDetail(game);
+    // a star toggled in the detail: the card behind follows
+    this.detail.onFav = () => { const o = this.detailOf; if (!o) return; this.favChanged(o); this.cards.get(o.uid)?.querySelector('.kfav')?.classList.toggle('on', !!o.fav); };
     const sheet = el('div', 'sheet wide coll');
     const head = el('header');
     const close = cbtn(ICONS.close, 'sm', 'close');
@@ -59,7 +60,7 @@ export class Collection {
       requestAnimationFrame(() => { queued = false; this.renderRange(); });
     }, { passive: true });
     addEventListener('resize', () => { if (this.isOpen) this.renderRange(true); });
-    sheet.append(head, body, this.detail);
+    sheet.append(head, body, this.detail.el);
     this.modal.appendChild(sheet);
     this.modal.addEventListener('pointerdown', e => { if (e.target === this.modal) this.close(); });
     parent.appendChild(this.modal);
@@ -78,7 +79,7 @@ export class Collection {
     this.picking = { exclude, done };
     this.modal.parentElement?.appendChild(this.modal); // above the garden
     this.modal.classList.add('picking');
-    this.detail.classList.remove('on');
+    this.detail.close();
     this.body.scrollTop = 0;
     this.build();
     void this.modal.offsetWidth; // the sheet slides in from its resting place
@@ -86,21 +87,9 @@ export class Collection {
     sound.tap(2);
   }
 
-  /** opens one koi's details above the garden (its last born); closing goes back to the garden */
-  peek(uid: string) {
-    const sp = speciesById(uid);
-    if (!findKoi(this.game.save, uid)) return;
-    this.pick([], () => { /* only looking */ });
-    this.peeking = true;
-    this.modal.classList.remove('picking'); // titled as the collection: nothing is being chosen
-    this.showDetail(sp);
-  }
-  private peeking = false;
-
   close() {
     if (!this.isOpen) return;
-    this.peeking = false;
-    this.modal.classList.remove('on'); this.detail.classList.remove('on');
+    this.modal.classList.remove('on'); this.detail.close();
     // once it has faded out, the cards go (and their portraits' memory with them)
     clearTimeout(this.releaseT);
     this.releaseT = window.setTimeout(() => { if (!this.isOpen) this.clearCards(); }, 400);
@@ -395,100 +384,26 @@ export class Collection {
     if (!keep) { for (const cv of this.portraits.values()) cv.width = cv.height = 0; this.portraits.clear(); }
   }
 
-  /** Card = the koi itself: rarity bar on top, favourite star top-left, level badge top-right. */
+  /** Card = the koi itself (see koiCard); its portrait at once if kept, otherwise within the next frames */
   private card(o: OwnedKoi): HTMLElement {
-    const s = speciesById(o.uid);
-    const c = el('div', 'kcard' + (this.game.save.active === s.id ? ' active' : ''));
-    setRarityVars(c, s.rarity);
-    c.dataset.rarity = String(s.rarity);
-    c.dataset.uid = s.id;
-    c.title = rarityName(s.rarity);
-    const fav = el('button', 'kfav' + (o.fav ? ' on' : ''), STAR);
-    fav.setAttribute('aria-label', t(o.fav ? 'coll.unfav' : 'coll.fav'));
-    fav.onclick = e => {
-      e.stopPropagation();
-      o.fav = !o.fav;
-      touchKoi(o);
-      this.favVer++;
-      fav.classList.toggle('on', !!o.fav);
-      fav.classList.remove('pop'); void fav.offsetWidth; fav.classList.add('pop');
-      sound.tap(o.fav ? 4 : 1);
-      this.game.persist();
-      if (this.filter === 'fav' && !o.fav) this.build(true); else this.updateTabs();
-    };
-    c.append(fav, el('span', 'klvl', String(o.level)));
-    // its portrait: at once if kept, otherwise drawn within the next frames
+    const c = koiCard(this.game, o, () => this.showDetail(o), () => this.favChanged(o));
     const n = Math.max(48, Math.round((this.geo.cell * (window.devicePixelRatio || 1)) / 2));
-    if (this.portraits.has(s.id + '|' + n)) this.paint(c); else this.queue.add(c);
-    if (this.game.save.active === s.id) c.append(el('span', 'kswim', `<i></i>${t('coll.now')}`));
-    c.onclick = () => { sound.tap(2); this.showDetail(s); };
+    if (this.portraits.has(o.uid + '|' + n)) this.paint(c); else this.queue.add(c);
     return c;
   }
 
-  private showDetail(s: Species) {
-    const o = findKoi(this.game.save, s.id)!;
-    const d = this.detail;
-    d.innerHTML = '';
-    setRarityVars(d, s.rarity);
-    d.dataset.rarity = String(s.rarity);
-    const back = cbtn(ICONS.close, 'sm', 'back');
-    back.classList.add('dclose');
-    back.onclick = () => { d.classList.remove('on'); sound.tap(1); };
-    const pic = el('div', 'dpic');
-    const cv = el('canvas'); cv.width = cv.height = Math.max(64, Math.round((96 * (window.devicePixelRatio || 1)) / 2));
-    pic.appendChild(cv);
-    const g = genomeOf(s);
-    const t0 = performance.now();
-    let last = -1;
-    const anim = () => {
-      if (!d.classList.contains('on')) return;
-      const now = performance.now();
-      if (now - last > 80) { last = now; renderPortrait(cv, g, (now - t0) / 1000); }
-      requestAnimationFrame(anim);
-    };
-    const info = el('div', 'dinfo');
-    info.append(
-      el('div', 'dname', rarityName(s.rarity)),
-      el('div', 'dlvl', o.level >= 10 ? `${t('hud.level')} 10 · MAX` : `${t('hud.level')} ${o.level} · ${Math.round((o.exp / expToNext(o.level)) * 100)}% ${t('hud.exp')}`),
-    );
-    const fx = el('div', 'dfx');
-    const bonus = o.bonus ? EFFECT_BY_ID.get(o.bonus) : undefined;
-    const effects = bonus ? [...effectsOf(s), bonus] : effectsOf(s);
-    if (!effects.length) fx.append(el('div', 'fx none', t('coll.noEffect')));
-    for (const e of effects) {
-      const row = el('div', 'fx' + (e === bonus ? ' bonus' : ''));
-      // tags first (Lv.10 for the level-10 skill, then Active / Passive), then the skill name
-      if (e === bonus) row.append(el('span', 'fx-kind b', t('coll.bonus')));
-      row.append(el('span', 'fx-kind ' + (e.active ? 'a' : 'p'), e.active ? t('coll.active') : t('coll.passive')), el('b', '', effectName(e)), el('span', 'fx-desc', effectDesc(e) + (e.active ? tf('coll.cd', { s: e.active.cd }) : '')));
-      fx.appendChild(row);
-    }
-    const isActive = this.game.save.active === s.id;
-    // favourite: a plain star icon next to the close button (outline = no, filled = yes)
-    const fav = el('button', 'dfavicon' + (o.fav ? ' on' : ''), STAR);
-    fav.setAttribute('aria-label', t(o.fav ? 'coll.unfav' : 'coll.fav'));
-    fav.onclick = () => {
-      o.fav = !o.fav;
-      touchKoi(o);
-      this.favVer++;
-      fav.classList.toggle('on', !!o.fav);
-      fav.setAttribute('aria-label', t(o.fav ? 'coll.unfav' : 'coll.fav'));
-      fav.classList.remove('pop'); void fav.offsetWidth; fav.classList.add('pop');
-      sound.tap(o.fav ? 4 : 1);
-      this.game.persist();
-      this.build();
-    };
-    const swim = el('button', 'pill go');
-    const picking = this.picking;
-    if (picking && !this.peeking) {
-      swim.textContent = t('garden.add');
-      swim.onclick = () => { this.close(); picking.done(s.id); };
-    } else {
-      swim.textContent = isActive ? t('coll.swimming') : t('coll.swim');
-      swim.disabled = isActive;
-      swim.onclick = () => { this.game.setActive(s.id); this.game.persist(); sound.chime(true); this.close(); };
-    }
-    d.append(back, fav, pic, info, fx, swim);
-    d.classList.add('on');
-    anim();
+  private favChanged(o: OwnedKoi) {
+    this.favVer++;
+    if (this.filter === 'fav' && !o.fav) this.build(true); else this.updateTabs();
   }
+
+  private showDetail(o: OwnedKoi) {
+    const picking = this.picking;
+    this.detailOf = o;
+    this.detail.show(o, picking
+      ? { label: t('garden.add'), run: () => { this.close(); picking.done(o.uid); } }
+      : swimAction(this.game, o, () => this.close()));
+  }
+  private detailOf?: OwnedKoi;
+
 }

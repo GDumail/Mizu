@@ -1,5 +1,18 @@
 [
   {
+    "version": "1.27.0",
+    "title": "Collection cards in the garden",
+    "changes": [
+      "The two garden residents now use the collection's own cards: portrait, rarity bar and glow, favourite star, level badge and the \"Swimming\" pill",
+      "The last born now sits on the right of its two parents, on a collection card too, set apart by a soft line with a small \"Last born\" label underneath",
+      "Tapping any of the three koi (either parent or the last born) opens its details right inside the garden (skills, level, favourite, swim with it), without opening the collection",
+      "Swimming with a koi from the garden closes its details and moves the \"Swimming\" pill onto its card; the garden stays open",
+      "The parents keep their little × to leave the garden, now on the card's corner",
+      "The collection's card and detail sheet are now one shared component used by both the collection and the garden",
+      "Removed the old wide \"Last born\" card from under the nursery"
+    ]
+  },
+  {
     "version": "1.26.1",
     "title": "The first sound respects your volumes",
     "changes": [

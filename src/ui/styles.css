@@ -38,8 +38,7 @@ html:lang(ja) { --font: 'Montserrat Variable', 'Montserrat', 'Hiragino Sans', 'H
 html:lang(ja), html:lang(ja) body { font-style: normal; line-break: strict; word-break: normal; overflow-wrap: anywhere; }
 html:lang(ja) .title h1 { font-style: italic; }
 /* kanji need more room than capitals: the tiny spaced-out labels grow a little and lose their tracking */
-html:lang(ja) .tag, html:lang(ja) .fx-kind, html:lang(ja) .cap-top, html:lang(ja) .kswim, html:lang(ja) .gn-last .gl-tag { font-size: 11px; letter-spacing: .04em; }
-html:lang(ja) .drarity, html:lang(ja) .foot, html:lang(ja) .cap-tags { letter-spacing: .04em; }
+html:lang(ja) .tag, html:lang(ja) .fx-kind, html:lang(ja) .cap-top, html:lang(ja) .kswim, html:lang(ja) html:lang(ja) .drarity, html:lang(ja) .foot, html:lang(ja) .cap-tags { letter-spacing: .04em; }
 html:lang(ja) .stat span, html:lang(ja) .act-label { font-size: 12px; }
 #game { position: fixed; left: 0; top: 0; image-rendering: pixelated; image-rendering: crisp-edges; touch-action: none; opacity: 0; transition: opacity .8s ease; }
 #game.ready { opacity: 1; }
@@ -589,22 +588,25 @@ button { font: inherit; color: inherit; }
 /* ---------- the personal garden ---------- */
 .garden .body { display: flex; flex-direction: column; gap: 12px; }
 .garden-pond { width: 100%; aspect-ratio: 200 / 124; image-rendering: pixelated; border-radius: 16px; box-shadow: inset 0 0 0 2px rgba(255,255,255,.5), 0 6px 18px rgba(20,40,48,.25); background: #3d7c74; }
-.garden-slots { display: flex; justify-content: center; gap: clamp(28px, 12vw, 80px); }
-.gslot { position: relative; width: clamp(72px, 22vw, 104px); aspect-ratio: 1; border-radius: 16px; padding: 0; cursor: pointer; border: 0; background: transparent; }
-/* both faces of a slot live in it at once: the empty one and the koi, cross-fading with a spring */
+.garden-slots { --gs: clamp(78px, 22vw, 116px); display: flex; justify-content: center; align-items: flex-start; gap: clamp(14px, 4vw, 34px); padding: 8px 8px 20px; }
+.gslot { position: relative; width: var(--gs); aspect-ratio: 1; flex: none; }
 .gslot .gs-add, .gslot .gs-koi { position: absolute; inset: 0; border-radius: 16px; transition: opacity .3s ease, transform .5s cubic-bezier(.34,1.56,.64,1); }
-.gslot .gs-add { display: grid; place-items: center; background: rgba(255,255,255,.55); border: 2px dashed rgba(60,90,96,.35); color: var(--ink-2); }
+.gslot .gs-add { display: grid; place-items: center; padding: 0; cursor: pointer; background: rgba(255,255,255,.55); border: 2px dashed rgba(60,90,96,.35); color: var(--ink-2); }
 .gslot .gs-add .ico { width: 42%; height: 42%; }
-.gslot .gs-koi { background: linear-gradient(#fff, #fff) padding-box, var(--rg, linear-gradient(#cfd9d8, #cfd9d8)) border-box; border: 3px solid transparent; opacity: 0; transform: scale(.6) rotate(-8deg); pointer-events: none; }
+.gslot .gs-add:active { transform: scale(.94); }
+.gslot .gs-koi { opacity: 0; transform: scale(.6) rotate(-8deg); pointer-events: none; }
 .gslot.full .gs-add { opacity: 0; transform: scale(.7) rotate(8deg); pointer-events: none; }
-.gslot.full .gs-koi { opacity: 1; transform: none; pointer-events: auto; }
+.gslot.full .gs-koi, .gslot.child .gs-koi { opacity: 1; transform: none; pointer-events: auto; }
 .gslot.still .gs-add, .gslot.still .gs-koi { transition: none; }
-.gslot canvas { width: 100%; height: 100%; border-radius: 12px; image-rendering: pixelated; display: block; }
-.gslot .gx { position: absolute; top: -7px; right: -7px; width: 22px; height: 22px; border-radius: 50%; background: #fff; color: var(--ink-2); font-style: normal; font-weight: 800; font-size: 14px; line-height: 22px; text-align: center; box-shadow: var(--shadow); transition: transform .3s cubic-bezier(.34,1.56,.64,1); }
+.gslot .gs-card { position: absolute; inset: 0; }
+.gslot .kcard { position: absolute; inset: 0; aspect-ratio: auto; }
+.gslot .gx { position: absolute; top: -9px; right: -9px; z-index: 4; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; cursor: pointer; background: #fff; color: var(--ink-2); font: 800 15px/24px var(--font); font-style: normal; text-align: center; box-shadow: var(--shadow); transition: transform .3s cubic-bezier(.34,1.56,.64,1); }
 .gslot .gx:hover { transform: scale(1.15); }
-.gslot .gs-lv { position: absolute; left: 50%; bottom: -9px; transform: translateX(-50%); min-width: 22px; height: 20px; padding: 0 7px; border-radius: 10px; background: #fff; color: var(--ink-2); font-size: 11px; font-weight: 800; line-height: 20px; text-align: center; box-shadow: var(--shadow); transition: background .4s ease, color .4s ease; }
-.gslot .gs-lv:empty { display: none; }
-.gslot .gs-lv.max { background: var(--rg, linear-gradient(135deg, #ffb36b, #ff7fa7)); color: #fff; }
+/* the last born: on the right of its parents, a soft line between them, its label underneath */
+.gslot.child { margin-left: clamp(4px, 2vw, 18px); }
+.gslot.child[hidden] { display: none; }
+.gslot.child::before { content: ''; position: absolute; left: calc(-1 * clamp(9px, 3vw, 26px)); top: 18%; bottom: 18%; width: 2px; border-radius: 2px; background: rgba(60,90,96,.18); }
+.gslot.child .gs-tag { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 6px; white-space: nowrap; font-size: 9px; letter-spacing: .14em; text-transform: uppercase; font-weight: 800; color: var(--ink-3); }
 .garden-hint { margin: 0; font-size: 13px; color: var(--ink-2); text-align: center; }
 /* nursery: message, button and eggs share one cell and cross-fade, so nothing pops in or out */
 .garden-nursery { min-height: 52px; display: grid; place-items: center; }
@@ -617,18 +619,6 @@ button { font: inherit; color: inherit; }
 .gn-bar i { display: block; height: 100%; background: linear-gradient(90deg, #ffb36b, #ff7fa7); transform-origin: left center; transform: scaleX(0); transition: transform .5s ease; }
 .gn-breed { font-weight: 800; padding: 10px 22px; background: linear-gradient(135deg, #ff9a6b, #ff6f9f); color: #fff; border: 0; border-radius: 999px; box-shadow: 0 6px 16px rgba(255,110,140,.35); cursor: pointer; }
 .garden-nursery[data-state="breed"] > .gn-breed:active { transform: scale(.94); }
-.garden-foot { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 12px 18px; }
-.garden-foot .garden-nursery { flex: 1 1 220px; max-width: 360px; }
-.gn-last { display: flex; align-items: center; gap: 12px; padding: 8px 18px 8px 8px; border: 3px solid transparent; border-radius: 18px; cursor: pointer;
-  background: linear-gradient(#fff, #fff) padding-box, var(--rg, linear-gradient(#cfd9d8, #cfd9d8)) border-box; box-shadow: var(--shadow); font: inherit; color: var(--ink);
-  transition: transform .3s cubic-bezier(.34,1.56,.64,1); }
-.gn-last[hidden] { display: none; }
-.gn-last:active { transform: scale(.95); }
-.gn-last canvas { width: 52px; height: 52px; border-radius: 12px; image-rendering: pixelated; flex: none; }
-.gn-last .gl-text { display: flex; flex-direction: column; align-items: flex-start; text-align: left; min-width: 0; line-height: 1.25; }
-.gn-last .gl-tag { font-size: 9px; letter-spacing: .14em; text-transform: uppercase; font-weight: 800; color: var(--ink-3); }
-.gn-last b { font-size: 15px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 52vw; }
-.gn-last .gl-rar { font-size: 12px; color: var(--ink-2); }
 /* the collection as a picker for the garden: its own title */
 .coll .ct-pick, .coll.picking .ct-coll { display: none; }
 .coll.picking .ct-pick { display: block; }
