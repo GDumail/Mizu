@@ -22,9 +22,8 @@ import { NightLife } from '../game/world/nightlife';
 import { Fauna } from '../game/world/fauna';
 import { Particles } from '../game/particles';
 import { paintVignette, renderWorld, WaterField, type World } from '../game/scene';
-import type { Key } from '../i18n';
 import { aspectFor, BASE_LEN, MAX_LEVEL, sizeFactor } from '../game/progression';
-import { t } from '../i18n';
+import { getLang, onLang, t, type Key } from '../i18n';
 import { diag } from '../core/diag';
 
 export const GARDEN_SIZE = 2;
@@ -261,7 +260,8 @@ class GardenPond implements World {
       env, time: this.time, dt, floorW: this.floorW, causticT: this.causticT,
       player: lead, others: bodies.slice(1),
       fauna: {
-        player: lead, koi: bodies,
+        // every koi here makes the frogs leap (each one turns the pad it swims under see-through)
+        player: lead, koi: bodies, scare: bodies,
         plop: () => {}, startle: () => {}, swish: () => {},
         cutKoi: cc => { for (const { sprite: s } of this.fish) if (s.w) cc.drawImage(s.canvas, 0, 0, s.w, s.h, s.ox, s.oy, s.w, s.h); },
       },
@@ -370,6 +370,8 @@ export class Garden {
     this.pond.onPick = uid => { sound.tap(2); this.showKoi(uid); };
     this.pond.env = game.env;
     diag.root('garden', this.pond);
+    // a new language: the biome's name, the cards and the nursery follow at once
+    onLang(() => { if (this.isOpen) { this.syncBiome(); this.sync(false); } });
     body.append(wrap, this.slots, this.nursery);
     sheet.append(head, body, this.biomeMenu, this.detail.el);
     this.modal.appendChild(sheet);
@@ -489,10 +491,10 @@ export class Garden {
     return w;
   }
 
-  /** what a card shows (a new card is made only when this changes) */
+  /** what a card shows, in which language (a new card is made only when this changes) */
   private cardKey(uid: string) {
     const o = findKoi(this.game.save, uid);
-    return o ? `${uid}|${o.level}|${o.fav ? 1 : 0}|${this.game.save.active === uid ? 1 : 0}` : uid;
+    return o ? `${uid}|${o.level}|${o.fav ? 1 : 0}|${this.game.save.active === uid ? 1 : 0}|${getLang()}` : uid;
   }
 
   private showKoi(uid: string) {

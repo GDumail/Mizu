@@ -163,7 +163,7 @@ export function renderWorld(ctx: CanvasRenderingContext2D, v: View, W: World, p:
   W.lilies.draw(ctx, v, env, time, dt, p.padHide);
   diag.lap('lilies');
   // the frogs sit on the pads as drawn this frame (last frame's spots lag a pixel behind as the view moves: they shook)
-  fc.pads = W.lilies.lastDraws.map(d => ({ x: d.x + d.s.width / 2, y: d.y + d.s.height / 2, r: d.r, id: d.id, kind: d.kind }));
+  fc.pads = W.lilies.lastDraws.map(d => ({ x: d.x + d.s.width / 2, y: d.y + d.s.height / 2, r: d.r, id: d.id, kind: d.kind, vis: d.vis, a: d.a }));
   W.fauna.drawPads(ctx, fc);
   W.fauna.drawSky(ctx, fc);
   diag.lap('faunaSky');

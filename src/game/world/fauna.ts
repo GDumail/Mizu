@@ -27,7 +27,10 @@ interface Jelly { x: number; y: number; r: number; ph: number; h: number; fade: 
 export interface FaunaCtx {
   v: View; env: Environment; time: number; dt: number;
   player: KoiBody; koi: KoiBody[]; surface: Surface;
-  pads: { x: number; y: number; r: number; id: number; kind: number }[];
+  /** the pads as drawn this frame: `vis` how much of it is there, `a` its opacity (lower while a koi is under it) */
+  pads: { x: number; y: number; r: number; id: number; kind: number; vis?: number; a?: number }[];
+  /** the koi that make frogs leap off their pads (the player's koi when not given) */
+  scare?: KoiBody[];
   plop: () => void;
   /** koi around (x, y) within r scatter for a moment */
   startle: (x: number, y: number, r: number) => void;
@@ -299,7 +302,7 @@ export class Fauna {
   drawPads(ctx: CanvasRenderingContext2D, c: FaunaCtx) {
     const { v, env, dt } = c;
     const season = seasonal(env, [1, 1, 0.6, 0]);
-    const px = this.sx(v, c.player.x), py = this.sy(v, c.player.y);
+    const scare = (c.scare ?? [c.player]).map(k => ({ x: this.sx(v, k.x), y: this.sy(v, k.y), len: k.length }));
     const L = this.L;
     L.resize(v.w, v.h);
     L.clear();
@@ -310,10 +313,17 @@ export class Fauna {
       let f = this.frogs.get(p.id);
       if (!f) { f = { state: 0, t: 0, x: 0, y: 0, tx: 0, ty: 0, face: hash2(p.id, 1, 631) * TAU, back: 0 }; this.frogs.set(p.id, f); }
       f.t += dt;
+      // the nearest koi that frightens frogs
+      let qx = 0, qy = 0, ql = 0, qd = Infinity;
+      for (const k of scare) { const d = Math.hypot(k.x - cx, k.y - cy); if (d < qd) { qd = d; qx = k.x; qy = k.y; ql = k.len; } }
+      const vis = p.vis ?? 1;
+      // a pad that is barely there (where pads thin out) carries no frog: it would sit on the water
+      if (f.state === 0 && vis < 0.8) continue;
       if (f.state === 0) {
         f.x = cx + Math.cos(f.face + 2) * p.r * 0.25; f.y = cy + Math.sin(f.face + 2) * p.r * 0.25;
-        if (Math.hypot(px - f.x, py - f.y) < p.r + c.player.length * 0.4 + 16) {
-          const a = Math.atan2(f.y - py, f.x - px);
+        // a koi comes close, or one is already under the pad (it turned see-through): the frog leaps
+        if (Math.hypot(qx - f.x, qy - f.y) < p.r + ql * 0.4 + 16 || (p.a ?? vis) < vis * 0.7) {
+          const a = qd < Infinity ? Math.atan2(f.y - qy, f.x - qx) : f.face;
           f.state = 1; f.t = 0; f.face = a;
           f.tx = f.x + Math.cos(a) * (p.r + 14); f.ty = f.y + Math.sin(a) * (p.r + 14);
         }
@@ -324,7 +334,7 @@ export class Fauna {
         c.surface.ripple(wx, wy, 7, 1, 1.4);
         c.surface.bubble(wx, wy, 3, 2);
         c.plop();
-      } else if (f.state === 2 && f.t > f.back && Math.hypot(px - cx, py - cy) > p.r + 60) { f.state = 0; f.t = 0; f.face = Math.random() * TAU; }
+      } else if (f.state === 2 && f.t > f.back && qd > p.r + 60 && (p.a ?? vis) >= vis * 0.9) { f.state = 0; f.t = 0; f.face = Math.random() * TAU; }
       if (f.state === 2) continue;
       any = true;
       let x = f.x, y = f.y, s = 1;

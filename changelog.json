@@ -1,5 +1,19 @@
 [
   {
+    "version": "1.32.7",
+    "title": "Every word in its language, frogs on their pads",
+    "changes": [
+      "Checked the whole language system: all three dictionaries (English, French, Japanese) have every text, with matching placeholders, and every skill, epithet and rare koi name has its Japanese version",
+      "French: the auto play message (\"Auto play on/off\") was still in English; it now reads \"Jeu automatique activé / désactivé\"",
+      "My Garden: the koi cards (parents and last born) are now remade when the language changes, instead of keeping the language they were first shown in",
+      "My Garden: the biome's name, the cards and the nursery switch language at once if it changes while the garden is open",
+      "The EXP gained on a new koi's card now goes through the dictionary like every other text",
+      "Wallpaper Engine: the wallpaper's own settings panel now has Japanese too (it had English and French only)",
+      "My Garden: a frog no longer seems to float on the water. Any koi of the garden swimming under a pad turns it see-through, but only the first one used to make the frogs leap, so a frog could stay sitting on a pad you could see through; now every koi in the garden makes them leap",
+      "Frogs, everywhere: a frog leaps into the water when its pad turns see-through with a koi under it, and never sits on a pad that is only faintly drawn (where pads thin out)"
+    ]
+  },
+  {
     "version": "1.32.6",
     "title": "Ability names follow the language",
     "changes": [

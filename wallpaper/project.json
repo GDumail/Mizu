@@ -149,6 +149,25 @@
         "ui_mizu_fps_we": "Réglage de Wallpaper Engine",
         "ui_mizu_fps_30": "30 (plus léger)",
         "ui_mizu_fps_60": "60 (plus fluide)"
+      },
+      "ja-jp": {
+        "ui_mizu_control": "鯉",
+        "ui_mizu_control_both": "自由に泳ぎ、マウスについてくる",
+        "ui_mizu_control_auto": "自由に泳ぐ",
+        "ui_mizu_control_mouse": "マウスについてくる",
+        "ui_mizu_ui": "ゲーム画面の表示",
+        "ui_mizu_cycle": "サイクル",
+        "ui_mizu_music": "音楽の音量",
+        "ui_mizu_ambience": "環境音の音量",
+        "ui_mizu_sfx": "効果音の音量",
+        "ui_mizu_collection": "池の上のボタン（オート・庭・コレクション・設定）",
+        "ui_mizu_musicon": "音楽",
+        "ui_mizu_soundon": "サウンド（環境音・効果音）",
+        "ui_mizu_savecode": "セーブデータの読み込み：ゲームの設定でコピーしたコードを貼り付けてください",
+        "ui_mizu_fps": "フレームレート",
+        "ui_mizu_fps_we": "Wallpaper Engine の設定に従う",
+        "ui_mizu_fps_30": "30（軽め）",
+        "ui_mizu_fps_60": "60（なめらか）"
       }
     }
   },

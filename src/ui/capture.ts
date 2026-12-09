@@ -35,7 +35,7 @@ export class CaptureCard {
     const txt = el('div', 'txt');
     const small = el('div', 'small');
     if (e.born) small.append(el('span', 'up', t('garden.born')));
-    else small.append(el('span', '', e.isNew ? t('capture.new') : t('capture.dupe')), el('span', 'dot', '·'), el('span', '', `+${e.exp} EXP`));
+    else small.append(el('span', '', e.isNew ? t('capture.new') : t('capture.dupe')), el('span', 'dot', '·'), el('span', '', `+${e.exp} ${t('hud.exp')}`));
     if (e.levelsGained) small.append(el('span', 'dot', '·'), el('span', 'up', `${t('capture.levelUp')} ${t('hud.level')} ${e.level}`));
     txt.append(small, el('div', 'big', rarityName(s.rarity)));
     const pic = el('div', 'cap-pic');

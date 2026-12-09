@@ -518,7 +518,7 @@ export class LilyPads {
   private chunkPads = new Map<string, Pad[]>();
   private fade = new Map<number, number>();
   /** pads drawn last frame (sprite and position), so reflections can avoid them */
-  lastDraws: { s: HTMLCanvasElement; x: number; y: number; r: number; id: number; kind: number }[] = [];
+  lastDraws: { s: HTMLCanvasElement; x: number; y: number; r: number; id: number; kind: number; vis: number; a: number }[] = [];
 
   private padsFor(cx: number, cy: number): Pad[] {
     const key = cx + ',' + cy;
