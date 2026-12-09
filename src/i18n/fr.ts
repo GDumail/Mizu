@@ -115,6 +115,7 @@ export const fr: Record<Key, string> = {
   'garden.eggs': 'Éclosion dans',
   'garden.born': 'Née dans ton jardin',
   'garden.last': 'Dernière-née',
+  'garden.noAdult': 'Aucune koi niveau 10 pour l’instant : seules les koi niveau 10 peuvent rejoindre le jardin.',
   'garden.need': 'Les deux koi doivent être niveau 10 pour pondre',
   'jet.small': 'Porté par l’eau',
   'jet.big': 'Courant porteur',

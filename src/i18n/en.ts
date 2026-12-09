@@ -113,6 +113,7 @@ export const en = {
   'garden.eggs': 'The eggs hatch in',
   'garden.born': 'Born in your garden',
   'garden.last': 'Last born',
+  'garden.noAdult': 'No level-10 koi yet: only level-10 koi can join the garden.',
   'garden.need': 'Both koi must be level 10 to lay eggs',
   'jet.small': 'Carried by the water',
   'jet.big': 'Carrier current',

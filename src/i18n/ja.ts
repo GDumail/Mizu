@@ -116,6 +116,7 @@ export const ja: Record<Key, string> = {
   'garden.eggs': 'ふ化まで',
   'garden.born': '庭で生まれました',
   'garden.last': '末っ子',
+  'garden.noAdult': 'Lv.10の鯉はまだいません。庭に入れられるのは、Lv.10の鯉だけです。',
   'garden.need': '卵を産むには、2匹ともLv.10になる必要があります',
   'jet.small': '流れに乗って',
   'jet.big': '大きな流れ',

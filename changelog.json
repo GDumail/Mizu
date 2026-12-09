@@ -1,5 +1,15 @@
 [
   {
+    "version": "1.28.0",
+    "title": "Only grown-ups join the garden",
+    "changes": [
+      "Choosing a garden resident now only offers level-10 koi: lower-level koi no longer appear in the selection",
+      "The rarity and favourite tabs and the koi count in the selection count level-10 koi only",
+      "With no level-10 koi yet, the selection says so: \"No level-10 koi yet: only level-10 koi can join the garden.\" (English, French and Japanese)",
+      "The regular Collection still shows every koi"
+    ]
+  },
+  {
     "version": "1.27.0",
     "title": "Collection cards in the garden",
     "changes": [

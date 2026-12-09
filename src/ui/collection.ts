@@ -2,6 +2,7 @@ import { sound } from '../audio/sound';
 import { stillPortrait, type Game } from '../game/game';
 import { genomeOf, RARITIES, rarityOf, setRarityVars, rarityName, speciesById, type Species } from '../game/koi/catalog';
 import { findKoi, type OwnedKoi } from '../save/save';
+import { MAX_LEVEL } from '../game/progression';
 import { getLang, onLang, t, tf, type Key } from '../i18n';
 import { cbtn, el, ICONS, tx } from './dom';
 import { KoiDetail, koiCard, STAR, swimAction } from './koicard';
@@ -159,14 +160,21 @@ export class Collection {
   }
 
   /** how many koi of each rarity, and favourites (one pass, kept until the collection changes) */
-  private counts = { n: -1, ver: -1, r: [0, 0, 0, 0, 0, 0, 0], fav: 0 };
+  private counts = { n: -1, ver: -1, adult: false, r: [0, 0, 0, 0, 0, 0, 0], fav: 0, all: 0 };
   private favVer = 0;
+  /** choosing a garden resident: only level-10 koi can breed, so only they are offered */
+  private get adultsOnly() { return !!this.picking; }
   private tally() {
-    const all = this.game.save.koi, c = this.counts;
-    if (c.n === all.length && c.ver === this.favVer) return c;
-    c.r = [0, 0, 0, 0, 0, 0, 0]; c.fav = 0;
-    for (let i = 0; i < all.length; i++) { const k = all[i]; c.r[rarityOf(k.uid)]++; if (k.fav) c.fav++; }
-    c.n = all.length; c.ver = this.favVer;
+    const all = this.game.save.koi, c = this.counts, adult = this.adultsOnly;
+    if (c.n === all.length && c.ver === this.favVer && c.adult === adult) return c;
+    c.r = [0, 0, 0, 0, 0, 0, 0]; c.fav = 0; c.all = 0;
+    for (let i = 0; i < all.length; i++) {
+      const k = all[i];
+      if (adult && k.level < MAX_LEVEL) continue;
+      c.r[rarityOf(k.uid)]++; c.all++;
+      if (k.fav) c.fav++;
+    }
+    c.n = all.length; c.ver = this.favVer; c.adult = adult;
     return c;
   }
 
@@ -189,9 +197,9 @@ export class Collection {
    */
   private build(animate = false) {
     const all = this.game.save.koi;
-    this.count.textContent = tf('coll.count', { n: all.length.toLocaleString(getLang()) });
     this.buildTabs();
     this.updateTabs();
+    this.count.textContent = tf('coll.count', { n: this.tally().all.toLocaleString(getLang()) });
 
     this.list = this.order(all);
 
@@ -200,7 +208,8 @@ export class Collection {
     const leaving: HTMLElement[] = [];
     // a card shown now leaves if its koi no longer passes the filter (checked for those cards only)
     const f = this.filter;
-    const stays = (uid: string) => { const k = findKoi(this.game.save, uid); return !!k && (f === -1 || (f === 'fav' ? !!k.fav : rarityOf(uid) === f)); };
+    const adult = this.adultsOnly;
+    const stays = (uid: string) => { const k = findKoi(this.game.save, uid); return !!k && (!adult || k.level >= MAX_LEVEL) && (f === -1 || (f === 'fav' ? !!k.fav : rarityOf(uid) === f)); };
     if (animate) {
       for (const c of Array.from(this.grid.querySelectorAll<HTMLElement>('.kcard'))) {
         const r = c.getBoundingClientRect();
@@ -226,7 +235,7 @@ export class Collection {
     const list = this.list;
     if (!list.length) {
       this.grid.style.height = '';
-      const empty = el('div', 'coll-empty', t(this.filter === 'fav' ? 'coll.emptyFav' : 'coll.empty'));
+      const empty = el('div', 'coll-empty', t(this.adultsOnly && !this.tally().all ? 'garden.noAdult' : this.filter === 'fav' ? 'coll.emptyFav' : 'coll.empty'));
       this.grid.appendChild(empty);
       if (animate) empty.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'ease-out' });
       return;
@@ -256,7 +265,8 @@ export class Collection {
    */
   private order(all: OwnedKoi[]): OwnedKoi[] {
     const f = this.filter, ex = this.picking ? new Set(this.picking.exclude) : null, active = this.game.save.active;
-    const keep = (k: OwnedKoi) => (f === -1 || (f === 'fav' ? !!k.fav : rarityOf(k.uid) === f)) && !(ex && ex.has(k.uid));
+    const adult = this.adultsOnly;
+    const keep = (k: OwnedKoi) => (!adult || k.level >= MAX_LEVEL) && (f === -1 || (f === 'fav' ? !!k.fav : rarityOf(k.uid) === f)) && !(ex && ex.has(k.uid));
     let lead: OwnedKoi | undefined;
     const out: OwnedKoi[] = [];
     if (this.sort === 'recent') {
