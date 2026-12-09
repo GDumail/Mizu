@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.32.8",
+    "title": "The pond never stops",
+    "changes": [
+      "Fixed the game stopping for good after hours of play: in a dense lotus field seen from far out (a grown koi) on a wide screen, one frame needed more lily pad sprites than their cache keeps (700), so the cache freed sprites that frame had already picked, and drawing one of them (its shadow) threw an error",
+      "The lily pad cache is now trimmed only once the frame's pads are drawn, and never below the number of sprites that frame used",
+      "The game loop asks for its next frame before drawing the current one and catches any error: a single bad frame is noted once in the journal (with where it happened) and the pond keeps going, instead of freezing until the game is reloaded"
+    ]
+  },
+  {
     "version": "1.32.7",
     "title": "Every word in its language, frogs on their pads",
     "changes": [

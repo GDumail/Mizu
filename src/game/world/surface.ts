@@ -706,17 +706,25 @@ export class LilyPads {
     return cv;
   }
 
-  /**
-   * Keeps a new sprite; past the limit, the ones unused for longest go, and their memory (and their
-   * shadow's) is handed back at once. Emptying the whole cache instead redrew every pad on screen into
-   * new canvases, thousands an hour, and after hours of play the pond slowed down.
-   */
+  /** keeps a new sprite (the cache is trimmed once the frame's pads are drawn: see `trim`) */
   private remember(key: string, cv: HTMLCanvasElement) {
     this.cache.set(key, cv);
     diag.load('pad', this.seenIds.has(key.slice(0, key.indexOf('|'))) ? 'redraw' : 'view', { k: key, s: cv.width, n: this.cache.size });
     this.seenIds.add(key.slice(0, key.indexOf('|')));
     if (this.seenIds.size > 5000) this.seenIds.clear();
-    while (this.cache.size > LilyPads.KEEP) {
+  }
+
+  /**
+   * Past the limit, the sprites unused for longest go, and their memory (and their shadow's) is
+   * handed back at once. Emptying the whole cache instead redrew every pad on screen into new
+   * canvases, thousands an hour, and after hours of play the pond slowed down. Only done after the
+   * frame's pads are drawn, and never below the number this frame used (they are the most recent):
+   * a dense lotus field seen from far out on a wide screen needs more than the limit, and sprites
+   * freed in the middle of the frame were then drawn empty, which stopped the game.
+   */
+  private trim(used: number) {
+    const keep = Math.max(LilyPads.KEEP, used + 100);
+    while (this.cache.size > keep) {
       const [k, old] = this.cache.entries().next().value!;
       this.cache.delete(k);
       const sh = this.shadows.get(old);
@@ -841,6 +849,7 @@ export class LilyPads {
     }
     for (const d of draws) { ctx.globalAlpha = d.vis; ctx.drawImage(this.shadowOf(d.s), d.x + d.so, d.y + Math.round(d.so * 1.3)); }
     for (const d of draws) { ctx.globalAlpha = d.a; ctx.drawImage(d.s, d.x, d.y); }
+    this.trim(draws.length);
     this.lastDraws = draws;
     ctx.globalAlpha = 1;
     if (this.fade.size > 2000) { this.fade.clear(); diag.load('cache', 'clear', { name: 'padFade' }); }

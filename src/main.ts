@@ -255,13 +255,26 @@ let smooth = 0, isReady = false;
 let markReady!: () => void;
 const ready = new Promise<void>(r => { markReady = r; });
 const born = performance.now();
+/** errors already noted in the journal (each kind once) */
+const frameErrors = new Set<string>();
 function frame(now: number) {
+  // the next frame is asked first: whatever goes wrong in this one, the pond keeps living (an error
+  // in a single frame used to stop the game for good)
+  requestAnimationFrame(frame);
+  try { step(now); } catch (e) {
+    const msg = e instanceof Error ? `${e.name}: ${e.message} @ ${(e.stack ?? '').split('\n').slice(1, 4).map(s => s.trim()).join(' | ')}` : String(e);
+    if (frameErrors.has(msg) || frameErrors.size > 20) return;
+    frameErrors.add(msg);
+    console.error('frame', e);
+    diag.event('error', { msg: 'frame: ' + msg.slice(0, 600) });
+  }
+}
+function step(now: number) {
   // held at 60 (or at the wallpaper's rate): on a faster screen, refreshes are skipped (evenly paced).
   // A struggling device gets fewer frames rather than less of the pond: 60 at reduced quality, 30 at low
   const gap = WALLPAPER ? wallpaperGap : game.quality === 0 ? 1000 / 30 - 3 : game.save.settings.fps60 || game.quality < 2 ? 13 : 0;
   if ((gap && now - last < gap) || wallpaperPaused) {
     if (wallpaperPaused) last = now;
-    requestAnimationFrame(frame);
     return;
   }
   const raw = now - last;
@@ -294,7 +307,6 @@ function frame(now: number) {
     if (slowFor > 5 && game.quality > 0) { diag.event('quality', { to: game.quality - 1, cost: Math.round(cost * 10) / 10 }); game.quality--; slowFor = 0; game.resize(); game.render(0); game.particles.cap = game.quality ? 600 : 250; }
     if (fastFor > 10 && game.quality < 2) { diag.event('quality', { to: game.quality + 1, cost: Math.round(cost * 10) / 10 }); game.quality++; fastFor = 0; game.resize(); game.render(0); game.particles.cap = 600; }
   }
-  requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 
