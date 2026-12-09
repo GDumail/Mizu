@@ -10,8 +10,11 @@ import type { KoiGenome } from '../game/koi/genome';
 import { KoiSprite, rasterizeKoi, type View } from '../game/koi/render';
 import { cbtn, el, ICONS, tx } from './dom';
 import { KoiDetail, koiCard, swimAction } from './koicard';
-import { biomeBed, GARDEN_BIOMES } from './gardenbiome';
-import { PAD_MUL, type BiomeId } from '../game/world/biomes';
+import { biomeBed, GARDEN_BIOMES, SCALE, spotOf } from './gardenbiome';
+import { BiomeDecor } from '../game/world/decor';
+import { LilyPads, type Surface } from '../game/world/surface';
+import type { Environment } from '../game/world/environment';
+import type { BiomeId } from '../game/world/biomes';
 import type { Key } from '../i18n';
 import { aspectFor, MAX_LEVEL, sizeFactor } from '../game/progression';
 import { t } from '../i18n';
@@ -41,6 +44,16 @@ class GardenPond {
   canvas = el('canvas', 'garden-pond');
   /** a koi in the pond was tapped */
   onPick?: (uid: string) => void;
+  /**
+   * The biome's own scenery, as in the open pond and drawn by the same code: kelp that bends as
+   * the koi swim through, cherry and mangrove crowns, winter ice, lily pads and lotus, petals
+   * drifting down, crystal and lantern glows. `env`: the pond's season, light and weather.
+   */
+  env?: Environment;
+  private decor = new BiomeDecor();
+  private lilies = new LilyPads();
+  /** petals and leaves landing on the garden's water just settle (no surface to float on here) */
+  private still = { wind: { x: 0, y: 0 }, addFloater() { /* none */ } } as unknown as Surface;
   private ctx: CanvasRenderingContext2D;
   private bg: HTMLCanvasElement;
   private fish: Resident[] = [];
@@ -93,6 +106,8 @@ class GardenPond {
   setBiome(b: BiomeId) {
     if (b === this.biome) return;
     this.biome = b;
+    this.decor = new BiomeDecor(); // its caches belong to the old place
+    this.lilies = new LilyPads();
     this.bg.width = this.bg.height = 0;
     this.bg = this.makeBg();
   }
@@ -100,15 +115,6 @@ class GardenPond {
   /** the pond's bed: a spot of the chosen biome, and lily pads where that biome has them */
   private makeBg(): HTMLCanvasElement {
     const cv = biomeBed(this.biome, this.W, this.H);
-    const c = cv.getContext('2d')!;
-    if (PAD_MUL[this.biome] < 0.5) return cv;
-    // lily pads in two corners
-    for (const [qx, qy, qr] of [[22, 22, 9], [34, 16, 6], [178, 104, 10], [164, 112, 6]] as const) {
-      const px = qx / 200 * this.W, py = qy / 124 * this.H, pr = qr * Math.min(this.W, this.H) / 124;
-      c.fillStyle = '#2f6a3a'; c.beginPath(); c.arc(px + 1, py + 2, pr, 0, TAU); c.fill();
-      c.fillStyle = '#5fae58'; c.beginPath(); c.moveTo(px, py); c.arc(px, py, pr, 0.3, TAU - 0.1); c.closePath(); c.fill();
-    }
-    c.fillStyle = '#ff8fb8'; c.fillRect(Math.round(176 / 200 * this.W), Math.round(102 / 124 * this.H), 4, 4);
     return cv;
   }
 
@@ -182,6 +188,20 @@ class GardenPond {
         c.fillRect(Math.round(x), Math.round(y), 1, 1);
       }
     }
+    // the biome's scenery on the floor (the real place, seen at the garden's scale), the kelp bent
+    // by the garden koi brushing through it
+    const env = this.env;
+    const at = spotOf(this.biome, Math.hypot(W, H) * SCALE / 2);
+    const wv: View = { camX: at.x, camY: at.y, ppu: 1 / SCALE, w: W, h: H, zoom: 1 };
+    if (env) {
+      const push = this.decor.pushers;
+      push.length = 0;
+      for (const f of this.fish) {
+        const b = f.body, vx = Math.cos(b.heading) * b.speed * SCALE, vy = Math.sin(b.heading) * b.speed * SCALE;
+        for (const i of [0, 4, 8, 12]) push.push({ x: at.x + (b.px[i] - W / 2) * SCALE, y: at.y + (b.py[i] - H / 2) * SCALE, r: b.length * SCALE * (i === 12 ? 0.07 : 0.12), vx, vy });
+      }
+      this.decor.drawFloor(c, wv, env, this.time);
+    }
     // the koi: wander, keep off the banks, glide around each other
     const view: View = { camX: W / 2, camY: H / 2, ppu: 1, w: W, h: H, zoom: 1 };
     const look = { water: [70, 120, 112] as [number, number, number], depthTint: 0.12, light: 1, time: this.time };
@@ -229,6 +249,15 @@ class GardenPond {
     for (const f of this.fish) {
       const s = f.sprite;
       if (s.w) c.drawImage(s.canvas, 0, 0, s.w, s.h, s.ox, s.oy, s.w, s.h);
+    }
+    // over the koi: kelp at the surface, crowns' shadows, ice; then the pads, petals and glows
+    if (env) {
+      this.decor.drawHigh(c, wv, env, this.time);
+      this.lilies.draw(c, wv, env, this.time, dt, []);
+      this.decor.drawAir(c, wv, env, this.time, dt, this.still);
+      this.decor.drawGlow(c, wv, env, this.time, dt);
+      c.globalAlpha = 1;
+      c.globalCompositeOperation = 'source-over';
     }
   }
 }
@@ -306,6 +335,7 @@ export class Garden {
       this.pond.canvas.style.height = Math.floor(cw / k) + 'px';
     }).observe(wrap);
     this.pond.onPick = uid => { sound.tap(2); this.showKoi(uid); };
+    this.pond.env = game.env;
     body.append(wrap, this.slots, this.nursery);
     sheet.append(head, body, this.biomeMenu, this.detail.el);
     this.modal.appendChild(sheet);

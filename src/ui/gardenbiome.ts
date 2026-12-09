@@ -11,14 +11,14 @@ import { FC, floorPixels } from '../game/world/floorgen';
 export const GARDEN_BIOMES = BIOMES.filter(b => b !== 'stream');
 
 /** world units per garden pixel: a garden koi (24 px before its level) is a real koi (36) */
-const SCALE = 1.5;
+export const SCALE = 1.5;
 const DAY_WATER: RGB = [47, 115, 117];
 
 const spots = new Map<BiomeId, { x: number; y: number }>();
 const probe = {} as BiomeW;
 
 /** a place deep inside a biome (cached): the centre and a ring around it all belong to it */
-function spotOf(b: BiomeId, span: number): { x: number; y: number } {
+export function spotOf(b: BiomeId, span: number): { x: number; y: number } {
   const hit = spots.get(b);
   if (hit) return hit;
   const inside = (x: number, y: number) => {

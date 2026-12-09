@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.31.0",
+    "title": "The garden's biomes come alive",
+    "changes": [
+      "The garden now shows each biome's own scenery, drawn by the same code as the open pond: kelp fronds, cherry and mangrove crowns, lotus and lily pads, crystal and lantern glows, winter ice",
+      "The kelp bends realistically as the garden koi swim through it, then sways back",
+      "Petals and leaves drift down in the garden as they do in the open pond",
+      "The scenery follows the pond's real season, light and weather (autumn-coloured pads, spring blossom, glows brighter at night)",
+      "The hand-drawn lily pads are gone: the garden's pads are now the real ones of its biome",
+      "Switching biome starts the scenery afresh for the new place"
+    ]
+  },
+  {
     "version": "1.30.0",
     "title": "A garden in any biome you've found",
     "changes": [
