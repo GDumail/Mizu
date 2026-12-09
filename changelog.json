@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.26.1",
+    "title": "The first sound respects your volumes",
+    "changes": [
+      "The very first sounds of a session (the tap on the title screen, the music and ambience starting) now play at the player's saved volumes instead of full volume",
+      "Cause: the audio buses were created at full gain and only glided down to the saved volumes over a fraction of a second, so the first notes came out loud",
+      "The saved volumes are now set instantly when the audio starts, before anything can sound; moving the sliders in Settings still changes the volume smoothly"
+    ]
+  },
+  {
     "version": "1.26.0",
     "title": "日本語 — Mizu speaks Japanese",
     "changes": [

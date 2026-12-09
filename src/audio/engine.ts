@@ -45,14 +45,25 @@ export class AudioEngine {
 
   resume() { if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {}); }
 
+  private primed = false;
+  /**
+   * The player's volumes. The first call sets them at once: the buses are born at full gain, and
+   * gliding down from there let the very first sounds (the title tap, the music starting) play
+   * loud whatever the settings said. Later changes (the sliders) still glide.
+   */
   setVolumes(music: number, sfx: number, amb: number) {
     const t = this.now;
-    this.music.gain.setTargetAtTime(music * music, t, 0.1);
-    this.sfx.gain.setTargetAtTime(sfx * sfx, t, 0.05);
-    this.amb.gain.setTargetAtTime(amb * amb, t, 0.1);
-    this.sendOf(this.music).gain.setTargetAtTime(music * music, t, 0.1);
-    this.sendOf(this.sfx).gain.setTargetAtTime(sfx * sfx, t, 0.05);
-    this.sendOf(this.amb).gain.setTargetAtTime(amb * amb, t, 0.1);
+    const set = (p: AudioParam, v: number, tc: number) => {
+      if (this.primed) { p.setTargetAtTime(v, t, tc); return; }
+      p.cancelScheduledValues(0);
+      p.value = v;
+      p.setValueAtTime(v, t);
+    };
+    for (const [bus, v, tc] of [[this.music, music, 0.1], [this.sfx, sfx, 0.05], [this.amb, amb, 0.1]] as const) {
+      set(bus.gain, v * v, tc);
+      set(this.sendOf(bus).gain, v * v, tc);
+    }
+    this.primed = true;
   }
 
   /** the reverb send of a bus (follows its volume) */

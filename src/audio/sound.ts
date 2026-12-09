@@ -16,8 +16,8 @@ export class Sound {
   async unlock() {
     if (this.eng) { this.eng.resume(); return; }
     this.eng = new AudioEngine();
+    this.applyVolumes(); // before anything can sound: at the saved volumes from the very first note
     this.eng.resume();
-    this.applyVolumes();
     this.amb = new Ambience(this.eng);
     this.amb.start();
     this.music = new Music(this.eng);
