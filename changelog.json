@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.32.6",
+    "title": "Ability names follow the language",
+    "changes": [
+      "The names under the ability buttons (bottom right) now switch language as soon as it changes in the settings, instead of keeping the language they were first shown in until the koi changed"
+    ]
+  },
+  {
     "version": "1.32.5",
     "title": "The garden keeps its size",
     "changes": [

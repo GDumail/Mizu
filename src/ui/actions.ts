@@ -1,6 +1,7 @@
 import { sound } from '../audio/sound';
 import { effectName, type Icon } from '../game/effects';
 import type { Game } from '../game/game';
+import { onLang } from '../i18n';
 import { el } from './dom';
 
 const ICON: Record<Icon, string> = {
@@ -26,6 +27,8 @@ export class ActionBar {
     parent.appendChild(this.root);
     game.onActiveChange = () => this.build();
     this.build();
+    // the abilities' names follow the language as soon as it changes
+    onLang(() => this.btns.forEach((u, i) => { const a = this.game.actives[i]; if (a) u.label.textContent = effectName(a.effect); }));
     const loop = () => { this.tick(); requestAnimationFrame(loop); };
     requestAnimationFrame(loop);
   }
