@@ -280,7 +280,7 @@ export class Caustics {
    * The repeating caustic tile, lit through two drifting noise masks: the pattern repeats,
    * but each area brightens and fades on its own instead of every tile pulsing together.
    */
-  draw(ctx: CanvasRenderingContext2D, v: View, time: number, alpha: number) {
+  draw(ctx: CanvasRenderingContext2D, v: View, time: number, alpha: number, local?: { cv: HTMLCanvasElement; x: number; y: number; w: number; h: number }) {
     if (alpha <= 0.01) return;
     const L = this.layer;
     if (L.width !== v.w || L.height !== v.h) { L.width = v.w; L.height = v.h; }
@@ -318,7 +318,13 @@ export class Caustics {
     m.drawImage(M2, 0, 0);
     c.globalCompositeOperation = 'destination-in';
     c.drawImage(M, 0, 0);
-    ctx.globalAlpha = Math.min(1, alpha * 2.4);
+    // each place its own strength (a biome's caustics end at its border, not at the camera's)
+    if (local) {
+      c.imageSmoothingEnabled = true;
+      c.drawImage(local.cv, local.x, local.y, local.w, local.h);
+      c.imageSmoothingEnabled = false;
+    }
+    ctx.globalAlpha = local ? 1 : Math.min(1, alpha * 2.4);
     ctx.globalCompositeOperation = 'lighter';
     ctx.drawImage(L, 0, 0);
     ctx.globalAlpha = 1;

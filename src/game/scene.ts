@@ -3,7 +3,7 @@ import { diag } from '../core/diag';
 import type { KoiBody } from './koi/body';
 import type { View } from './koi/render';
 import type { Particles } from './particles';
-import { waterLook, type BiomeW } from './world/biomes';
+import { biomeAt, waterLook, type BiomeW } from './world/biomes';
 import type { BiomeDecor } from './world/decor';
 import type { Environment } from './world/environment';
 import type { Fauna, FaunaCtx } from './world/fauna';
@@ -17,6 +17,64 @@ export interface World {
   floor: PondFloor; caustics: Caustics; surface: Surface; lilies: LilyPads; decor: BiomeDecor;
   sky: Sky; nightlife: NightLife; fauna: Fauna; particles: Particles;
   fogTex: HTMLCanvasElement; vignette: HTMLCanvasElement;
+  water: WaterField;
+}
+
+type Look = ReturnType<typeof waterLook>;
+
+/**
+ * The water's look laid out over the view: one cell every CELL world units, each with the look of
+ * the biomes right there (kept once worked out: the ground never changes). Three tiny images, drawn
+ * scaled up and smoothed: the clearness (multiplied in), the tint veil, and the caustics' strength.
+ */
+export class WaterField {
+  private static CELL = 24;
+  private looks = new Map<number, Look>();
+  private probe = {} as BiomeW;
+  readonly mul = document.createElement('canvas');
+  readonly tint = document.createElement('canvas');
+  readonly caus = document.createElement('canvas');
+
+  private lookAt(cx: number, cy: number): Look {
+    const key = cx * 131071 + cy; // cells stay well within these bounds
+    let l = this.looks.get(key);
+    if (!l) {
+      if (this.looks.size > 40000) this.looks.clear();
+      const C = WaterField.CELL;
+      l = waterLook(biomeAt((cx + 0.5) * C, (cy + 0.5) * C, this.probe, true));
+      this.looks.set(key, l);
+    }
+    return l;
+  }
+
+  /** lays the look out for this view; returns the images and where they go on screen */
+  lay(v: View, env: Environment, caustic: number) {
+    const C = WaterField.CELL, pal = env.palette, cloud = env.weather.cloud;
+    const hw = v.w / 2 / v.ppu, hh = v.h / 2 / v.ppu;
+    const gx0 = Math.floor((v.camX - hw) / C) - 1, gy0 = Math.floor((v.camY - hh) / C) - 1;
+    const gw = Math.ceil((v.camX + hw) / C) + 2 - gx0, gh = Math.ceil((v.camY + hh) / C) + 2 - gy0;
+    const imgs = [this.mul, this.tint, this.caus].map(cv => {
+      if (cv.width !== gw || cv.height !== gh) { cv.width = gw; cv.height = gh; }
+      return cv.getContext('2d')!;
+    });
+    const dm = imgs[0].createImageData(gw, gh), dt = imgs[1].createImageData(gw, gh), dc = imgs[2].createImageData(gw, gh);
+    const veilA = pal.waterAlpha * 0.55 + cloud * 0.05;
+    for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) {
+      const l = this.lookAt(gx0 + i, gy0 + j), k = (j * gw + i) * 4;
+      const m = mix(pal.water, [255, 255, 255], clamp(0.42 + l.clear, 0.2, 0.97));
+      dm.data[k] = m[0]; dm.data[k + 1] = m[1]; dm.data[k + 2] = m[2]; dm.data[k + 3] = 255;
+      const t = mix(pal.water, l.tint, Math.min(0.8, l.tintK));
+      dt.data[k] = t[0]; dt.data[k + 1] = t[1]; dt.data[k + 2] = t[2]; dt.data[k + 3] = 255 * clamp(veilA * clamp(1 - l.veil, 0.1, 1.5), 0, 1);
+      dc.data[k] = dc.data[k + 1] = dc.data[k + 2] = 255;
+      dc.data[k + 3] = 255 * Math.min(1, caustic * Math.max(0.1, 1 + l.caustic) * 2.4);
+    }
+    imgs[0].putImageData(dm, 0, 0); imgs[1].putImageData(dt, 0, 0); imgs[2].putImageData(dc, 0, 0);
+    // cell (gx0, gy0) starts at this screen spot; each cell covers C * ppu pixels
+    return {
+      mul: this.mul, tint: this.tint, caus: this.caus,
+      x: (gx0 * C - v.camX) * v.ppu + v.w / 2, y: (gy0 * C - v.camY) * v.ppu + v.h / 2, w: gw * C * v.ppu, h: gh * C * v.ppu,
+    };
+  }
 }
 
 /** What differs between the open pond and the garden: their koi, and a few touches of their own. */
@@ -68,19 +126,21 @@ export function renderWorld(ctx: CanvasRenderingContext2D, v: View, W: World, p:
   W.fauna.drawFloor(ctx, fc);
   diag.lap('faunaFloor');
 
-  // every biome has its own water: clearer over shallows, milky, golden, dark... (see WATER)
-  const wl = waterLook(p.floorW);
-  ctx.globalCompositeOperation = 'multiply';
-  ctx.fillStyle = css(mix(pal.water, [255, 255, 255], clamp(0.42 + wl.clear, 0.2, 0.97)));
-  ctx.fillRect(0, 0, v.w, v.h);
-  ctx.globalCompositeOperation = 'source-over';
-  ctx.fillStyle = css(mix(pal.water, wl.tint, Math.min(0.8, wl.tintK)), (pal.waterAlpha * 0.55 + w.cloud * 0.05) * clamp(1 - wl.veil, 0.1, 1.5));
-  ctx.fillRect(0, 0, v.w, v.h);
-
+  // every biome has its own water: clearer over shallows, milky, golden, dark... (see WATER), each
+  // in its own place: the look is laid out on a coarse grid over the view and blended smoothly, so
+  // at a border each side keeps its own water (and its caustics) instead of the camera's
   // caustics are part of the pond's identity: always drawn (moonlight keeps them alive at night,
   // the night tint applied later dims them naturally)
   const sunOrMoon = 0.6 + 0.4 * env.daylight;
-  W.caustics.draw(ctx, v, p.causticT, 0.042 * pal.caustic * Math.max(0.1, 1 + wl.caustic) * sunOrMoon * (1 - w.cloud * 0.35) * (1 + w.fog * 0.6));
+  const caustic = 0.042 * pal.caustic * sunOrMoon * (1 - w.cloud * 0.35) * (1 + w.fog * 0.6);
+  const f = W.water.lay(v, env, caustic);
+  ctx.imageSmoothingEnabled = true;
+  ctx.globalCompositeOperation = 'multiply';
+  ctx.drawImage(f.mul, f.x, f.y, f.w, f.h);
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.drawImage(f.tint, f.x, f.y, f.w, f.h);
+  ctx.imageSmoothingEnabled = false;
+  W.caustics.draw(ctx, v, p.causticT, caustic, { cv: f.caus, x: f.x, y: f.y, w: f.w, h: f.h });
   diag.lap('water');
 
   p.koi(ctx);

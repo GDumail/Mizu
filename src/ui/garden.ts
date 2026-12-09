@@ -21,7 +21,7 @@ import { Sky } from '../game/world/sky';
 import { NightLife } from '../game/world/nightlife';
 import { Fauna } from '../game/world/fauna';
 import { Particles } from '../game/particles';
-import { paintVignette, renderWorld, type World } from '../game/scene';
+import { paintVignette, renderWorld, WaterField, type World } from '../game/scene';
 import type { Key } from '../i18n';
 import { aspectFor, BASE_LEN, MAX_LEVEL, sizeFactor } from '../game/progression';
 import { t } from '../i18n';
@@ -60,6 +60,7 @@ class GardenPond implements World {
   sky = new Sky();
   nightlife = new NightLife();
   fauna = new Fauna();
+  water = new WaterField();
   particles = new Particles();
   fogTex = noiseTile(128, 9, 2.5, [236, 242, 242], 0.3, 0.78);
   vignette = document.createElement('canvas');

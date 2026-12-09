@@ -1,5 +1,15 @@
 [
   {
+    "version": "1.32.1",
+    "title": "Each biome keeps its own water",
+    "changes": [
+      "The water's light network (caustics), its clearness and its tint now belong to each place instead of following the camera: at a border, the beach keeps its bright caustics and the crystal cave its dark water, side by side",
+      "Cause: the water's look was worked out for the koi's position only and spread over the whole screen, so crossing a border switched it everywhere at once",
+      "The look is laid out on a coarse grid over the view and blended smoothly between neighbouring biomes; each spot's look is worked out once and kept",
+      "Applies to the open pond, the wallpaper and the garden alike"
+    ]
+  },
+  {
     "version": "1.32.0",
     "title": "The garden is a piece of the real pond",
     "changes": [

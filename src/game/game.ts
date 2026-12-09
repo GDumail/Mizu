@@ -20,7 +20,7 @@ import { BiomeDecor } from './world/decor';
 import { Sky } from './world/sky';
 import { NightLife } from './world/nightlife';
 import { Fauna } from './world/fauna';
-import { paintVignette, renderWorld } from './scene';
+import { paintVignette, renderWorld, WaterField } from './scene';
 import { haptic, type Feel } from '../core/haptics';
 import { diag } from '../core/diag';
 import type { Stats } from '../save/save';
@@ -61,6 +61,7 @@ export class Game implements ActiveHost {
   sky = new Sky();
   nightlife = new NightLife();
   fauna = new Fauna();
+  water = new WaterField();
   /** meditation depth (0..1): grows when the koi stays still, untouched, for a few seconds */
   med = 0;
   private stillT = 0;
