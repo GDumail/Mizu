@@ -593,11 +593,14 @@ button { font: inherit; color: inherit; }
 .gslot canvas { width: 100%; height: 100%; border-radius: 12px; image-rendering: pixelated; display: block; }
 .gslot .gx { position: absolute; top: -7px; right: -7px; width: 22px; height: 22px; border-radius: 50%; background: #fff; color: var(--ink-2); font-style: normal; font-weight: 800; font-size: 14px; line-height: 22px; text-align: center; box-shadow: var(--shadow); transition: transform .3s cubic-bezier(.34,1.56,.64,1); }
 .gslot .gx:hover { transform: scale(1.15); }
+.gslot .gs-lv { position: absolute; left: 50%; bottom: -9px; transform: translateX(-50%); min-width: 22px; height: 20px; padding: 0 7px; border-radius: 10px; background: #fff; color: var(--ink-2); font-size: 11px; font-weight: 800; line-height: 20px; text-align: center; box-shadow: var(--shadow); transition: background .4s ease, color .4s ease; }
+.gslot .gs-lv:empty { display: none; }
+.gslot .gs-lv.max { background: var(--rg, linear-gradient(135deg, #ffb36b, #ff7fa7)); color: #fff; }
 .garden-hint { margin: 0; font-size: 13px; color: var(--ink-2); text-align: center; }
 /* nursery: message, button and eggs share one cell and cross-fade, so nothing pops in or out */
 .garden-nursery { min-height: 52px; display: grid; place-items: center; }
 .garden-nursery > * { grid-area: 1 / 1; opacity: 0; transform: translateY(8px) scale(.9); pointer-events: none; transition: opacity .3s ease, transform .5s cubic-bezier(.34,1.56,.64,1); }
-.garden-nursery[data-state="msg"] > .gn-msg, .garden-nursery[data-state="breed"] > .gn-breed, .garden-nursery[data-state="eggs"] > .gn-eggs { opacity: 1; transform: none; pointer-events: auto; }
+.garden-nursery[data-state="need"] > .gn-need, .garden-nursery[data-state="msg"] > .gn-msg, .garden-nursery[data-state="breed"] > .gn-breed, .garden-nursery[data-state="eggs"] > .gn-eggs { opacity: 1; transform: none; pointer-events: auto; }
 .gn-eggs { width: min(320px, 80%); display: flex; flex-direction: column; align-items: center; }
 .gn-line { font-size: 14px; color: var(--ink); text-align: center; }
 .gn-line.dim { color: var(--ink-3); }

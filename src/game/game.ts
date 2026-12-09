@@ -8,7 +8,7 @@ import { KoiBody } from './koi/body';
 import { CAPTURE_EXP, CAPTURE_TIME, genomeOf, randomSpecies, RARITY_COLOR, rollRarity, SKITTISH, speciesById, type Species, breed, registerBred, catalogSizes, setOnCacheClear } from './koi/catalog';
 import type { KoiGenome } from './koi/genome';
 import { KoiSprite, rasterizeKoi, type View } from './koi/render';
-import { defaultMods, EFFECT_BY_ID, EFFECTS, effectCacheSize, effectPower, effectsOf, type ActiveHost, type Effect, type EffectCtx, type Mods } from './effects';
+import { bonusPool, defaultMods, EFFECT_BY_ID, effectCacheSize, effectPower, effectsOf, type ActiveHost, type Effect, type EffectCtx, type Mods } from './effects';
 import { Particles } from './particles';
 import { aspectFor, BASE_LEN, expToNext, MAX_LEVEL, sizeFactor, speedFactor, WILD_SIZE } from './progression';
 import { Environment, newEnv, WEATHERS, type WeatherKind } from './world/environment';
@@ -149,6 +149,13 @@ export class Game implements ActiveHost {
     this.input = new Input(this.cv);
     this.env = new Environment(save.env ?? newEnv());
     for (const [id, [a, b]] of Object.entries(save.bred ?? {})) registerBred(id, a, b);
+    // level-10 koi that learned an EXP boost (before v1.25, useless at max level) learn something else
+    for (const o of save.koi) {
+      if (!o.bonus || !EFFECT_BY_ID.get(o.bonus)?.xp) continue;
+      const pool = bonusPool(speciesById(o.uid));
+      o.bonus = pool.length ? pool[Math.floor(Math.random() * pool.length)].id : undefined;
+      touchKoi(o);
+    }
     this.env.onThunder = s => sound.amb?.thunder(s);
     this.env.onWeather = k => {
       if (!this.playing) return;
@@ -655,8 +662,7 @@ export class Game implements ActiveHost {
   grantMaxBonus(o: OwnedKoi) {
     const s = this.player.species.id === o.uid ? this.player.species : null;
     const species = s ?? this.player.species;
-    const have = new Set(effectsOf(species).map(e => e.id));
-    const pool = EFFECTS.filter(e => e.tier <= Math.max(1, species.rarity) && !have.has(e.id));
+    const pool = bonusPool(species);
     const pick = pool[Math.floor(Math.random() * pool.length)];
     if (!pick) return;
     o.bonus = pick.id;

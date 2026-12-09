@@ -10,6 +10,8 @@ import type { KoiGenome } from '../game/koi/genome';
 import { KoiSprite, rasterizeKoi, type View } from '../game/koi/render';
 import { noiseTile } from '../game/world/pond';
 import { cbtn, el, ICONS, tx } from './dom';
+import { MAX_LEVEL } from '../game/progression';
+import { t } from '../i18n';
 
 export const GARDEN_SIZE = 2;
 /** how long eggs take to hatch, in seconds (by the clock: they ripen even with the game closed) */
@@ -171,9 +173,10 @@ export class Garden {
   modal = el('div', 'modal garden');
   private pond = new GardenPond();
   private slots = el('div', 'garden-slots');
-  private slotEls: { b: HTMLButtonElement; cv: HTMLCanvasElement; uid?: string }[] = [];
+  private slotEls: { b: HTMLButtonElement; cv: HTMLCanvasElement; lv: HTMLElement; uid?: string; level?: number }[] = [];
   private nursery = el('div', 'garden-nursery');
   private msg = el('div', 'gn-msg gn-line dim');
+  private needEl = el('div', 'gn-need gn-line dim');
   private breedBtn = el('button', 'pill gn-breed');
   private eggsEl = el('div', 'gn-eggs');
   private eggTime = el('b');
@@ -204,7 +207,7 @@ export class Garden {
     const bar = el('div', 'gn-bar'); bar.appendChild(this.eggBar);
     this.eggsEl.append(line, bar);
     this.msg.append(tx('garden.empty'));
-    this.nursery.append(this.msg, this.breedBtn, this.eggsEl);
+    this.nursery.append(this.msg, this.needEl, this.breedBtn, this.eggsEl);
     this.lastCv.width = this.lastCv.height = 64;
     const lt = el('span', 'gl-text');
     lt.append(tx('garden.last', 'span', 'gl-tag'), this.lastName, this.lastRar);
@@ -247,9 +250,10 @@ export class Garden {
     const koi = el('span', 'gs-koi');
     const cv = el('canvas');
     cv.width = cv.height = 64;
+    const lv = el('span', 'gs-lv');
     const x = el('i', 'gx', '×');
     x.onclick = e => { e.stopPropagation(); const s = this.slotEls[i]; if (s.uid) { sound.tap(1); this.remove(s.uid); } };
-    koi.append(cv, x);
+    koi.append(cv, lv, x);
     b.append(add, koi);
     b.onclick = () => {
       const s = this.slotEls[i];
@@ -260,7 +264,7 @@ export class Garden {
         { duration: 460, easing: 'cubic-bezier(.34,1.56,.64,1)' });
     };
     this.slots.appendChild(b);
-    return { b, cv };
+    return { b, cv, lv };
   }
 
   /** puts the slots, the pond and the nursery in step with the save (animating what changed) */
@@ -270,6 +274,13 @@ export class Garden {
     this.pond.setFish(d.koi);
     this.slotEls.forEach((s, i) => {
       const uid = d.koi[i];
+      // its level (they may have grown since): breeding needs level 10
+      const level = uid ? findKoi(this.game.save, uid)?.level ?? 1 : undefined;
+      if (level !== s.level) {
+        s.level = level;
+        s.lv.textContent = level ? String(level) : '';
+        s.lv.classList.toggle('max', (level ?? 0) >= MAX_LEVEL);
+      }
       if (uid === s.uid) return;
       s.uid = uid;
       const b = s.b;
@@ -327,7 +338,9 @@ export class Garden {
     if (d.last !== this.lastUid) this.syncLast(true); // hatched while the garden is open
     const left = !d.eggs ? 0 : Math.max(0, Math.ceil(d.eggs.due ? (d.eggs.due - Date.now()) / 1000 : d.eggs.at - this.game.save.playTime));
     this.pond.eggs = d.eggs ? Math.max(0.01, Math.min(1, 1 - left / (d.eggs.due ? HATCH_TIME : 180))) : 0;
-    const state = d.eggs ? 'eggs' : d.koi.length >= 2 ? 'breed' : 'msg';
+    const adults = d.koi.length >= 2 && d.koi.every(uid => (findKoi(this.game.save, uid)?.level ?? 0) >= MAX_LEVEL);
+    const state = d.eggs ? 'eggs' : d.koi.length < 2 ? 'msg' : adults ? 'breed' : 'need';
+    if (state === 'need') this.needEl.textContent = t('garden.need');
     this.nursery.dataset.state = state;
     this.breedBtn.disabled = state !== 'breed';
     if (d.eggs) {
@@ -339,7 +352,7 @@ export class Garden {
 
   private lay() {
     const d = this.data;
-    if (d.koi.length < 2 || d.eggs) return;
+    if (d.koi.length < 2 || d.eggs || d.koi.some(uid => (findKoi(this.game.save, uid)?.level ?? 0) < MAX_LEVEL)) return;
     const pair: [string, string] = [d.koi[0], d.koi[1]];
     d.eggs = { pair, at: 0, due: Date.now() + HATCH_TIME * 1000, seed: Math.floor(Math.random() * 4294967295), luck: this.game.breedLuck(pair) };
     sound.chime(true);

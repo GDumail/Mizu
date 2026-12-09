@@ -45,6 +45,8 @@ export interface Effect {
   desc: [string, string];
   passive?: (m: Mods, p: number, c: EffectCtx) => void;
   active?: { cd: number; icon: Icon; use: (h: ActiveHost, p: number) => void };
+  /** only boosts EXP: useless to a level-10 koi, so never its level-10 bonus */
+  xp?: true;
 }
 
 const pct = (x: number) => Math.round(x * 100);
@@ -56,7 +58,7 @@ export const EFFECTS: Effect[] = [
   { id: 'agile', tier: 1, name: ['Supple Spine', 'Échine souple'], desc: ['Turn more tightly.', 'Vire plus serré.'], passive: (m, p) => { m.turn += 0.15 * p; } },
   { id: 'gentle', tier: 1, name: ['Gentle Soul', 'Âme douce'], desc: ['Koi startle less easily.', 'Les koi s’effraient moins.'], passive: (m, p) => { m.calm += 0.18 * p; } },
   { id: 'friendly', tier: 1, name: ['Friendly', 'Avenante'], desc: ['Befriend koi a bit faster.', 'Se lie d’amitié un peu plus vite.'], passive: (m, p) => { m.capture += 0.1 * p; } },
-  { id: 'scholar', tier: 1, name: ['Curious', 'Curieuse'], desc: ['Earn a little more EXP.', 'Gagne un peu plus d’EXP.'], passive: (m, p) => { m.exp += 0.05 * p; } },
+  { id: 'scholar', xp: true, tier: 1, name: ['Curious', 'Curieuse'], desc: ['Earn a little more EXP.', 'Gagne un peu plus d’EXP.'], passive: (m, p) => { m.exp += 0.05 * p; } },
   { id: 'lucky', tier: 1, name: ['Four-leaf', 'Trèfle'], desc: ['Rare koi appear a bit more often.', 'Les koi rares apparaissent un peu plus.'], passive: (m, p) => { m.luck += 0.05 * p; } },
   { id: 'reach', tier: 1, name: ['Wide Wake', 'Large sillage'], desc: ['Befriend from further away.', 'Se lie de plus loin.'], passive: (m, p) => { m.reach += 0.12 * p; } },
   { id: 'meditate', tier: 1, name: ['Meditation', 'Méditation'], desc: ['Befriending continues while resting beside a koi.', 'Le lien progresse même immobile près d’une koi.'], passive: m => { m.stillCapture = true; } },
@@ -68,7 +70,7 @@ export const EFFECTS: Effect[] = [
   { id: 'dash', tier: 2, name: ['Dash', 'Élan'], desc: ['Dash forward.', 'Fonce droit devant.'], active: { cd: 6, icon: 'dash', use: (h, p) => h.dash(1.9 + 0.1 * p, 1) } },
   { id: 'rainborn', tier: 2, name: ['Rainborn', 'Fille de la pluie'], desc: ['Much faster in the rain.', 'Bien plus rapide sous la pluie.'], passive: (m, p, c) => { m.speed += 0.25 * p * c.rain; } },
   { id: 'nocturne', tier: 2, name: ['Nocturne', 'Nocturne'], desc: ['Faster and luckier at night.', 'Plus rapide et chanceuse la nuit.'], passive: (m, p, c) => { m.speed += 0.15 * p * c.night; m.luck += 0.06 * p * c.night; } },
-  { id: 'sunbath', tier: 2, name: ['Sunbather', 'Bain de soleil'], desc: ['More EXP during the day.', 'Plus d’EXP le jour.'], passive: (m, p, c) => { m.exp += 0.1 * p * (1 - c.night); } },
+  { id: 'sunbath', xp: true, tier: 2, name: ['Sunbather', 'Bain de soleil'], desc: ['More EXP during the day.', 'Plus d’EXP le jour.'], passive: (m, p, c) => { m.exp += 0.1 * p * (1 - c.night); } },
   { id: 'blossom', tier: 2, name: ['Blossom Heart', 'Cœur fleuri'], desc: ['Luckier in spring.', 'Plus chanceuse au printemps.'], passive: (m, p, c) => { if (c.season === 0) m.luck += 0.12 * p; } },
   { id: 'summer', tier: 2, name: ['Summer Current', 'Courant d’été'], desc: ['Faster in summer.', 'Plus rapide en été.'], passive: (m, p, c) => { if (c.season === 1) m.speed += 0.2 * p; } },
   { id: 'autumn', tier: 2, name: ['Autumn Whisper', 'Murmure d’automne'], desc: ['Befriends faster in autumn.', 'Se lie plus vite en automne.'], passive: (m, p, c) => { if (c.season === 2) m.capture += 0.3 * p; } },
@@ -81,7 +83,7 @@ export const EFFECTS: Effect[] = [
   { id: 'tailwind', tier: 3, name: ['Tailwind', 'Vent arrière'], desc: ['Swim much faster.', 'Nage beaucoup plus vite.'], passive: (m, p) => { m.speed += 0.22 * p; } },
   { id: 'whirl', tier: 3, name: ['Whirlpool', 'Tourbillon'], desc: ['Turn on a pebble.', 'Vire sur un galet.'], passive: (m, p) => { m.turn += 0.35 * p; } },
   { id: 'harmony', tier: 3, name: ['Harmony', 'Harmonie'], desc: ['Befriend koi much faster.', 'Se lie beaucoup plus vite.'], passive: (m, p) => { m.capture += 0.25 * p; } },
-  { id: 'sage', tier: 3, name: ['Old Sage', 'Vieux sage'], desc: ['Earn much more EXP.', 'Gagne beaucoup plus d’EXP.'], passive: (m, p) => { m.exp += 0.15 * p; } },
+  { id: 'sage', xp: true, tier: 3, name: ['Old Sage', 'Vieux sage'], desc: ['Earn much more EXP.', 'Gagne beaucoup plus d’EXP.'], passive: (m, p) => { m.exp += 0.15 * p; } },
   { id: 'fortune', tier: 3, name: ['Fortune', 'Fortune'], desc: ['Rare koi appear more often.', 'Les koi rares apparaissent plus souvent.'], passive: (m, p) => { m.luck += 0.1 * p; } },
   { id: 'sprint', tier: 3, name: ['Sprint', 'Sprint'], desc: ['A long burst of speed.', 'Une longue pointe de vitesse.'], active: { cd: 10, icon: 'dash', use: (h, p) => h.dash(1.8 + 0.1 * p, 3) } },
   { id: 'serenity', tier: 3, name: ['Serenity', 'Sérénité'], desc: ['No koi flees for a while.', 'Aucune koi ne fuit pendant un temps.'], active: { cd: 30, icon: 'calm', use: (h, p) => h.calmAll(8 + 2 * p) } },
@@ -102,7 +104,7 @@ export const EFFECTS: Effect[] = [
   // ---------------- tier 5 · legendary ----------------
   { id: 'warp', tier: 5, name: ['Warp', 'Distorsion'], desc: ['Teleport to a distant part of the pond.', 'Se téléporte dans une autre partie de la mare.'], active: { cd: 30, icon: 'warp', use: (h, p) => h.warp(900 + 200 * p) } },
   { id: 'dragon', tier: 5, name: ['Dragon Rush', 'Ruée du dragon'], desc: ['A mighty, long dash.', 'Un élan puissant et long.'], active: { cd: 8, icon: 'dash', use: (h, p) => h.dash(2.8 + 0.2 * p, 2) } },
-  { id: 'golden', tier: 5, name: ['Golden Touch', 'Toucher d’or'], desc: ['Earn far more EXP.', 'Gagne bien plus d’EXP.'], passive: (m, p) => { m.exp += 0.2 * p; } },
+  { id: 'golden', xp: true, tier: 5, name: ['Golden Touch', 'Toucher d’or'], desc: ['Earn far more EXP.', 'Gagne bien plus d’EXP.'], passive: (m, p) => { m.exp += 0.2 * p; } },
   { id: 'starluck', tier: 5, name: ['Lucky Star', 'Bonne étoile'], desc: ['Rare koi appear more often.', 'Les koi rares apparaissent plus souvent.'], passive: (m, p) => { m.luck += 0.1 * p; } },
   { id: 'sovereign', tier: 5, name: ['Calm Sovereign', 'Souveraine paisible'], desc: ['Koi trust you and bond faster.', 'Les koi te font confiance et se lient plus vite.'], passive: (m, p) => { m.calm += 0.7; m.capture += 0.3 * p; } },
   { id: 'summon', tier: 5, name: ['Summoning', 'Invocation'], desc: ['Call a koi to your side.', 'Appelle une koi à tes côtés.'], active: { cd: 60, icon: 'summon', use: (h, p) => h.summon(0, 2 * p) } },
@@ -116,6 +118,12 @@ export const EFFECTS: Effect[] = [
 ];
 
 export const EFFECT_BY_ID = new Map(EFFECTS.map(e => [e.id, e]));
+
+/** what a koi reaching level 10 can learn: within its rarity, not already its own, and nothing that only boosts EXP */
+export function bonusPool(s: Species): Effect[] {
+  const have = new Set(effectsOf(s).map(e => e.id));
+  return EFFECTS.filter(e => e.tier <= Math.max(1, s.rarity) && !have.has(e.id) && !e.xp);
+}
 
 export const effectName = (e: Effect) => e.name[getLang() === 'fr' ? 1 : 0];
 export const effectDesc = (e: Effect) => e.desc[getLang() === 'fr' ? 1 : 0];

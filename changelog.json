@@ -1,5 +1,18 @@
 [
   {
+    "version": "1.25.0",
+    "title": "Grown-up parents, a longer road to level 10",
+    "changes": [
+      "A koi reaching level 10 never learns an EXP boost as its bonus skill (Curious, Sunbather, Old Sage, Golden Touch): it can no longer level up, so they were useless",
+      "Level-10 koi that had already learned one of those boosts learn another skill instead (drawn from the same pool, within their rarity)",
+      "Only level-10 koi can breed: the garden says \"Both koi must be level 10 to lay eggs\" until both residents are grown up, and the eggs button stays hidden",
+      "Each garden slot shows its koi's level in a small badge, coloured with the koi's rarity once it reaches level 10",
+      "The garden hint now mentions that the parents must be level 10",
+      "New EXP curve: level 2 needs 350 EXP instead of 70, level 10 needs 2070 instead of 944",
+      "Reaching level 10 now takes 2.5 times as much play as before (the EXP bonus that grows with the level is taken into account)"
+    ]
+  },
+  {
     "version": "1.24.0",
     "title": "The garden shows its last born",
     "changes": [

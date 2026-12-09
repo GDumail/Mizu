@@ -1,8 +1,11 @@
 /** Koi stop levelling at this level and unlock a bonus effect. */
 export const MAX_LEVEL = 10;
 
-/** EXP needed to go from `level` to `level + 1` (unchanged difficulty curve). */
-export const expToNext = (level: number) => Math.round(40 + 30 * Math.pow(level, 1.55));
+/**
+ * EXP needed to go from `level` to `level + 1`: 350 for level 2, 2070 for level 10. Reaching level
+ * 10 takes 2.5x the play of the pre-v1.25 curve (40 + 30·l^1.55), level 2 five times as much.
+ */
+export const expToNext = (level: number) => Math.round((295 + 59 * Math.pow(level, 1.55)) / 10) * 10;
 
 const lv = (level: number) => Math.min(Math.max(level, 1), MAX_LEVEL) - 1;
 
