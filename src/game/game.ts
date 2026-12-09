@@ -1327,7 +1327,10 @@ export class Game implements ActiveHost {
 
     diag.lap('water');
     const look = { water: pal.water, depthTint: 0, light: 1, time: this.time };
-    const fishes: Fish[] = [...this.npcs, this.player].sort((a, b) => b.depth - a.depth);
+    // the wild koi deepest first; the koi you swim with always on top of them all (its depth changes
+    // as it rises and dives, and sorting it with them made it slip under a wild koi mid-swim)
+    const fishes: Fish[] = [...this.npcs].sort((a, b) => b.depth - a.depth);
+    fishes.push(this.player);
     // at 60 frames a second and more, the other koi are redrawn every other frame (half of them
     // each frame), simply moved with the camera and their swim in between: their tails sway at
     // 30 Hz, which nobody can tell apart. Below ~45 (the wallpaper's 30) that would be 15 Hz, a

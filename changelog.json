@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.28.1",
+    "title": "Your koi always on top",
+    "changes": [
+      "The koi you swim with is now always drawn above the wild koi, its shadow and glow included",
+      "Cause: every koi, yours included, was sorted by depth each frame; as your koi rose and dived, it slipped under or over the wild koi around it mid-swim",
+      "The wild koi are still layered among themselves by depth (the deeper ones under the shallower ones)"
+    ]
+  },
+  {
     "version": "1.28.0",
     "title": "Only grown-ups join the garden",
     "changes": [
