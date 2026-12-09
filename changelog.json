@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.30.0",
+    "title": "A garden in any biome you've found",
+    "changes": [
+      "The garden pond now looks like a real biome instead of a generic bed: its floor is drawn by the same generator as the open pond, from a spot deep inside that biome, under the biome's own water colour",
+      "A pill next to the \"My garden\" title shows the garden's biome; tapping it opens a menu of every biome discovered so far (the Koi garden always included)",
+      "Choosing a biome redraws the garden at once with a soft fade, and the choice is saved",
+      "Lily pads float in the garden only in biomes that have them (Koi garden, temple, lotus…)",
+      "The water darkens softly toward the banks",
+      "The menu closes on a second tap, on a choice, or on a tap anywhere else; with only one biome found, the pill just shows its name"
+    ]
+  },
+  {
     "version": "1.29.1",
     "title": "Calmer garden water, koi with somewhere to go",
     "changes": [

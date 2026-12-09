@@ -10,6 +10,9 @@ import type { KoiGenome } from '../game/koi/genome';
 import { KoiSprite, rasterizeKoi, type View } from '../game/koi/render';
 import { cbtn, el, ICONS, tx } from './dom';
 import { KoiDetail, koiCard, swimAction } from './koicard';
+import { biomeBed, GARDEN_BIOMES } from './gardenbiome';
+import { PAD_MUL, type BiomeId } from '../game/world/biomes';
+import type { Key } from '../i18n';
 import { aspectFor, MAX_LEVEL, sizeFactor } from '../game/progression';
 import { t } from '../i18n';
 
@@ -85,30 +88,20 @@ class GardenPond {
     return best;
   }
 
-  /** the pond's bed and banks: soft green water over pebbles, mossy stones, a few lily pads */
+  /** the biome the garden looks like (its bed and water come from the real pond) */
+  biome: BiomeId = 'garden';
+  setBiome(b: BiomeId) {
+    if (b === this.biome) return;
+    this.biome = b;
+    this.bg.width = this.bg.height = 0;
+    this.bg = this.makeBg();
+  }
+
+  /** the pond's bed: a spot of the chosen biome, and lily pads where that biome has them */
   private makeBg(): HTMLCanvasElement {
-    const cv = document.createElement('canvas');
-    cv.width = this.W; cv.height = this.H;
+    const cv = biomeBed(this.biome, this.W, this.H);
     const c = cv.getContext('2d')!;
-    const img = c.createImageData(this.W, this.H);
-    const r = mulberry32(2024);
-    const k = Math.min(this.W, this.H) / 124; // the scenery was drawn for a 200 × 124 pond
-    const stones = Array.from({ length: 12 }, () => ({ x: r() * this.W, y: r() * this.H, rr: (4 + r() * 7) * k }));
-    for (let y = 0; y < this.H; y++) for (let x = 0; x < this.W; x++) {
-      const i = (y * this.W + x) * 4;
-      const e = Math.min(x, y, this.W - 1 - x, this.H - 1 - y);          // distance to the bank
-      let l = 0.9 + 0.12 * Math.sin(x * 0.11 + y * 0.07) * Math.cos(y * 0.13 - x * 0.05);
-      let R = 88, G = 132, B = 116;
-      for (const s of stones) {
-        const d = Math.hypot(x - s.x, (y - s.y) * 1.2);
-        if (d < s.rr) { R = 110; G = 118; B = 112; l = 0.85 + (d < s.rr * 0.5 ? 0.15 : 0) - ((x - s.x) + (y - s.y)) / s.rr * 0.06; }
-        else if (d < s.rr + 2) l *= 0.85;
-      }
-      if (e < 6) { const k = 1 - e / 6; R = R + (70 - R) * k; G = G + (92 - G) * k; B = B + (64 - B) * k; l *= 1 - k * 0.25; }  // mossy bank
-      if (((x * 7 + y * 13) % 17) === 0) l *= 0.94;
-      img.data[i] = R * l; img.data[i + 1] = G * l; img.data[i + 2] = B * l; img.data[i + 3] = 255;
-    }
-    c.putImageData(img, 0, 0);
+    if (PAD_MUL[this.biome] < 0.5) return cv;
     // lily pads in two corners
     for (const [qx, qy, qr] of [[22, 22, 9], [34, 16, 6], [178, 104, 10], [164, 112, 6]] as const) {
       const px = qx / 200 * this.W, py = qy / 124 * this.H, pr = qr * Math.min(this.W, this.H) / 124;
@@ -265,6 +258,10 @@ export class Garden {
   /** a koi's details open right here, over the garden (not in the collection) */
   private detail: KoiDetail;
   private timer = 0;
+  /** the garden's look: any biome already discovered, chosen from a little menu in the header */
+  private biomeBtn = el('button', 'gbiome');
+  private biomeName = el('span');
+  private biomeMenu = el('div', 'gb-menu');
   onClose?: () => void;
 
   constructor(parent: HTMLElement, private game: Game, private collection: Collection) {
@@ -272,7 +269,13 @@ export class Garden {
     const head = el('header');
     const close = cbtn(ICONS.close, 'sm', 'close');
     close.onclick = () => this.close();
-    head.append(tx('menu.garden', 'h2'), close);
+    this.biomeBtn.append(this.biomeName, el('i', 'gb-chev', '<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>'));
+    this.biomeBtn.onclick = e => { e.stopPropagation(); this.toggleBiomes(); };
+    const ttl = el('div', 'garden-title');
+    ttl.append(tx('menu.garden', 'h2'), this.biomeBtn);
+    head.append(ttl, close);
+    // a tap anywhere else closes the menu
+    this.modal.addEventListener('pointerdown', e => { if (!this.biomeMenu.contains(e.target as Node) && !this.biomeBtn.contains(e.target as Node)) this.toggleBiomes(false); });
     const body = el('div', 'body');
     for (let i = 0; i < GARDEN_SIZE; i++) this.slotEls.push(this.makeSlot());
     // nursery: three states stacked in one place, cross-fading (nothing appears or vanishes at once)
@@ -304,7 +307,7 @@ export class Garden {
     }).observe(wrap);
     this.pond.onPick = uid => { sound.tap(2); this.showKoi(uid); };
     body.append(wrap, this.slots, this.nursery);
-    sheet.append(head, body, this.detail.el);
+    sheet.append(head, body, this.biomeMenu, this.detail.el);
     this.modal.appendChild(sheet);
     this.modal.addEventListener('pointerdown', e => { if (e.target === this.modal) this.close(); });
     parent.appendChild(this.modal);
@@ -313,7 +316,51 @@ export class Garden {
   get isOpen() { return this.modal.classList.contains('on'); }
   private get data() { return (this.game.save.garden ??= { koi: [] }); }
 
+  /** the biomes the player has found (the home garden always), in the game's order */
+  private get found(): BiomeId[] {
+    const seen = new Set(this.game.stats.biomes);
+    return GARDEN_BIOMES.filter(b => b === 'garden' || seen.has(b));
+  }
+
+  private biomeLabel = (b: BiomeId) => t(('biome.' + b) as Key);
+
+  /** shows the garden in its chosen biome (the home garden if that one isn't known) */
+  private syncBiome() {
+    const d = this.data, found = this.found;
+    const b = (found.includes(d.biome as BiomeId) ? d.biome : 'garden') as BiomeId;
+    this.pond.setBiome(b);
+    this.biomeName.textContent = this.biomeLabel(b);
+    this.biomeBtn.disabled = found.length < 2;
+  }
+
+  private toggleBiomes(on = !this.biomeMenu.classList.contains('on')) {
+    if (on === this.biomeMenu.classList.contains('on')) return;
+    if (on) {
+      const cur = this.pond.biome;
+      this.biomeMenu.replaceChildren(...this.found.map(b => {
+        const it = el('button', 'gb-item' + (b === cur ? ' sel' : ''), this.biomeLabel(b));
+        it.onclick = () => {
+          this.toggleBiomes(false);
+          if (b === this.pond.biome) return;
+          sound.tap(4);
+          this.data.biome = b;
+          this.game.persist();
+          this.syncBiome();
+          this.pond.canvas.animate([{ opacity: 0.35, transform: 'scale(.985)' }, { opacity: 1, transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.22,1,.36,1)' });
+        };
+        return it;
+      }));
+      const hb = this.biomeBtn.getBoundingClientRect(), hs = this.modal.querySelector('.sheet')!.getBoundingClientRect();
+      this.biomeMenu.style.left = Math.round(hb.left - hs.left) + 'px';
+      this.biomeMenu.style.top = Math.round(hb.bottom - hs.top + 6) + 'px';
+      sound.tap(2);
+    }
+    this.biomeMenu.classList.toggle('on', on);
+    this.biomeBtn.classList.toggle('open', on);
+  }
+
   open() {
+    this.syncBiome();
     this.sync(false);
     this.pond.start();
     this.modal.classList.add('on');
@@ -324,6 +371,7 @@ export class Garden {
     if (!this.isOpen) return;
     if (this.collection.isOpen) this.collection.close();
     this.detail.close();
+    this.toggleBiomes(false);
     this.modal.classList.remove('on');
     this.pond.stop();
     clearInterval(this.timer);
