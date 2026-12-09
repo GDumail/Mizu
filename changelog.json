@@ -1,5 +1,19 @@
 [
   {
+    "version": "1.32.0",
+    "title": "The garden is a piece of the real pond",
+    "changes": [
+      "The garden is now drawn exactly like the open pond, by the very same rendering: floor, water colour, caustics, the water's surface texture, scenery, lily pads, mist, the sky's reflections, the light of the hour, glows, night life and vignette",
+      "Same pixel size as the open pond, and the koi at their real size; the pond fills the room the sheet has (no scrollbar)",
+      "The garden koi leave the same marks on the water as in the open pond: the V wake from the head, crests, foam churned by the tail, and from time to time a kiss at the surface with bubbles and a ring",
+      "They drift up and down like any koi, their shade and shadow following their depth",
+      "The biome's wildlife lives in the garden too, as in the open pond: turtles, frogs on the pads, medaka shoals, crabs on beaches, reefs and mangroves, seahorses, dragonflies, birds and the deep lake's life",
+      "The garden follows the pond's real season, time of day and weather (rain, mist, night)",
+      "Under the hood: the open pond's rendering, its koi wakes and surfacing are now shared code, so the garden can never look different from the game",
+      "Only the lily pads that grow naturally in each biome remain (the old hand-drawn ones were removed in 1.31.0)"
+    ]
+  },
+  {
     "version": "1.31.0",
     "title": "The garden's biomes come alive",
     "changes": [

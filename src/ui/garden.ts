@@ -8,16 +8,24 @@ import type { Collection } from './collection';
 import { findKoi } from '../save/save';
 import type { KoiGenome } from '../game/koi/genome';
 import { KoiSprite, rasterizeKoi, type View } from '../game/koi/render';
+import { emitWake, swimDepth, type WaterKoi } from '../game/koi/water';
 import { cbtn, el, ICONS, tx } from './dom';
 import { KoiDetail, koiCard, swimAction } from './koicard';
-import { biomeBed, GARDEN_BIOMES, SCALE, spotOf } from './gardenbiome';
+import { GARDEN_BIOMES, spotOf } from './gardenbiome';
 import { BiomeDecor } from '../game/world/decor';
-import { LilyPads, type Surface } from '../game/world/surface';
+import { LilyPads, Surface } from '../game/world/surface';
 import type { Environment } from '../game/world/environment';
-import type { BiomeId } from '../game/world/biomes';
+import { biomeAt, type BiomeId, type BiomeW } from '../game/world/biomes';
+import { Caustics, noiseTile, PondFloor } from '../game/world/pond';
+import { Sky } from '../game/world/sky';
+import { NightLife } from '../game/world/nightlife';
+import { Fauna } from '../game/world/fauna';
+import { Particles } from '../game/particles';
+import { paintVignette, renderWorld, type World } from '../game/scene';
 import type { Key } from '../i18n';
-import { aspectFor, MAX_LEVEL, sizeFactor } from '../game/progression';
+import { aspectFor, BASE_LEN, MAX_LEVEL, sizeFactor } from '../game/progression';
 import { t } from '../i18n';
+import { diag } from '../core/diag';
 
 export const GARDEN_SIZE = 2;
 /** how long eggs take to hatch, in seconds (by the clock: they ripen even with the game closed) */
@@ -27,72 +35,99 @@ export const HATCH_TIME = 3600;
  * A koi of the garden. It swims from place to place: picks a spot of the pond (away from the banks
  * and the others), glides there at its own pace, sometimes lingers a while, then picks another.
  * `dir` is the heading it aims for, turned toward its goal at a calm rate (no endless circling).
+ * Its body lives in world units, at the very spot of the biome the garden shows.
  */
-interface Resident {
-  uid: string; level: number; body: KoiBody; genome: KoiGenome; sprite: KoiSprite;
-  tx: number; ty: number; dir: number; pace: number; rest: number;
+interface Resident extends WaterKoi {
+  uid: string; level: number; genome: KoiGenome; sprite: KoiSprite;
+  tx: number; ty: number; dir: number; pace: number; rest: number; seed: number;
 }
-/** a koi's length in the garden pond, before its level (a level-10 koi is 2.5 times longer) */
-const POND_LEN = 24;
 
 /**
- * A little living pond of your own: the koi you place there swim in it, and two of them can raise
- * a young koi (their eggs hatch an hour later, wherever you are).
+ * A little living pond of your own: a piece of the real pond, in the biome you chose, drawn exactly
+ * as the open water is (same floor, water, caustics, surface, scenery, light, reflections, at the
+ * same pixel size). The koi you place there swim in it, and two of them can raise a young koi.
  */
-class GardenPond {
-  W = 320; H = 198;
+class GardenPond implements World {
   canvas = el('canvas', 'garden-pond');
+  private ctx: CanvasRenderingContext2D;
+  /** the art pixels of the view (one per world unit, as in the open pond) */
+  W = 160; H = 100;
+  floor = new PondFloor();
+  caustics = new Caustics();
+  surface = new Surface();
+  lilies = new LilyPads();
+  decor = new BiomeDecor();
+  sky = new Sky();
+  nightlife = new NightLife();
+  fauna = new Fauna();
+  particles = new Particles();
+  fogTex = noiseTile(128, 9, 2.5, [236, 242, 242], 0.3, 0.78);
+  vignette = document.createElement('canvas');
+  private view: View = { camX: 0, camY: 0, ppu: 1, w: 160, h: 100, zoom: 1 };
+  private floorW = {} as BiomeW;
   /** a koi in the pond was tapped */
   onPick?: (uid: string) => void;
-  /**
-   * The biome's own scenery, as in the open pond and drawn by the same code: kelp that bends as
-   * the koi swim through, cherry and mangrove crowns, winter ice, lily pads and lotus, petals
-   * drifting down, crystal and lantern glows. `env`: the pond's season, light and weather.
-   */
+  /** the pond's season, light and weather (the open pond's own) */
   env?: Environment;
-  private decor = new BiomeDecor();
-  private lilies = new LilyPads();
-  /** petals and leaves landing on the garden's water just settle (no surface to float on here) */
-  private still = { wind: { x: 0, y: 0 }, addFloater() { /* none */ } } as unknown as Surface;
-  private ctx: CanvasRenderingContext2D;
-  private bg: HTMLCanvasElement;
   private fish: Resident[] = [];
   private raf = 0;
   private last = 0;
   private time = 0;
+  private causticT = 0;
   eggs = 0;      // 0: none, else incubation progress 0..1
+  /** the biome the garden is a piece of */
+  biome: BiomeId = 'garden';
 
   constructor() {
-    this.canvas.width = this.W; this.canvas.height = this.H;
     this.ctx = this.canvas.getContext('2d')!;
-    this.ctx.imageSmoothingEnabled = false;
-    this.bg = this.makeBg();
+    this.size(160, 100);
+    this.moveTo('garden');
     // tapping a koi opens it; the cursor says which ones can be tapped
     this.canvas.addEventListener('click', e => { const f = this.hit(e); if (f) this.onPick?.(f.uid); });
     this.canvas.addEventListener('pointermove', e => { this.canvas.style.cursor = this.hit(e) ? 'pointer' : ''; });
   }
 
-  /** turns the pond upright on tall screens (phones), lying on wide ones; the koi stay inside */
-  setShape(tall: boolean) {
-    const W = tall ? 198 : 320, H = tall ? 320 : 198;
-    if (W === this.W) return;
-    const sx = W / this.W, sy = H / this.H;
+  /** the view's size in art pixels (from the room the sheet has, at the open pond's pixel size) */
+  size(W: number, H: number) {
+    W = Math.max(40, Math.round(W)); H = Math.max(40, Math.round(H));
+    if (W === this.W && H === this.H) return;
+    const v = this.view;
+    // the koi stay where they were relative to the middle
+    for (const f of this.fish) { f.body.place(v.camX + (f.body.x - v.camX) * W / this.W, v.camY + (f.body.y - v.camY) * H / this.H); f.tx = f.body.x; f.ty = f.body.y; }
     this.W = W; this.H = H;
     this.canvas.width = W; this.canvas.height = H;
     this.ctx.imageSmoothingEnabled = false;
-    this.bg.width = this.bg.height = 0;
-    this.bg = this.makeBg();
-    for (const f of this.fish) { f.body.place(f.body.x * sx, f.body.y * sy); f.tx *= sx; f.ty *= sy; }
+    v.w = W; v.h = H;
+    paintVignette(this.vignette, W, H);
+  }
+
+  /** the garden takes the look of a biome: it moves to a spot well inside it (its scenery's caches go) */
+  setBiome(b: BiomeId) {
+    if (b === this.biome) return;
+    this.moveTo(b);
+  }
+  private moveTo(b: BiomeId) {
+    this.biome = b;
+    const v = this.view, at = spotOf(b, 420);
+    const dx = at.x - v.camX, dy = at.y - v.camY;
+    v.camX = at.x; v.camY = at.y;
+    for (const f of this.fish) { f.body.place(f.body.x + dx, f.body.y + dy); f.tx += dx; f.ty += dy; }
+    this.decor = new BiomeDecor();
+    this.lilies = new LilyPads();
+    this.fauna = new Fauna();
+    this.surface = new Surface();
+    biomeAt(at.x, at.y, this.floorW, true);
   }
 
   /** the koi under the pointer (generous: a finger is wide), or none */
   private hit(e: MouseEvent): Resident | undefined {
     const r = this.canvas.getBoundingClientRect();
     if (!r.width) return;
-    const x = (e.clientX - r.left) * this.W / r.width, y = (e.clientY - r.top) * this.H / r.height;
+    const v = this.view;
+    const x = v.camX + ((e.clientX - r.left) * this.W / r.width - this.W / 2), y = v.camY + ((e.clientY - r.top) * this.H / r.height - this.H / 2);
     let best: Resident | undefined, bd = Infinity;
     for (const f of this.fish) {
-      const b = f.body, reach = Math.max(9, b.length * 0.22);
+      const b = f.body, reach = Math.max(12, b.length * 0.22);
       for (let i = 0; i < b.px.length; i++) {
         const d = Math.hypot(b.px[i] - x, b.py[i] - y);
         if (d < reach && d < bd) { bd = d; best = f; }
@@ -101,55 +136,41 @@ class GardenPond {
     return best;
   }
 
-  /** the biome the garden looks like (its bed and water come from the real pond) */
-  biome: BiomeId = 'garden';
-  setBiome(b: BiomeId) {
-    if (b === this.biome) return;
-    this.biome = b;
-    this.decor = new BiomeDecor(); // its caches belong to the old place
-    this.lilies = new LilyPads();
-    this.bg.width = this.bg.height = 0;
-    this.bg = this.makeBg();
-  }
-
-  /** the pond's bed: a spot of the chosen biome, and lily pads where that biome has them */
-  private makeBg(): HTMLCanvasElement {
-    const cv = biomeBed(this.biome, this.W, this.H);
-    return cv;
-  }
-
-  /** the koi swimming here, each at its own level's size (they grow up in the garden too) */
+  /** the koi swimming here, each at its own level's size, as in the open pond */
   setFish(list: { uid: string; level: number }[]) {
     const keep = new Map(this.fish.map(f => [f.uid, f]));
+    const v = this.view;
     this.fish = list.map(({ uid, level }, i) => {
       const old = keep.get(uid);
       const g = old?.genome ?? genomeOf(speciesById(uid));
-      const len = POND_LEN * sizeFactor(level) * (g.scale ?? 1);
+      const len = BASE_LEN * sizeFactor(level) * (g.scale ?? 1);
       if (old) {
         if (old.level !== level) { old.level = level; old.body.setLength(len); old.body.aspect = aspectFor(sizeFactor(level)); }
         return old;
       }
       // spread across the pond (left, right, then the middle), so they start well apart
       const side = [0.26, 0.74, 0.5][i % 3];
-      const body = new KoiBody(this.W * (side + (Math.random() - 0.5) * 0.08), this.H * (0.35 + 0.3 * Math.random()), Math.random() * TAU, len);
+      const body = new KoiBody(v.camX + this.W * (side - 0.5 + (Math.random() - 0.5) * 0.08), v.camY + this.H * (0.3 * Math.random() - 0.15), Math.random() * TAU, len);
       body.aspect = aspectFor(sizeFactor(level));
-      const f: Resident = { uid, level, body, genome: g, sprite: new KoiSprite('garden'), tx: body.x, ty: body.y, dir: body.heading, pace: 0.6, rest: 0 };
-      return f;
+      // it drifts up and down and kisses the surface like any koi (wakes, rings and bubbles included)
+      return { uid, level, body, genome: g, sprite: new KoiSprite('garden'), tx: body.x, ty: body.y, dir: body.heading, pace: 0.6, rest: 0,
+        depth: 0.3, baseDepth: 0.22 + Math.random() * 0.2, kissT: 2 + Math.random() * 8, seed: Math.random() * 100 };
     });
   }
 
   /** a new spot to swim to: inside the banks, a fair way off, not where another koi is */
   private pickGoal(f: Resident, m: number) {
-    const b = f.body;
+    const b = f.body, v = this.view;
+    const x0 = v.camX - this.W / 2, y0 = v.camY - this.H / 2;
     let best = { x: b.x, y: b.y }, score = -Infinity;
     for (let i = 0; i < 8; i++) {
-      const x = m + Math.random() * (this.W - 2 * m), y = m + Math.random() * (this.H - 2 * m);
+      const x = x0 + m + Math.random() * Math.max(1, this.W - 2 * m), y = y0 + m + Math.random() * Math.max(1, this.H - 2 * m);
       const far = Math.hypot(x - b.x, y - b.y);
       let crowd = Infinity;
       for (const o of this.fish) if (o !== f) crowd = Math.min(crowd, Math.hypot(x - o.body.x, y - o.body.y), Math.hypot(x - o.tx, y - o.ty));
       // somewhere a fair way off, rather ahead than behind, away from the others
       const ahead = Math.cos(Math.atan2(y - b.y, x - b.x) - b.heading);
-      const sc = Math.min(far, Math.min(this.W, this.H) * 0.6) + Math.min(crowd, 80) * 0.8 + ahead * 25;
+      const sc = Math.min(far, Math.min(this.W, this.H) * 0.6) + Math.min(crowd, 120) * 0.8 + ahead * 35;
       if (sc > score) { score = sc; best = { x, y }; }
     }
     f.tx = best.x; f.ty = best.y;
@@ -169,56 +190,23 @@ class GardenPond {
   }
   stop() { cancelAnimationFrame(this.raf); }
 
-  private frame(dt: number) {
-    this.time += dt;
-    const c = this.ctx, W = this.W, H = this.H;
-    c.globalCompositeOperation = 'source-over';
-    c.globalAlpha = 1;
-    c.drawImage(this.bg, 0, 0);
-    // eggs: a cluster of translucent amber pearls by the lily pads, glowing as they ripen
-    if (this.eggs > 0) {
-      const r = mulberry32(7);
-      for (let i = 0; i < 26; i++) {
-        const a = r() * TAU, d = Math.sqrt(r()) * 8;
-        const x = this.W * 0.2 + Math.cos(a) * d * 1.4, y = this.H * 0.24 + Math.sin(a) * d;
-        const pulse = 0.7 + 0.3 * Math.sin(this.time * 2 + i);
-        c.fillStyle = `rgba(255,${180 + this.eggs * 50 | 0},${110 + this.eggs * 60 | 0},${(0.55 + 0.3 * pulse).toFixed(2)})`;
-        c.fillRect(Math.round(x), Math.round(y), 2, 2);
-        c.fillStyle = 'rgba(255,255,240,0.8)';
-        c.fillRect(Math.round(x), Math.round(y), 1, 1);
-      }
-    }
-    // the biome's scenery on the floor (the real place, seen at the garden's scale), the kelp bent
-    // by the garden koi brushing through it
-    const env = this.env;
-    const at = spotOf(this.biome, Math.hypot(W, H) * SCALE / 2);
-    const wv: View = { camX: at.x, camY: at.y, ppu: 1 / SCALE, w: W, h: H, zoom: 1 };
-    if (env) {
-      const push = this.decor.pushers;
-      push.length = 0;
-      for (const f of this.fish) {
-        const b = f.body, vx = Math.cos(b.heading) * b.speed * SCALE, vy = Math.sin(b.heading) * b.speed * SCALE;
-        for (const i of [0, 4, 8, 12]) push.push({ x: at.x + (b.px[i] - W / 2) * SCALE, y: at.y + (b.py[i] - H / 2) * SCALE, r: b.length * SCALE * (i === 12 ? 0.07 : 0.12), vx, vy });
-      }
-      this.decor.drawFloor(c, wv, env, this.time);
-    }
-    // the koi: wander, keep off the banks, glide around each other
-    const view: View = { camX: W / 2, camY: H / 2, ppu: 1, w: W, h: H, zoom: 1 };
-    const look = { water: [70, 120, 112] as [number, number, number], depthTint: 0.12, light: 1, time: this.time };
+  /** the koi: each heads for its goal, keeps off the banks, glides around the others */
+  private swim(dt: number) {
+    const v = this.view, W = this.W, H = this.H;
+    const x0 = v.camX - W / 2, y0 = v.camY - H / 2;
     for (const f of this.fish) {
       const b = f.body;
       const m = 18 + b.length * 0.35; // bigger koi keep further from the banks
       const near = Math.hypot(f.tx - b.x, f.ty - b.y);
       if (f.rest > 0) f.rest -= dt;
-      else if (near < Math.max(10, b.length * 0.5)) {
+      else if (near < Math.max(12, b.length * 0.5)) {
         // arrived: sometimes linger a little, then head somewhere new
         if (Math.random() < 0.45) f.rest = 1.5 + Math.random() * 3.5;
         this.pickGoal(f, m);
       }
-      // steer toward the goal, away from the banks and from the others (gently, from a distance)
       let dx = (f.tx - b.x) / (near || 1), dy = (f.ty - b.y) / (near || 1);
       const edge = (d: number) => d < m ? (1 - d / m) * 1.6 : 0;
-      dx += edge(b.x) - edge(W - b.x); dy += edge(b.y) - edge(H - b.y);
+      dx += edge(b.x - x0) - edge(x0 + W - b.x); dy += edge(b.y - y0) - edge(y0 + H - b.y);
       for (const o of this.fish) {
         if (o === f) continue;
         const ex = b.x - o.body.x, ey = b.y - o.body.y, d = Math.hypot(ex, ey);
@@ -235,30 +223,64 @@ class GardenPond {
       // cruise, ease in near the goal, barely drift while lingering
       const slow = Math.min(1, near / (b.length * 1.5 + 8));
       const throttle = f.rest > 0 ? 0.08 : f.pace * (0.35 + 0.65 * slow);
-      b.update(dt, Math.cos(f.dir) * throttle, Math.sin(f.dir) * throttle, 16 * (0.7 + b.length / POND_LEN * 0.3), this.time);
-      rasterizeKoi(f.sprite, b, f.genome, view, look);
+      const max = 24 * (0.7 + b.length / BASE_LEN * 0.3);
+      b.update(dt, Math.cos(f.dir) * throttle, Math.sin(f.dir) * throttle, max, this.time);
+      // its marks on the water, exactly as in the open pond: the V wake, crests, foam, kisses
+      swimDepth(this.surface, f, dt, this.time, f.seed);
+      emitWake(this.surface, f, dt, b.speed / max);
     }
-    for (const f of this.fish) {
-      const s = f.sprite;
-      if (!s.w) continue;
-      c.globalAlpha = 0.9;
-      const off = Math.max(3, Math.round(f.body.length * 0.06));
-      c.drawImage(s.shadow, 0, 0, s.w, s.h, s.ox + off, s.oy + Math.round(off * 1.3), s.w, s.h);
-    }
-    c.globalAlpha = 1;
-    for (const f of this.fish) {
-      const s = f.sprite;
-      if (s.w) c.drawImage(s.canvas, 0, 0, s.w, s.h, s.ox, s.oy, s.w, s.h);
-    }
-    // over the koi: kelp at the surface, crowns' shadows, ice; then the pads, petals and glows
-    if (env) {
-      this.decor.drawHigh(c, wv, env, this.time);
-      this.lilies.draw(c, wv, env, this.time, dt, []);
-      this.decor.drawAir(c, wv, env, this.time, dt, this.still);
-      this.decor.drawGlow(c, wv, env, this.time, dt);
-      c.globalAlpha = 1;
-      c.globalCompositeOperation = 'source-over';
-    }
+  }
+
+  private frame(dt: number) {
+    const env = this.env;
+    if (!env) return;
+    this.time += dt;
+    this.causticT += dt;
+    this.swim(dt);
+    const c = this.ctx, v = this.view, pal = env.palette;
+    const bodies = this.fish.map(f => f.body);
+    const lead = bodies[0] ?? new KoiBody(v.camX, v.camY, 0, BASE_LEN);
+    renderWorld(c, v, this, {
+      env, time: this.time, dt, floorW: this.floorW, causticT: this.causticT,
+      player: lead, others: bodies.slice(1),
+      fauna: {
+        player: lead, koi: bodies,
+        plop: () => {}, startle: () => {}, swish: () => {},
+        cutKoi: cc => { for (const { sprite: s } of this.fish) if (s.w) cc.drawImage(s.canvas, 0, 0, s.w, s.h, s.ox, s.oy, s.w, s.h); },
+      },
+      koi: ctx => {
+        // eggs: a cluster of translucent amber pearls on the floor, glowing as they ripen
+        if (this.eggs > 0) {
+          const r = mulberry32(7);
+          const ex = this.W * 0.2, ey = this.H * 0.26;
+          for (let i = 0; i < 26; i++) {
+            const a = r() * TAU, d = Math.sqrt(r()) * 9;
+            const x = ex + Math.cos(a) * d * 1.4, y = ey + Math.sin(a) * d;
+            const pulse = 0.7 + 0.3 * Math.sin(this.time * 2 + i);
+            ctx.fillStyle = `rgba(255,${180 + this.eggs * 50 | 0},${110 + this.eggs * 60 | 0},${(0.55 + 0.3 * pulse).toFixed(2)})`;
+            ctx.fillRect(Math.round(x), Math.round(y), 2, 2);
+            ctx.fillStyle = 'rgba(255,255,240,0.8)';
+            ctx.fillRect(Math.round(x), Math.round(y), 1, 1);
+          }
+        }
+        const look = { water: pal.water, depthTint: 0, light: 1, time: this.time };
+        for (const f of this.fish) {
+          look.depthTint = (0.05 + f.depth * 0.45) * (f.genome.glow ? 0.5 : 1);
+          rasterizeKoi(f.sprite, f.body, f.genome, v, look);
+        }
+        for (const f of this.fish) {
+          const s = f.sprite;
+          if (!s.w) continue;
+          const off = Math.max(1, Math.round(f.body.length * (0.05 + f.depth * 0.22)));
+          ctx.drawImage(s.shadow, 0, 0, s.w, s.h, s.ox + off, s.oy + Math.round(off * 1.3), s.w, s.h);
+        }
+        for (const f of this.fish) {
+          const s = f.sprite;
+          if (s.w) ctx.drawImage(s.canvas, 0, 0, s.w, s.h, s.ox, s.oy, s.w, s.h);
+        }
+      },
+      padHide: this.fish.map(f => ({ x: (f.body.x - v.camX) + v.w / 2, y: (f.body.y - v.camY) + v.h / 2, r: f.body.length * 0.3 })),
+    });
   }
 }
 
@@ -326,16 +348,11 @@ export class Garden {
     // garden fits on the screen, without a scrollbar
     const wrap = el('div', 'gp-wrap');
     wrap.appendChild(this.pond.canvas);
-    new ResizeObserver(() => {
-      const w = wrap.clientWidth, h = wrap.clientHeight;
-      this.pond.setShape(h > w * 1.1);
-      const k = this.pond.W / this.pond.H;
-      const cw = Math.min(w, h * k);
-      this.pond.canvas.style.width = Math.floor(cw) + 'px';
-      this.pond.canvas.style.height = Math.floor(cw / k) + 'px';
-    }).observe(wrap);
+    new ResizeObserver(() => this.fit()).observe(wrap);
+    this.wrap = wrap;
     this.pond.onPick = uid => { sound.tap(2); this.showKoi(uid); };
     this.pond.env = game.env;
+    diag.root('garden', this.pond);
     body.append(wrap, this.slots, this.nursery);
     sheet.append(head, body, this.biomeMenu, this.detail.el);
     this.modal.appendChild(sheet);
@@ -345,6 +362,16 @@ export class Garden {
 
   get isOpen() { return this.modal.classList.contains('on'); }
   private get data() { return (this.game.save.garden ??= { koi: [] }); }
+
+  private wrap!: HTMLElement;
+  /** the pond fills its room, its art pixels as big as the open pond's right now */
+  private fit() {
+    const k = this.game.shownCss, w = this.wrap.clientWidth, h = this.wrap.clientHeight;
+    if (!w || !h) return;
+    this.pond.size(Math.floor(w / k), Math.floor(h / k));
+    this.pond.canvas.style.width = (this.pond.W * k) + 'px';
+    this.pond.canvas.style.height = (this.pond.H * k) + 'px';
+  }
 
   /** the biomes the player has found (the home garden always), in the game's order */
   private get found(): BiomeId[] {
@@ -390,6 +417,7 @@ export class Garden {
   }
 
   open() {
+    this.fit();
     this.syncBiome();
     this.sync(false);
     this.pond.start();

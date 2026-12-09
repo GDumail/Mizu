@@ -8,17 +8,19 @@ import { KoiBody } from './koi/body';
 import { CAPTURE_EXP, CAPTURE_TIME, genomeOf, randomSpecies, RARITY_COLOR, rollRarity, SKITTISH, speciesById, type Species, breed, registerBred, catalogSizes, setOnCacheClear } from './koi/catalog';
 import type { KoiGenome } from './koi/genome';
 import { KoiSprite, rasterizeKoi, type View } from './koi/render';
+import { emitWake, swimDepth } from './koi/water';
 import { bonusPool, defaultMods, EFFECT_BY_ID, effectCacheSize, effectPower, effectsOf, type ActiveHost, type Effect, type EffectCtx, type Mods } from './effects';
 import { Particles } from './particles';
 import { aspectFor, BASE_LEN, expToNext, MAX_LEVEL, sizeFactor, speedFactor, WILD_SIZE } from './progression';
 import { Environment, newEnv, WEATHERS, type WeatherKind } from './world/environment';
-import { biomeAt, coralCacheSize, jetAt, jetFlow, streamAt, waterLook, dominant, streamFlow, type BiomeId, type BiomeW } from './world/biomes';
+import { biomeAt, coralCacheSize, jetAt, jetFlow, streamAt, dominant, streamFlow, type BiomeId, type BiomeW } from './world/biomes';
 import { Caustics, noiseTile, PondFloor } from './world/pond';
 import { LilyPads, Surface } from './world/surface';
 import { BiomeDecor } from './world/decor';
 import { Sky } from './world/sky';
 import { NightLife } from './world/nightlife';
-import { Fauna, type FaunaCtx } from './world/fauna';
+import { Fauna } from './world/fauna';
+import { paintVignette, renderWorld } from './scene';
 import { haptic, type Feel } from '../core/haptics';
 import { diag } from '../core/diag';
 import type { Stats } from '../save/save';
@@ -681,6 +683,8 @@ export class Game implements ActiveHost {
   /** CSS pixels per art pixel at level 1 (the game's reference pixel size). */
   private baseCss = 4;
   get artPx() { return this.baseCss; }
+  /** CSS pixels per art pixel as the pond is shown right now (the garden draws at the same size) */
+  get shownCss() { return this.dpp ? this.dpp / (window.devicePixelRatio || 1) : this.baseCss; }
   /** device pixels per art pixel currently used (shrinks as the camera zooms out). */
   private dpp = 0;
   /** effective zoom actually displayed (dpp-quantised), 1 at level 1 */
@@ -722,13 +726,7 @@ export class Game implements ActiveHost {
     this.cv.style.left = this.cv.style.top = (-MARGIN * dpp) / dpr + 'px';
     this.view.w = w; this.view.h = h;
     this.ctx.imageSmoothingEnabled = false;
-    const v = this.vignette;
-    v.width = w; v.height = h;
-    const vc = v.getContext('2d')!;
-    const g = vc.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.35, w / 2, h / 2, Math.hypot(w, h) * 0.6);
-    g.addColorStop(0, 'rgba(10,30,36,0)');
-    g.addColorStop(1, 'rgba(10,30,36,0.38)');
-    vc.fillStyle = g; vc.fillRect(0, 0, w, h);
+    paintVignette(this.vignette, w, h);
   }
 
   private slid = '';
@@ -858,53 +856,15 @@ export class Game implements ActiveHost {
     if (this.saveT <= 0 && this.playing) { this.saveT = 5; this.persist(); }
   }
 
-  /**
-   * Koi drift slowly up and down; sometimes one rises to kiss the surface,
-   * leaving a ring and a soft "plip".
-   */
+  /** a koi's drift up and down and its kisses at the surface (see koi/water) */
   private swimDepth(f: Fish, dt: number, seed: number) {
-    const b = f.body;
-    f.kissT -= dt;
-    const rising = f.kissT < 1.4 && f.kissT > 0;
-    const wander = (vnoise(this.time * 0.06, seed + 9) - 0.5) * 0.3;
-    const target = rising ? 0.03 : Math.max(0.08, Math.min(0.85, f.baseDepth + wander));
-    f.depth = damp(f.depth, target, rising ? 2.2 : 0.5, dt);
-    // rising towards the surface: a few bubbles escape from its mouth
-    if (rising && f.depth < 0.3 && Math.random() < dt * (f === this.player ? 5 : 2)) {
-      this.surface.bubble(b.x + Math.cos(b.heading) * b.length * 0.08, b.y + Math.sin(b.heading) * b.length * 0.08, 1 + Math.floor(Math.random() * 2), b.length * 0.06);
-    }
-    if (f.kissT <= 0) {
-      if (f.depth < 0.12) {
-        this.surface.bubble(b.x + Math.cos(b.heading) * b.length * 0.08, b.y + Math.sin(b.heading) * b.length * 0.08, 3 + Math.floor(Math.random() * 4), b.length * 0.1);
-        this.surface.ripple(b.x + Math.cos(b.heading) * b.length * 0.06, b.y + Math.sin(b.heading) * b.length * 0.06, b.length * 0.35, 0.9, 1.6);
-        if (this.playing && (f === this.player || Math.random() < 0.5)) sound.amb?.drop(0.04);
-      }
-      f.kissT = 6 + Math.random() * 14;
-    }
+    swimDepth(this.surface, f, dt, this.time, seed, f === this.player ? 5 : 2, () => {
+      if (this.playing && (f === this.player || Math.random() < 0.5)) sound.amb?.drop(0.04);
+    });
   }
 
-  /** Continuous V wake from the koi's head; spacing follows distance travelled, strength follows speed and depth. */
-  private emitWake(f: Fish, dt: number, speedNorm: number, fade = 1) {
-    const b = f.body;
-    const s = Math.min(1.4, Math.max(0, speedNorm));
-    if (s < 0.08) { f.wakeAcc = 0; return; }
-    f.wakeAcc = (f.wakeAcc ?? 0) + b.speed * dt;
-    // one pair of dots every ~1.5 screen pixels travelled, whatever the zoom
-    const step = 1.5;
-    const strength = Math.min(1, s * 1.2) * (1 - f.depth * 0.75) * fade;
-    let guard = 0;
-    while (f.wakeAcc >= step && guard++ < 10) {
-      f.wakeAcc -= step;
-      // starts on both sides of the head (just behind the eyes), never in front of the koi
-      const hx = b.rx[2], hy = b.ry[2];
-      this.surface.wake(hx, hy, b.heading, s, b.length, strength);
-    }
-    // transverse crests every half body length, and foam churned by the tail
-    f.crestAcc = (f.crestAcc ?? 0) + b.speed * dt;
-    if (f.crestAcc > b.length * 0.5) { f.crestAcc = 0; this.surface.crest(b.rx[13], b.ry[13], b.heading, s, b.length, strength); }
-    const tail = b.rx.length - 1;
-    if (Math.random() < dt * 35 * s * s) this.surface.churn(b.rx[tail], b.ry[tail], b.heading, s, b.length, strength * 0.8);
-  }
+  /** a koi's wake on the water (see koi/water) */
+  private emitWake(f: Fish, dt: number, speedNorm: number, fade = 1) { emitWake(this.surface, f, dt, speedNorm, fade); }
 
   /** Carrier currents sweep koi along, fast (steer sideways to leave one). */
   private applyJet(b: KoiBody, dt: number) {
@@ -1273,225 +1233,136 @@ export class Game implements ActiveHost {
     v.camY = Math.round(this.cam.y * v.ppu) / v.ppu;
     v.subX = this.cam.x - v.camX; v.subY = this.cam.y - v.camY;
     this.slide();
-    const env = this.env, pal = env.palette, w = env.weather;
+    const env = this.env, pal = env.palette;
 
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.globalAlpha = 1;
-    this.floor.draw(ctx, v, this.time);
-    diag.lap('floor');
     this.decor.quality = this.quality;
-    // the koi brushing through kelp bend it: a few points along each spine, with their speed
-    const push = this.decor.pushers;
-    push.length = 0;
-    for (const f of [this.player, ...this.npcs]) {
-      const b = f.body, vx = Math.cos(b.heading) * b.speed, vy = Math.sin(b.heading) * b.speed;
-      for (const i of [0, 4, 8, 12]) push.push({ x: b.px[i], y: b.py[i], r: b.length * (i === 12 ? 0.07 : 0.12), vx, vy });
-    }
-    this.decor.drawFloor(ctx, v, env, this.time);
-    diag.lap('decorFloor');
-    const fc: FaunaCtx = {
-      v, env, time: this.time, dt, player: this.player.body, surface: this.surface,
-      koi: [this.player.body, ...this.npcs.filter(n => !n.dying).map(n => n.body)],
-      pads: [],
-      plop: () => { if (this.playing) sound.amb?.drop(0.05); },
-      startle: (x, y, r) => {
-        for (const n of this.npcs) {
-          if (n.dying || n.flee > 0.3 || Math.hypot(n.body.x - x, n.body.y - y) > r + n.body.length * 0.5) continue;
-          n.flee = 1.2 + Math.random() * 0.8; n.fromX = x; n.fromY = y; n.progress *= 0.8;
-          this.surface.ripple(n.body.x, n.body.y, n.body.length * 0.4, 0.8, 1);
-        }
-      },
-      swish: () => { if (this.playing) { sound.swish(0.35); this.buzz('light'); } },
-      cutKoi: c => {
-        for (const { sprite: s } of [...this.npcs, this.player]) if (s.w) c.drawImage(s.canvas, 0, 0, s.w, s.h, s.ox, s.oy, s.w, s.h);
-      },
-    };
-    this.fauna.drawFloor(ctx, fc);
-    diag.lap('faunaFloor');
-
-    // every biome has its own water: clearer over shallows, milky, golden, dark... (see WATER)
-    const wl = waterLook(this.floorW);
-    ctx.globalCompositeOperation = 'multiply';
-    ctx.fillStyle = css(mix(pal.water, [255, 255, 255], clamp(0.42 + wl.clear, 0.2, 0.97)));
-    ctx.fillRect(0, 0, v.w, v.h);
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.fillStyle = css(mix(pal.water, wl.tint, Math.min(0.8, wl.tintK)), (pal.waterAlpha * 0.55 + w.cloud * 0.05) * clamp(1 - wl.veil, 0.1, 1.5));
-    ctx.fillRect(0, 0, v.w, v.h);
-
-    // caustics are part of the pond's identity: always drawn (moonlight keeps them alive at night,
-    // the night tint applied later dims them naturally)
-    const sunOrMoon = 0.6 + 0.4 * env.daylight;
     this.causticT += dt * (1 - this.med * 0.7);
-    this.caustics.draw(ctx, v, this.causticT, 0.042 * pal.caustic * Math.max(0.1, 1 + wl.caustic) * sunOrMoon * (1 - w.cloud * 0.35) * (1 + w.fog * 0.6));
-
-
-    diag.lap('water');
-    const look = { water: pal.water, depthTint: 0, light: 1, time: this.time };
     // the wild koi deepest first; the koi you swim with always on top of them all (its depth changes
     // as it rises and dives, and sorting it with them made it slip under a wild koi mid-swim)
     const fishes: Fish[] = [...this.npcs].sort((a, b) => b.depth - a.depth);
     fishes.push(this.player);
-    // at 60 frames a second and more, the other koi are redrawn every other frame (half of them
-    // each frame), simply moved with the camera and their swim in between: their tails sway at
-    // 30 Hz, which nobody can tell apart. Below ~45 (the wallpaper's 30) that would be 15 Hz, a
-    // visible stutter: then every koi is redrawn every frame
-    const fr = ++this.rasterFrame;
-    this.frameDt += ((dt || this.frameDt) - this.frameDt) * 0.1;
-    const halve = this.frameDt < 1 / 45;
-    for (const f of fishes) {
-      const sp = f.sprite, b = f.body;
-      if (halve && f !== this.player && ((fr + (f as Npc).seq) & 1) && sp.follow(fr, b.x, b.y, v)) continue;
-      look.depthTint = (0.05 + f.depth * 0.45) * (f.genome.glow ? 0.5 : 1);
-      rasterizeKoi(sp, b, f.genome, v, look);
-      sp.mark(fr, b.x, b.y, v);
-    }
-    diag.lap('koiRaster');
     const fadeOf = (f: Fish) => ('fade' in f ? (f as Npc).fade * ((f as Npc).spirit ? 0.42 + 0.1 * Math.sin(this.time * 1.4 + f.body.x * 0.01) : 1) : 1);
-    for (const f of fishes) {
-      const s = f.sprite;
-      if (!s.w || (this.tp && f === this.player) || (f as Npc).spirit) continue;
-      const off = Math.max(1, Math.round(f.body.length * v.ppu * (0.05 + f.depth * 0.22)));
-      ctx.globalAlpha = fadeOf(f);
-      ctx.drawImage(s.shadow, 0, 0, s.w, s.h, s.ox + off, s.oy + Math.round(off * 1.3), s.w, s.h);
-    }
-    for (const f of fishes) {
-      const s = f.sprite;
-      if (!s.w) continue;
-      ctx.globalAlpha = fadeOf(f);
-      if (this.tp && f === this.player) { this.drawTeleportKoi(ctx, v); continue; }
-      ctx.drawImage(s.canvas, 0, 0, s.w, s.h, s.ox, s.oy, s.w, s.h);
-    }
-    ctx.globalAlpha = 1;
-    diag.lap('koiDraw');
-    this.decor.drawHigh(ctx, v, env, this.time);
-    diag.lap('decorHigh');
-    this.fauna.drawWater(ctx, fc);
-    diag.lap('faunaWater');
-    this.drawCurrentVeil(ctx, v);
-    diag.lap('veil');
-
-    this.surface.pads = this.lilies.lastDraws.map(d => ({ x: d.x + d.s.width / 2, y: d.y + d.s.height / 2, r: d.r }));
-    this.surface.update(dt, v, env, this.time);
-    this.surface.draw(ctx, v, env, this.time);
-    diag.lap('surface');
-    this.drawCaptureRings(ctx, v);
-    if (this.med > 0.02) {
-      // the breath: soft rings swelling as the koi breathes in, settling as it breathes out
-      const pb = this.player.body, ph = this.breathT % 10, br = ph < 4 ? Math.sin(ph / 4 * Math.PI / 2) : Math.cos((ph - 4) / 6 * Math.PI / 2);
-      const cx = (pb.x - v.camX) * v.ppu + v.w / 2, cy = (pb.y - v.camY) * v.ppu + v.h / 2;
-      ctx.strokeStyle = '#ffffff';
-      for (let i = 0; i < 3; i++) {
-        ctx.globalAlpha = this.med * (0.3 - i * 0.08);
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.arc(Math.round(cx) + 0.5, Math.round(cy) + 0.5, pb.length * v.ppu * (0.55 + 0.4 * br + i * 0.16), 0, TAU);
-        ctx.stroke();
-      }
-      ctx.globalAlpha = 1;
-    }
-    this.drawSenseMarkers(ctx, v);
-    diag.lap('rings');
-
     const pb = this.player.body;
     const psx = (pb.x - v.camX) * v.ppu + v.w / 2, psy = (pb.y - v.camY) * v.ppu + v.h / 2;
     const mid = Math.floor(BODY_MID);
     const msx = (pb.px[mid] - v.camX) * v.ppu + v.w / 2, msy = (pb.py[mid] - v.camY) * v.ppu + v.h / 2;
     const pr = pb.length * v.ppu * 0.3;
-    this.lilies.draw(ctx, v, env, this.time, dt, [{ x: psx, y: psy, r: pr }, { x: msx, y: msy, r: pr }]);
-    diag.lap('lilies');
-    // the frogs sit on the pads as drawn this frame (last frame's spots lag a pixel behind as the view moves: they shook)
-    fc.pads = this.lilies.lastDraws.map(d => ({ x: d.x + d.s.width / 2, y: d.y + d.s.height / 2, r: d.r, id: d.id, kind: d.kind }));
-    this.fauna.drawPads(ctx, fc);
-    this.fauna.drawSky(ctx, fc);
-    diag.lap('faunaSky');
-    this.decor.drawAir(ctx, v, env, this.time, dt, this.surface);
-    diag.lap('decorAir');
-
-    this.surface.drawAir(ctx);
-    diag.lap('rain');
-
-    if (w.fog > 0.02) {
-      const ft = 128 * 3;
-      const fx = ((this.time * 4 - v.camX * v.ppu * 1.1) % ft + ft) % ft, fy = ((this.time * 1.5 - v.camY * v.ppu * 1.1) % ft + ft) % ft;
-      // a light, drifting mist: the water and its caustic tiles stay readable through it
-      ctx.globalAlpha = w.fog * 0.5;
-      for (let y = -ft + fy; y < v.h; y += ft) for (let x = -ft + fx; x < v.w; x += ft) ctx.drawImage(this.fogTex, Math.round(x), Math.round(y), ft, ft);
-      ctx.globalAlpha = w.fog * 0.12;
-      ctx.fillStyle = '#e8eeee';
-      ctx.fillRect(0, 0, v.w, v.h);
-      ctx.globalAlpha = 1;
-    }
-
-    const tn = env.tint;
-    if (tn[0] < 254 || tn[1] < 254 || tn[2] < 254) {
-      ctx.globalCompositeOperation = 'multiply';
-      ctx.fillStyle = css(tn);
-      ctx.fillRect(0, 0, v.w, v.h);
-      ctx.globalCompositeOperation = 'source-over';
-    }
-    // held time: the pond loses a little colour and cools, so a time ability reads as magic, not a hang
-    // (glows, sparkles and fireflies drawn after it keep their colour)
-    const held = clamp((1 - this.timeK) / 0.85, 0, 1);
-    if (held > 0.01) {
-      ctx.globalCompositeOperation = 'saturation';
-      ctx.globalAlpha = 0.5 * held;
-      ctx.fillStyle = '#808080';
-      ctx.fillRect(0, 0, v.w, v.h);
-      ctx.globalCompositeOperation = 'multiply';
-      ctx.globalAlpha = held;
-      ctx.fillStyle = '#e4ebff';
-      ctx.fillRect(0, 0, v.w, v.h);
-      ctx.globalCompositeOperation = 'source-over';
-      ctx.globalAlpha = 1;
-    }
-    // the sky on the water: moon, stars, aurora, rainbow, golden hours
-    diag.lap('overlays');
-    this.sky.draw(ctx, v, env, this.time, dt, this.lilies.lastDraws);
-    diag.lap('sky');
-    // auras glow through the night
-    this.drawAuras(ctx, v, fishes, fadeOf, 1 - env.daylight);
-    this.surface.drawGlow(ctx, v, this.time);
-    this.decor.drawGlow(ctx, v, env, this.time, dt);
-    diag.lap('glow');
-    this.nightlife.draw(ctx, v, env, this.time, dt, this.player.body, this.npcs.map(n => n.body), this.floorW, this.particles);
-    diag.lap('nightlife');
-    this.fauna.drawGlow(ctx, fc);
-    diag.lap('faunaGlow');
-    // moonlight spirits: a pale halo, and motes of light drifting off them
-    ctx.globalCompositeOperation = 'lighter';
-    for (const n of this.npcs) {
-      if (!n.spirit || n.fade <= 0.02) continue;
-      const b = n.body, x = (b.x - v.camX) * v.ppu + v.w / 2, y = (b.y - v.camY) * v.ppu + v.h / 2, R = b.length * 0.9;
-      const g = ctx.createRadialGradient(x, y, 0, x, y, R);
-      g.addColorStop(0, `rgba(190,225,255,${(0.28 * n.fade).toFixed(3)})`);
-      g.addColorStop(1, 'rgba(190,225,255,0)');
-      ctx.fillStyle = g;
-      ctx.fillRect(x - R, y - R, R * 2, R * 2);
-      if (Math.random() < dt * 10 * n.fade) {
-        const i = Math.floor(Math.random() * b.rx.length);
-        this.particles.add(b.rx[i] + (Math.random() - 0.5) * 4, b.ry[i] + (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 6, -4 - Math.random() * 5, 1 + Math.random(), [210, 236, 255], 1);
-      }
-    }
-    ctx.globalCompositeOperation = 'source-over';
-    diag.lap('spirits');
-    this.particles.draw(ctx, v);
-    diag.lap('particles');
-    // far warps: a water veil hides the skipped middle of the journey
-    if (this.tp?.ph === 1 && this.tp.far) {
-      const u = clamp(this.tp.t / this.tp.dur, 0, 1);
-      ctx.globalAlpha = 0.85 * Math.pow(Math.sin(Math.PI * u), 3);
-      ctx.fillStyle = css(mix(pal.water, [235, 250, 250], 0.55));
-      ctx.fillRect(0, 0, v.w, v.h);
-      ctx.globalAlpha = 1;
-    }
-
-    if (env.lightning > 0) {
-      ctx.globalAlpha = env.lightning * env.lightning * 0.55;
-      ctx.fillStyle = '#f4f8ff';
-      ctx.fillRect(0, 0, v.w, v.h);
-      ctx.globalAlpha = 1;
-    }
-    ctx.drawImage(this.vignette, 0, 0);
+    renderWorld(ctx, v, this, {
+      env, time: this.time, dt, floorW: this.floorW, causticT: this.causticT,
+      player: pb, others: this.npcs.map(n => n.body),
+      fauna: {
+        player: pb,
+        koi: [pb, ...this.npcs.filter(n => !n.dying).map(n => n.body)],
+        plop: () => { if (this.playing) sound.amb?.drop(0.05); },
+        startle: (x, y, r) => {
+          for (const n of this.npcs) {
+            if (n.dying || n.flee > 0.3 || Math.hypot(n.body.x - x, n.body.y - y) > r + n.body.length * 0.5) continue;
+            n.flee = 1.2 + Math.random() * 0.8; n.fromX = x; n.fromY = y; n.progress *= 0.8;
+            this.surface.ripple(n.body.x, n.body.y, n.body.length * 0.4, 0.8, 1);
+          }
+        },
+        swish: () => { if (this.playing) { sound.swish(0.35); this.buzz('light'); } },
+        cutKoi: c => {
+          for (const { sprite: s } of [...this.npcs, this.player]) if (s.w) c.drawImage(s.canvas, 0, 0, s.w, s.h, s.ox, s.oy, s.w, s.h);
+        },
+      },
+      koi: ctx => {
+        const look = { water: pal.water, depthTint: 0, light: 1, time: this.time };
+        // at 60 frames a second and more, the other koi are redrawn every other frame (half of them
+        // each frame), simply moved with the camera and their swim in between: their tails sway at
+        // 30 Hz, which nobody can tell apart. Below ~45 (the wallpaper's 30) that would be 15 Hz, a
+        // visible stutter: then every koi is redrawn every frame
+        const fr = ++this.rasterFrame;
+        this.frameDt += ((dt || this.frameDt) - this.frameDt) * 0.1;
+        const halve = this.frameDt < 1 / 45;
+        for (const f of fishes) {
+          const sp = f.sprite, b = f.body;
+          if (halve && f !== this.player && ((fr + (f as Npc).seq) & 1) && sp.follow(fr, b.x, b.y, v)) continue;
+          look.depthTint = (0.05 + f.depth * 0.45) * (f.genome.glow ? 0.5 : 1);
+          rasterizeKoi(sp, b, f.genome, v, look);
+          sp.mark(fr, b.x, b.y, v);
+        }
+        diag.lap('koiRaster');
+        for (const f of fishes) {
+          const s = f.sprite;
+          if (!s.w || (this.tp && f === this.player) || (f as Npc).spirit) continue;
+          const off = Math.max(1, Math.round(f.body.length * v.ppu * (0.05 + f.depth * 0.22)));
+          ctx.globalAlpha = fadeOf(f);
+          ctx.drawImage(s.shadow, 0, 0, s.w, s.h, s.ox + off, s.oy + Math.round(off * 1.3), s.w, s.h);
+        }
+        for (const f of fishes) {
+          const s = f.sprite;
+          if (!s.w) continue;
+          ctx.globalAlpha = fadeOf(f);
+          if (this.tp && f === this.player) { this.drawTeleportKoi(ctx, v); continue; }
+          ctx.drawImage(s.canvas, 0, 0, s.w, s.h, s.ox, s.oy, s.w, s.h);
+        }
+      },
+      padHide: [{ x: psx, y: psy, r: pr }, { x: msx, y: msy, r: pr }],
+      afterHigh: ctx => this.drawCurrentVeil(ctx, v),
+      afterSurface: ctx => {
+        this.drawCaptureRings(ctx, v);
+        if (this.med > 0.02) {
+          // the breath: soft rings swelling as the koi breathes in, settling as it breathes out
+          const ph = this.breathT % 10, br = ph < 4 ? Math.sin(ph / 4 * Math.PI / 2) : Math.cos((ph - 4) / 6 * Math.PI / 2);
+          ctx.strokeStyle = '#ffffff';
+          for (let i = 0; i < 3; i++) {
+            ctx.globalAlpha = this.med * (0.3 - i * 0.08);
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.arc(Math.round(psx) + 0.5, Math.round(psy) + 0.5, pb.length * v.ppu * (0.55 + 0.4 * br + i * 0.16), 0, TAU);
+            ctx.stroke();
+          }
+          ctx.globalAlpha = 1;
+        }
+        this.drawSenseMarkers(ctx, v);
+      },
+      overlays: ctx => {
+        // held time: the pond loses a little colour and cools, so a time ability reads as magic, not a hang
+        // (glows, sparkles and fireflies drawn after it keep their colour)
+        const held = clamp((1 - this.timeK) / 0.85, 0, 1);
+        if (held > 0.01) {
+          ctx.globalCompositeOperation = 'saturation';
+          ctx.globalAlpha = 0.5 * held;
+          ctx.fillStyle = '#808080';
+          ctx.fillRect(0, 0, v.w, v.h);
+          ctx.globalCompositeOperation = 'multiply';
+          ctx.globalAlpha = held;
+          ctx.fillStyle = '#e4ebff';
+          ctx.fillRect(0, 0, v.w, v.h);
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.globalAlpha = 1;
+        }
+      },
+      auras: ctx => this.drawAuras(ctx, v, fishes, fadeOf, 1 - env.daylight),
+      spirits: ctx => {
+        // moonlight spirits: a pale halo, and motes of light drifting off them
+        ctx.globalCompositeOperation = 'lighter';
+        for (const n of this.npcs) {
+          if (!n.spirit || n.fade <= 0.02) continue;
+          const b = n.body, x = (b.x - v.camX) * v.ppu + v.w / 2, y = (b.y - v.camY) * v.ppu + v.h / 2, R = b.length * 0.9;
+          const g = ctx.createRadialGradient(x, y, 0, x, y, R);
+          g.addColorStop(0, `rgba(190,225,255,${(0.28 * n.fade).toFixed(3)})`);
+          g.addColorStop(1, 'rgba(190,225,255,0)');
+          ctx.fillStyle = g;
+          ctx.fillRect(x - R, y - R, R * 2, R * 2);
+          if (Math.random() < dt * 10 * n.fade) {
+            const i = Math.floor(Math.random() * b.rx.length);
+            this.particles.add(b.rx[i] + (Math.random() - 0.5) * 4, b.ry[i] + (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 6, -4 - Math.random() * 5, 1 + Math.random(), [210, 236, 255], 1);
+          }
+        }
+      },
+      late: ctx => {
+        // far warps: a water veil hides the skipped middle of the journey
+        if (this.tp?.ph === 1 && this.tp.far) {
+          const u = clamp(this.tp.t / this.tp.dur, 0, 1);
+          ctx.globalAlpha = 0.85 * Math.pow(Math.sin(Math.PI * u), 3);
+          ctx.fillStyle = css(mix(pal.water, [235, 250, 250], 0.55));
+          ctx.fillRect(0, 0, v.w, v.h);
+          ctx.globalAlpha = 1;
+        }
+      },
+    });
   }
 
   /**
