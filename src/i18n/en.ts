@@ -105,7 +105,6 @@ export const en = {
   'stats.biomes': 'Areas discovered',
   'stats.byBiome': 'Koi befriended by area',
   'menu.garden': 'My garden',
-  'garden.hint': 'Your own little pond: place two level-10 koi in it to raise their young: their eggs hatch an hour later.',
   'garden.pick': 'Choose a koi',
   'garden.empty': 'Add at least two koi to your garden',
   'garden.breed': 'Lay eggs',

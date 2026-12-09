@@ -1,5 +1,18 @@
 [
   {
+    "version": "1.29.0",
+    "title": "A bigger garden, grown-up koi",
+    "changes": [
+      "The koi in the garden pond now show their real size: a level-10 koi is as long and full-bodied there as in the open pond, instead of its level-1 look",
+      "Once hatched, the last born swims in the garden pond too, at its current level, beside its parents",
+      "Tapping a koi in the garden pond opens its details, just like tapping its card below",
+      "The garden pond is bigger (320 × 198 instead of 200 × 124), and it stands upright on tall phone screens so it fills the room",
+      "The whole garden now fits on the screen: the pond takes the space left by the cards and the nursery, with no scrollbar",
+      "Removed the short explanation sentence under the cards",
+      "Bigger koi keep further from the banks and from each other, swim a little faster and cast a longer shadow"
+    ]
+  },
+  {
     "version": "1.28.1",
     "title": "Your koi always on top",
     "changes": [

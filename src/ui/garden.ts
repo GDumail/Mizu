@@ -11,22 +11,26 @@ import { KoiSprite, rasterizeKoi, type View } from '../game/koi/render';
 import { noiseTile } from '../game/world/pond';
 import { cbtn, el, ICONS, tx } from './dom';
 import { KoiDetail, koiCard, swimAction } from './koicard';
-import { MAX_LEVEL } from '../game/progression';
+import { aspectFor, MAX_LEVEL, sizeFactor } from '../game/progression';
 import { t } from '../i18n';
 
 export const GARDEN_SIZE = 2;
 /** how long eggs take to hatch, in seconds (by the clock: they ripen even with the game closed) */
 export const HATCH_TIME = 3600;
 
-interface Resident { uid: string; body: KoiBody; genome: KoiGenome; sprite: KoiSprite; wander: number; seed: number }
+interface Resident { uid: string; level: number; body: KoiBody; genome: KoiGenome; sprite: KoiSprite; wander: number; seed: number }
+/** a koi's length in the garden pond, before its level (a level-10 koi is 2.5 times longer) */
+const POND_LEN = 24;
 
 /**
  * A little living pond of your own: the koi you place there swim in it, and two of them can raise
  * a young koi (their eggs hatch an hour later, wherever you are).
  */
 class GardenPond {
-  readonly W = 200; readonly H = 124;
+  W = 320; H = 198;
   canvas = el('canvas', 'garden-pond');
+  /** a koi in the pond was tapped */
+  onPick?: (uid: string) => void;
   private ctx: CanvasRenderingContext2D;
   private bg: HTMLCanvasElement;
   private caustic = noiseTile(64, 77, 4, [236, 250, 244], 0.55, 0.72);
@@ -41,6 +45,38 @@ class GardenPond {
     this.ctx = this.canvas.getContext('2d')!;
     this.ctx.imageSmoothingEnabled = false;
     this.bg = this.makeBg();
+    // tapping a koi opens it; the cursor says which ones can be tapped
+    this.canvas.addEventListener('click', e => { const f = this.hit(e); if (f) this.onPick?.(f.uid); });
+    this.canvas.addEventListener('pointermove', e => { this.canvas.style.cursor = this.hit(e) ? 'pointer' : ''; });
+  }
+
+  /** turns the pond upright on tall screens (phones), lying on wide ones; the koi stay inside */
+  setShape(tall: boolean) {
+    const W = tall ? 198 : 320, H = tall ? 320 : 198;
+    if (W === this.W) return;
+    const sx = W / this.W, sy = H / this.H;
+    this.W = W; this.H = H;
+    this.canvas.width = W; this.canvas.height = H;
+    this.ctx.imageSmoothingEnabled = false;
+    this.bg.width = this.bg.height = 0;
+    this.bg = this.makeBg();
+    for (const f of this.fish) f.body.place(f.body.x * sx, f.body.y * sy);
+  }
+
+  /** the koi under the pointer (generous: a finger is wide), or none */
+  private hit(e: MouseEvent): Resident | undefined {
+    const r = this.canvas.getBoundingClientRect();
+    if (!r.width) return;
+    const x = (e.clientX - r.left) * this.W / r.width, y = (e.clientY - r.top) * this.H / r.height;
+    let best: Resident | undefined, bd = Infinity;
+    for (const f of this.fish) {
+      const b = f.body, reach = Math.max(9, b.length * 0.22);
+      for (let i = 0; i < b.px.length; i++) {
+        const d = Math.hypot(b.px[i] - x, b.py[i] - y);
+        if (d < reach && d < bd) { bd = d; best = f; }
+      }
+    }
+    return best;
   }
 
   /** the pond's bed and banks: soft green water over pebbles, mossy stones, a few lily pads */
@@ -50,7 +86,8 @@ class GardenPond {
     const c = cv.getContext('2d')!;
     const img = c.createImageData(this.W, this.H);
     const r = mulberry32(2024);
-    const stones = Array.from({ length: 9 }, () => ({ x: r() * this.W, y: r() * this.H, rr: 4 + r() * 7 }));
+    const k = Math.min(this.W, this.H) / 124; // the scenery was drawn for a 200 × 124 pond
+    const stones = Array.from({ length: 12 }, () => ({ x: r() * this.W, y: r() * this.H, rr: (4 + r() * 7) * k }));
     for (let y = 0; y < this.H; y++) for (let x = 0; x < this.W; x++) {
       const i = (y * this.W + x) * 4;
       const e = Math.min(x, y, this.W - 1 - x, this.H - 1 - y);          // distance to the bank
@@ -67,24 +104,31 @@ class GardenPond {
     }
     c.putImageData(img, 0, 0);
     // lily pads in two corners
-    for (const [px, py, pr] of [[22, 22, 9], [34, 16, 6], [178, 104, 10], [164, 112, 6]] as const) {
+    for (const [qx, qy, qr] of [[22, 22, 9], [34, 16, 6], [178, 104, 10], [164, 112, 6]] as const) {
+      const px = qx / 200 * this.W, py = qy / 124 * this.H, pr = qr * Math.min(this.W, this.H) / 124;
       c.fillStyle = '#2f6a3a'; c.beginPath(); c.arc(px + 1, py + 2, pr, 0, TAU); c.fill();
       c.fillStyle = '#5fae58'; c.beginPath(); c.moveTo(px, py); c.arc(px, py, pr, 0.3, TAU - 0.1); c.closePath(); c.fill();
     }
-    c.fillStyle = '#ff8fb8'; c.fillRect(176, 102, 3, 3);
+    c.fillStyle = '#ff8fb8'; c.fillRect(Math.round(176 / 200 * this.W), Math.round(102 / 124 * this.H), 4, 4);
     return cv;
   }
 
-  setFish(uids: string[]) {
+  /** the koi swimming here, each at its own level's size (they grow up in the garden too) */
+  setFish(list: { uid: string; level: number }[]) {
     const keep = new Map(this.fish.map(f => [f.uid, f]));
-    this.fish = uids.map((uid, i) => {
+    this.fish = list.map(({ uid, level }, i) => {
       const old = keep.get(uid);
-      if (old) return old;
-      const g = genomeOf(speciesById(uid));
-      // one on each side of the pond, so they start well apart
-      const side = i % 2 ? 0.72 : 0.28;
-      const body = new KoiBody(this.W * (side + (Math.random() - 0.5) * 0.08), this.H * (0.35 + 0.3 * Math.random()), Math.random() * TAU, 30 * (g.scale ?? 1));
-      return { uid, body, genome: g, sprite: new KoiSprite('garden'), wander: Math.random() * TAU, seed: i * 31.7 + Math.random() * 100 };
+      const g = old?.genome ?? genomeOf(speciesById(uid));
+      const len = POND_LEN * sizeFactor(level) * (g.scale ?? 1);
+      if (old) {
+        if (old.level !== level) { old.level = level; old.body.setLength(len); old.body.aspect = aspectFor(sizeFactor(level)); }
+        return old;
+      }
+      // spread across the pond (left, right, then the middle), so they start well apart
+      const side = [0.26, 0.74, 0.5][i % 3];
+      const body = new KoiBody(this.W * (side + (Math.random() - 0.5) * 0.08), this.H * (0.35 + 0.3 * Math.random()), Math.random() * TAU, len);
+      body.aspect = aspectFor(sizeFactor(level));
+      return { uid, level, body, genome: g, sprite: new KoiSprite('garden'), wander: Math.random() * TAU, seed: i * 31.7 + Math.random() * 100 };
     });
   }
 
@@ -119,7 +163,7 @@ class GardenPond {
       const r = mulberry32(7);
       for (let i = 0; i < 26; i++) {
         const a = r() * TAU, d = Math.sqrt(r()) * 8;
-        const x = 40 + Math.cos(a) * d * 1.4, y = 30 + Math.sin(a) * d;
+        const x = this.W * 0.2 + Math.cos(a) * d * 1.4, y = this.H * 0.24 + Math.sin(a) * d;
         const pulse = 0.7 + 0.3 * Math.sin(this.time * 2 + i);
         c.fillStyle = `rgba(255,${180 + this.eggs * 50 | 0},${110 + this.eggs * 60 | 0},${(0.55 + 0.3 * pulse).toFixed(2)})`;
         c.fillRect(Math.round(x), Math.round(y), 2, 2);
@@ -134,25 +178,26 @@ class GardenPond {
       const b = f.body;
       f.wander += (Math.sin(this.time * 0.3 + f.seed) * 0.8 + Math.sin(this.time * 0.11 + f.seed * 2) * 0.6) * dt;
       let dx = Math.cos(f.wander), dy = Math.sin(f.wander);
-      const m = 22;
+      const m = 22 + b.length * 0.3; // bigger koi turn earlier
       if (b.x < m) dx += (m - b.x) / m * 2; if (b.x > W - m) dx -= (b.x - W + m) / m * 2;
       if (b.y < m) dy += (m - b.y) / m * 2; if (b.y > H - m) dy -= (b.y - H + m) / m * 2;
       // each keeps its own part of the pond: they turn away from each other well before meeting
       for (const o of this.fish) {
         if (o === f) continue;
         const ex = b.x - o.body.x, ey = b.y - o.body.y, d = Math.hypot(ex, ey);
-        const R = 64;
+        const R = 40 + (b.length + o.body.length) * 0.5;
         if (d < R && d > 0.1) { const k = (1 - d / R) * 2.4; dx += ex / d * k; dy += ey / d * k; }
       }
       f.wander = Math.atan2(dy, dx);
-      b.update(dt, dx * 0.45, dy * 0.45, 16, this.time);
+      b.update(dt, dx * 0.45, dy * 0.45, 16 * (0.7 + b.length / POND_LEN * 0.3), this.time);
       rasterizeKoi(f.sprite, b, f.genome, view, look);
     }
     for (const f of this.fish) {
       const s = f.sprite;
       if (!s.w) continue;
       c.globalAlpha = 0.9;
-      c.drawImage(s.shadow, 0, 0, s.w, s.h, s.ox + 3, s.oy + 4, s.w, s.h);
+      const off = Math.max(3, Math.round(f.body.length * 0.06));
+      c.drawImage(s.shadow, 0, 0, s.w, s.h, s.ox + off, s.oy + Math.round(off * 1.3), s.w, s.h);
     }
     c.globalAlpha = 1;
     for (const f of this.fish) {
@@ -199,7 +244,6 @@ export class Garden {
     close.onclick = () => this.close();
     head.append(tx('menu.garden', 'h2'), close);
     const body = el('div', 'body');
-    const hint = tx('garden.hint', 'p', 'garden-hint');
     for (let i = 0; i < GARDEN_SIZE; i++) this.slotEls.push(this.makeSlot());
     // nursery: three states stacked in one place, cross-fading (nothing appears or vanishes at once)
     this.breedBtn.append(tx('garden.breed'));
@@ -216,7 +260,20 @@ export class Garden {
     this.slots.appendChild(this.child);
     this.detail = new KoiDetail(game);
     this.detail.onFav = () => this.sync();
-    body.append(this.pond.canvas, this.slots, hint, this.nursery);
+    // the pond takes the room left by the cards and the nursery, at its own proportions: the whole
+    // garden fits on the screen, without a scrollbar
+    const wrap = el('div', 'gp-wrap');
+    wrap.appendChild(this.pond.canvas);
+    new ResizeObserver(() => {
+      const w = wrap.clientWidth, h = wrap.clientHeight;
+      this.pond.setShape(h > w * 1.1);
+      const k = this.pond.W / this.pond.H;
+      const cw = Math.min(w, h * k);
+      this.pond.canvas.style.width = Math.floor(cw) + 'px';
+      this.pond.canvas.style.height = Math.floor(cw / k) + 'px';
+    }).observe(wrap);
+    this.pond.onPick = uid => { sound.tap(2); this.showKoi(uid); };
+    body.append(wrap, this.slots, this.nursery);
     sheet.append(head, body, this.detail.el);
     this.modal.appendChild(sheet);
     this.modal.addEventListener('pointerdown', e => { if (e.target === this.modal) this.close(); });
@@ -291,7 +348,6 @@ export class Garden {
   private sync(animate = true) {
     const d = this.data;
     d.koi = d.koi.filter(uid => !!findKoi(this.game.save, uid)).slice(0, GARDEN_SIZE);
-    this.pond.setFish(d.koi);
     this.slotEls.forEach((s, i) => {
       const uid = d.koi[i];
       const key = uid ? this.cardKey(uid) : undefined;
@@ -305,6 +361,15 @@ export class Garden {
     });
     this.updateNursery();
     this.syncLast(animate);
+    this.syncPond();
+  }
+
+  /** the pond: the two residents and, once hatched, their last born, each at its own level */
+  private syncPond() {
+    const d = this.data, save = this.game.save;
+    const uids = [...d.koi];
+    if (this.lastUid && !uids.includes(this.lastUid)) uids.push(this.lastUid);
+    this.pond.setFish(uids.map(uid => ({ uid, level: findKoi(save, uid)?.level ?? 1 })));
   }
 
   /**
@@ -340,7 +405,7 @@ export class Garden {
   /** the nursery: two koi in the garden can lay eggs, then watch them ripen */
   private updateNursery() {
     const d = this.data;
-    if (d.last !== this.lastUid) this.syncLast(true); // hatched while the garden is open
+    if (d.last !== this.lastUid) { this.syncLast(true); this.syncPond(); } // hatched while the garden is open
     const left = !d.eggs ? 0 : Math.max(0, Math.ceil(d.eggs.due ? (d.eggs.due - Date.now()) / 1000 : d.eggs.at - this.game.save.playTime));
     this.pond.eggs = d.eggs ? Math.max(0.01, Math.min(1, 1 - left / (d.eggs.due ? HATCH_TIME : 180))) : 0;
     const adults = d.koi.length >= 2 && d.koi.every(uid => (findKoi(this.game.save, uid)?.level ?? 0) >= MAX_LEVEL);

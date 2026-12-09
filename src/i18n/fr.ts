@@ -107,7 +107,6 @@ export const fr: Record<Key, string> = {
   'stats.biomes': 'Zones découvertes',
   'stats.byBiome': 'Koi liées par zone',
   'menu.garden': 'Mon jardin',
-  'garden.hint': 'Ton petit étang à toi : places-y deux koi niveau 10 pour élever leurs petits : leurs œufs éclosent une heure plus tard.',
   'garden.pick': 'Choisis une koi',
   'garden.empty': 'Ajoute au moins deux koi à ton jardin',
   'garden.breed': 'Pondre des œufs',

@@ -108,7 +108,6 @@ export const ja: Record<Key, string> = {
   'stats.biomes': '見つけたエリア',
   'stats.byBiome': 'エリア別の仲良くなった鯉',
   'menu.garden': 'わたしの庭',
-  'garden.hint': 'あなただけの小さな池。Lv.10の鯉を2匹放すと卵を産み、1時間後にかえります。',
   'garden.pick': '鯉を選ぶ',
   'garden.empty': '庭に鯉を2匹入れましょう',
   'garden.breed': '卵を産ませる',
