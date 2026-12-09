@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.32.3",
+    "title": "Kelp rising in the garden",
+    "changes": [
+      "In the garden, the kelp now always rises up the screen (a little to the right), still swaying slowly with the current",
+      "The open pond keeps its kelp as before, leaning with the current"
+    ]
+  },
+  {
     "version": "1.32.2",
     "title": "A sturdier garden, no diamonds over koi",
     "changes": [

@@ -50,6 +50,12 @@ type Feat = { x: number; y: number; w: number; seed: number };
  * - sunken cherry trees: a carpet of fallen petals on the floor (spring and summer), the dappled
  *   shadow of the crowns, and petals fluttering down to float on the water.
  */
+/**
+ * Where the kelp leans, swinging slowly with the current: down and to the right in the open pond;
+ * `up` (the garden): always up the screen, a little to the right.
+ */
+const kelpFlow = (time: number, up: boolean) => up ? -Math.PI / 2 + 0.35 + 0.4 * Math.sin(time * 0.031) : 0.7 + 0.5 * Math.sin(time * 0.031);
+
 export class BiomeDecor {
   private bed = new PixelLayer();
   private high = new PixelLayer();
@@ -65,6 +71,8 @@ export class BiomeDecor {
    * they brush against bends away, is dragged along in their wake, then sways back.
    */
   pushers: { x: number; y: number; r: number; vx: number; vy: number }[] = [];
+  /** the kelp always leans up the screen (the garden) instead of with the open pond's current */
+  kelpUp = false;
   /** kelp bent by passing koi: its tip's offset and speed (world units), by anchor cell */
   private bend = new Map<string, { dx: number; dy: number; vx: number; vy: number }>();
   private bendT = -1;
@@ -376,7 +384,7 @@ export class BiomeDecor {
    * part spreading at the surface (golden, two pixels wide), 'shadow' the surface part's shadow.
    */
   private kelp(L: PixelLayer, v: View, time: number, mode: 'low' | 'high') {
-    const flow = 0.7 + 0.5 * Math.sin(time * 0.031);
+    const flow = kelpFlow(time, this.kelpUp);
     // drawn into a layer KELP_PAD pixels larger than the view on each side
     const M = 175, halfW = (v.w / 2 + KELP_PAD) / v.ppu, halfH = (v.h / 2 + KELP_PAD) / v.ppu;
     const left = v.camX - halfW, right = v.camX + halfW, top = v.camY - halfH, bot = v.camY + halfH;
@@ -451,7 +459,7 @@ export class BiomeDecor {
     const dt = this.bendT < 0 ? 0 : Math.min(0.05, Math.max(0, time - this.bendT));
     this.bendT = time;
     if (!dt) return;
-    const flow = 0.7 + 0.5 * Math.sin(time * 0.031);
+    const flow = kelpFlow(time, this.kelpUp);
     const touched = new Set<string>();
     const halfW = v.w / 2 / v.ppu + 200, halfH = v.h / 2 / v.ppu + 200;
     for (const p of this.pushers) {

@@ -117,6 +117,7 @@ class GardenPond implements World {
     v.camX = at.x; v.camY = at.y;
     for (const f of this.fish) { f.body.place(f.body.x + dx, f.body.y + dy); f.tx += dx; f.ty += dy; }
     this.decor = new BiomeDecor();
+    this.decor.kelpUp = true; // in the garden the kelp always rises up the screen
     this.lilies = new LilyPads();
     this.fauna = new Fauna();
     this.surface = new Surface();
