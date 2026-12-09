@@ -218,7 +218,7 @@ export function renderWorld(ctx: CanvasRenderingContext2D, v: View, W: World, p:
     ctx.fillRect(0, 0, v.w, v.h);
     ctx.globalAlpha = 1;
   }
-  ctx.drawImage(W.vignette, 0, 0);
+  if (W.vignette.width && W.vignette.height) ctx.drawImage(W.vignette, 0, 0);
 }
 
 /** the vignette of a view of this size: the pond darkens softly toward the edges */

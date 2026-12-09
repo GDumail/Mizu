@@ -1,5 +1,15 @@
 [
   {
+    "version": "1.32.2",
+    "title": "A sturdier garden, no diamonds over koi",
+    "changes": [
+      "The garden's pond can no longer freeze: if a frame ever goes wrong, the next one carries on (before, one error stopped the garden for good: background half drawn, no koi, a new biome shown only after reopening)",
+      "The garden's very first sizing is always applied (it could be skipped, leaving the canvas and the view at different sizes and the vignette empty)",
+      "An error in the garden is now written to the diagnostic journal (once per kind), so it can be tracked down",
+      "The rarity skills (Sixth Sense, Star Seeker) no longer put a diamond over the koi already on screen; the markers at the screen's edge still point to the rare koi out of view"
+    ]
+  },
+  {
     "version": "1.32.1",
     "title": "Each biome keeps its own water",
     "changes": [

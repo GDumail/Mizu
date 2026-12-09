@@ -1407,16 +1407,13 @@ export class Game implements ActiveHost {
       let x = (b.x - v.camX) * v.ppu + v.w / 2, y = (b.y - v.camY) * v.ppu + v.h / 2;
       const on = x > 0 && y > 0 && x < v.w && y < v.h;
       const col = n.species.rarity === 6 ? hsl(this.time * 0.3) : rarityRGB[n.species.rarity];
+      // a koi in view needs no marker: only those out of view are pointed at, from the screen's edge
+      if (on) continue;
       const bob = Math.sin(this.time * 4 + n.seed) * 1.5;
-      if (on) {
-        const R = b.length * v.ppu * 0.5 + 5;
-        diamond(ctx, Math.round(x), Math.round(y - R + bob), 2, col);
-      } else {
-        const ang = Math.atan2(y - v.h / 2, x - v.w / 2);
-        x = Math.max(pad, Math.min(v.w - pad, x)); y = Math.max(pad, Math.min(v.h - pad, y));
-        const ex = Math.round(x - Math.cos(ang) * bob), ey = Math.round(y - Math.sin(ang) * bob);
-        diamond(ctx, ex, ey, 3, col);
-      }
+      const ang = Math.atan2(y - v.h / 2, x - v.w / 2);
+      x = Math.max(pad, Math.min(v.w - pad, x)); y = Math.max(pad, Math.min(v.h - pad, y));
+      const ex = Math.round(x - Math.cos(ang) * bob), ey = Math.round(y - Math.sin(ang) * bob);
+      diamond(ctx, ex, ey, 3, col);
     }
   }
 

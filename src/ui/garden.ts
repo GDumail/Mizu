@@ -89,9 +89,12 @@ class GardenPond implements World {
   }
 
   /** the view's size in art pixels (from the room the sheet has, at the open pond's pixel size) */
+  private sized = false;
   size(W: number, H: number) {
     W = Math.max(40, Math.round(W)); H = Math.max(40, Math.round(H));
-    if (W === this.W && H === this.H) return;
+    // the very first time always applies (the canvas starts at the browser's own 300 × 150)
+    if (this.sized && W === this.W && H === this.H && this.canvas.width === W && this.canvas.height === H) return;
+    this.sized = true;
     const v = this.view;
     // the koi stay where they were relative to the middle
     for (const f of this.fish) { f.body.place(v.camX + (f.body.x - v.camX) * W / this.W, v.camY + (f.body.y - v.camY) * H / this.H); f.tx = f.body.x; f.ty = f.body.y; }
@@ -182,14 +185,25 @@ class GardenPond implements World {
     cancelAnimationFrame(this.raf);
     this.last = performance.now();
     const loop = (now: number) => {
+      // the next frame is asked first: whatever happens in this one, the garden keeps living
+      this.raf = requestAnimationFrame(loop);
       const dt = Math.min(0.05, (now - this.last) / 1000);
       this.last = now;
-      this.frame(dt);
-      this.raf = requestAnimationFrame(loop);
+      try { this.frame(dt); } catch (e) { this.failed(e); }
     };
     this.raf = requestAnimationFrame(loop);
   }
   stop() { cancelAnimationFrame(this.raf); }
+
+  /** a frame went wrong: noted in the journal (once per kind of error), the next one tries again */
+  private errors = new Set<string>();
+  private failed(e: unknown) {
+    const msg = e instanceof Error ? `${e.name}: ${e.message} @ ${(e.stack ?? '').split(String.fromCharCode(10)).slice(1, 4).join(' | ')}` : String(e);
+    if (this.errors.has(msg) || this.errors.size > 20) return;
+    this.errors.add(msg);
+    console.error('garden frame', e);
+    diag.event('error', { msg: 'garden: ' + msg, view: `${this.W}x${this.H}`, canvas: `${this.canvas.width}x${this.canvas.height}`, biome: this.biome });
+  }
 
   /** the koi: each heads for its goal, keeps off the banks, glides around the others */
   private swim(dt: number) {
