@@ -111,9 +111,6 @@ const openSettings = () => {
 hud.btnSettings.onclick = () => { sound.tap(3); openSettings(); };
 hud.btnCollection.onclick = () => { sound.tap(1); openCollection(); };
 hud.btnGarden.onclick = () => { sound.tap(2); openGarden(); };
-/** temporary: a fireworks show right now, to try them out */
-const fireworks = () => { sound.tap(4); game.sky.show(45); };
-hud.btnFireworks.onclick = fireworks;
 /** on a computer (not the wallpaper): the koi follows the mouse, no joystick */
 const DESK = !WALLPAPER && matchMedia('(hover: hover) and (pointer: fine)').matches;
 const setAuto = (on: boolean, announce = true) => {
@@ -165,7 +162,7 @@ if (WALLPAPER) {
   for (const [b, fn] of [
     [hud.btnAuto, auto], [hud.btnGarden, () => { sound.tap(2); openGarden(); }],
     [hud.btnCollection, () => { sound.tap(1); openCollection(); }], [hud.btnSettings, () => { sound.tap(3); openSettings(); }],
-    [hud.card, () => { sound.tap(2); openCollection(); }], [hud.btnFireworks, fireworks],
+    [hud.card, () => { sound.tap(2); openCollection(); }],
   ] as [HTMLElement, () => void][]) { b.onclick = null; press(b, fn); }
   // no wheel on the desktop: bands at the ends of the sheets' lists scroll them, and so does dragging
   scrollZones(ui);

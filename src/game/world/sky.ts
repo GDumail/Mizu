@@ -106,7 +106,7 @@ export class Sky {
   onShow?: () => void;
   private showing = false;
 
-  /** starts a fireworks show now, for `seconds` */
+  /** starts a fireworks show now, for `seconds` (to try them: `game.sky.show()` in a dev build's console) */
   show(seconds = 45) { this.showT = seconds; this.fwT = 0; }
 
   /**

@@ -5,7 +5,6 @@ export const fr: Record<Key, string> = {
   'title.start': 'Touchez pour commencer',
   'title.startKey': 'Appuyez sur une touche',
   'hud.level': 'Niv.',
-  'hud.fireworks': 'Feu d’artifice (test)',
   'hud.exp': 'EXP',
   'menu.settings': 'Paramètres',
   'menu.collection': 'Collection',

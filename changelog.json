@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.36.2",
+    "title": "Fireworks test button removed",
+    "changes": [
+      "Removed the temporary fireworks button from the top-right of the screen: auto, garden, collection and settings are back on their own",
+      "Removed its icon, its styles, its wallpaper press handler and its label in English, French and Japanese",
+      "Fireworks still light up summer festival nights as before; a dev build can still start a show from the console with game.sky.show()"
+    ]
+  },
+  {
     "version": "1.36.1",
     "title": "Fireworks heard as they burst, louder the wider",
     "changes": [

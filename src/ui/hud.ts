@@ -16,8 +16,6 @@ export class Hud {
   btnCollection = cbtn(ICONS.grid, '', 'collection');
   btnGarden = cbtn(ICONS.lotus, '', 'garden');
   btnAuto = cbtn(ICONS.auto, 'autobtn', 'auto play');
-  /** temporary: starts a fireworks show, to try them out */
-  btnFireworks = cbtn(ICONS.firework, 'fwbtn');
   private lastEnv = '';
   private toastEl = el('div', 'toast');
   private toastTimer = 0;
@@ -45,7 +43,7 @@ export class Hud {
     card.append(portrait, meta);
 
     const tr = el('div', 'top-right');
-    tr.append(this.btnFireworks, this.btnAuto, this.btnGarden, this.btnCollection, this.btnSettings);
+    tr.append(this.btnAuto, this.btnGarden, this.btnCollection, this.btnSettings);
 
     // season dial alone: icon, ring and progress marker, no panel and no text
     const env = this.envEl = el('div', 'env-card');
@@ -55,11 +53,7 @@ export class Hud {
     this.root.append(card, tr, env);
     this.toastEl.appendChild(el('div', 'band', '<div class="small"></div><div class="big"></div>'));
     parent.append(this.root, this.toastEl);
-    onLang(() => {
-      this.lastEnv = ''; this.renderKoi();
-      this.btnFireworks.title = t('hud.fireworks');
-      this.btnFireworks.setAttribute('aria-label', t('hud.fireworks'));
-    });
+    onLang(() => { this.lastEnv = ''; this.renderKoi(); });
   }
 
   show(on: boolean) { this.root.classList.toggle('on', on); }

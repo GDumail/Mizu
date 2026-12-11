@@ -4,7 +4,6 @@ export const en = {
   'title.startKey': 'Press any key',
   'hud.level': 'Lv.',
   'hud.exp': 'EXP',
-  'hud.fireworks': 'Fireworks (test)',
   'menu.settings': 'Settings',
   'menu.collection': 'Collection',
   'menu.resume': 'Resume',
