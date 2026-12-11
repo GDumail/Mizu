@@ -3,12 +3,16 @@ import { stillPortrait, type Game } from '../game/game';
 import { genomeOf, RARITIES, rarityOf, setRarityVars, rarityName, speciesById, type Species } from '../game/koi/catalog';
 import { findKoi, type OwnedKoi } from '../save/save';
 import { MAX_LEVEL } from '../game/progression';
+import { EFFECTS, effectName, effectsOf } from '../game/effects';
 import { getLang, onLang, t, tf, type Key } from '../i18n';
 import { cbtn, el, ICONS, tx } from './dom';
 import { KoiDetail, koiCard, STAR, swimAction } from './koicard';
 
 type Sort = 'recent' | 'rarity' | 'level';
 const SORTS: Sort[] = ['recent', 'rarity', 'level'];
+/** a koi holds at most four skills (three for a mythic, plus its level-10 bonus): as many to filter on */
+const MAX_SKILLS = 4;
+const SKILL_ICON = '<svg viewBox="0 0 24 24" class="skl-ico"><path d="M10 3.5l1.7 4.8 4.8 1.7-4.8 1.7L10 16.5l-1.7-4.8L3.5 10l4.8-1.7zM18 14l.9 2.1 2.1.9-2.1.9L18 20l-.9-2.1-2.1-.9 2.1-.9z"/></svg>';
 /** rows built beyond each edge of the visible part of the grid */
 const OVERSCAN = 2;
 
@@ -21,6 +25,15 @@ export class Collection {
   private count = el('div', 'coll-count');
   private filter: number | 'fav' | -1 = -1;
   private sort: Sort = 'recent';
+  /** skills every koi shown must have (up to four, in the order they were picked) */
+  private skills: string[] = [];
+  private skillBtn = el('button', 'pill skl');
+  private skillRow = el('div', 'coll-skl');
+  private skillMenu = el('div', 'skl-menu');
+  /** the menu's options, built once (and again for a new language), then only updated */
+  private skillOpts = new Map<string, { b: HTMLButtonElement; n: HTMLElement }>();
+  /** each koi's own skills, by id (a species' skills never change; its level-10 bonus is read apart) */
+  private skillIds = new Map<string, string[]>();
   private list: OwnedKoi[] = [];
   /**
    * A virtual list, made to hold a million koi: only the cards in view (and a couple of rows
@@ -53,24 +66,27 @@ export class Collection {
     head.append(ttl, close);
     const body = el('div', 'body');
     this.body = body;
-    body.append(this.tabs, this.grid);
+    body.append(this.tabs, this.skillRow, this.grid);
     let queued = false;
     body.addEventListener('scroll', () => {
+      this.toggleSkills(false);
       if (queued) return;
       queued = true;
       requestAnimationFrame(() => { queued = false; this.renderRange(); });
     }, { passive: true });
     addEventListener('resize', () => { if (this.isOpen) this.renderRange(true); });
-    sheet.append(head, body, this.detail.el);
+    sheet.append(head, body, this.skillMenu, this.detail.el);
     this.modal.appendChild(sheet);
     this.modal.addEventListener('pointerdown', e => { if (e.target === this.modal) this.close(); });
+    // a tap anywhere else closes the skills menu
+    this.modal.addEventListener('pointerdown', e => { const n = e.target as Node; if (!this.skillMenu.contains(n) && !this.skillBtn.contains(n)) this.toggleSkills(false); });
     parent.appendChild(this.modal);
-    onLang(() => { if (this.chips.size) this.updateTabs(); if (this.isOpen) this.build(); });
+    onLang(() => { this.skillOpts.clear(); this.skillMenu.replaceChildren(); if (this.chips.size) this.updateTabs(); if (this.isOpen) this.build(); });
   }
 
   get isOpen() { return this.modal.classList.contains('on'); }
 
-  open() { this.picking = undefined; this.modal.classList.remove('picking'); this.body.scrollTop = 0; this.build(); this.modal.classList.add('on'); sound.menu(true); }
+  open() { this.picking = undefined; this.modal.classList.remove('picking'); this.body.scrollTop = 0; this.counts.n = -1; this.build(); this.modal.classList.add('on'); sound.menu(true); }
 
   /**
    * The collection opened above the garden to choose a resident: same tabs, cards and details,
@@ -82,6 +98,7 @@ export class Collection {
     this.modal.classList.add('picking');
     this.detail.close();
     this.body.scrollTop = 0;
+    this.counts.n = -1;
     this.build();
     void this.modal.offsetWidth; // the sheet slides in from its resting place
     this.modal.classList.add('on');
@@ -90,7 +107,7 @@ export class Collection {
 
   close() {
     if (!this.isOpen) return;
-    this.modal.classList.remove('on'); this.detail.close();
+    this.modal.classList.remove('on'); this.detail.close(); this.toggleSkills(false);
     // once it has faded out, the cards go (and their portraits' memory with them)
     clearTimeout(this.releaseT);
     this.releaseT = window.setTimeout(() => { if (!this.isOpen) this.clearCards(); }, 400);
@@ -122,6 +139,13 @@ export class Collection {
       b.dataset.rarity = String(r);
       b.title = rarityName(r as Species['rarity']);
     });
+    // skills pill: opens the menu of skills to filter on; a badge says how many are chosen
+    this.skillBtn.innerHTML = `${SKILL_ICON}<span class="skl-txt"></span><b class="skl-n"></b>`;
+    this.skillBtn.onclick = e => { e.stopPropagation(); this.toggleSkills(); };
+    // the two pills stay side by side, on the right (on a narrow screen, together on the next line)
+    const tools = el('div', 'coll-tools');
+    tools.appendChild(this.skillBtn);
+    this.tabs.appendChild(tools);
     // sort pill: rotating arrows + a label window where labels roll up; its width is the widest label's,
     // so the pill never resizes and only transform/opacity animate
     this.sortBtn.innerHTML = '<svg viewBox="0 0 24 24" class="sort-ico"><path d="M8 4v16M8 4 4.5 7.5M8 4l3.5 3.5M16 20V4M16 20l-3.5-3.5M16 20l3.5-3.5"/></svg><span class="sort-win"><span class="sort-size"></span><span class="sort-lbl"></span></span>';
@@ -132,7 +156,7 @@ export class Collection {
       // let the pill animation start on a clean frame before the grid reflows
       requestAnimationFrame(() => this.build(true));
     };
-    this.tabs.appendChild(this.sortBtn);
+    tools.appendChild(this.sortBtn);
   }
 
   private sortSpin = 0;
@@ -157,25 +181,164 @@ export class Collection {
     this.filter = f;
     sound.tap(tap);
     this.build(true);
+    this.refreshSkillMenu();
   }
 
-  /** how many koi of each rarity, and favourites (one pass, kept until the collection changes) */
-  private counts = { n: -1, ver: -1, adult: false, r: [0, 0, 0, 0, 0, 0, 0], fav: 0, all: 0 };
+  /**
+   * How many koi of each rarity, and favourites, among those with the chosen skills (one pass, kept
+   * until the collection, the favourites or the skills change; redone at every opening)
+   */
+  private counts = { n: -1, ver: -1, adult: false, skills: '', r: [0, 0, 0, 0, 0, 0, 0], fav: 0, all: 0 };
   private favVer = 0;
   /** choosing a garden resident: only level-10 koi can breed, so only they are offered */
   private get adultsOnly() { return !!this.picking; }
   private tally() {
-    const all = this.game.save.koi, c = this.counts, adult = this.adultsOnly;
-    if (c.n === all.length && c.ver === this.favVer && c.adult === adult) return c;
+    const all = this.game.save.koi, c = this.counts, adult = this.adultsOnly, sk = this.skills.join();
+    if (c.n === all.length && c.ver === this.favVer && c.adult === adult && c.skills === sk) return c;
     c.r = [0, 0, 0, 0, 0, 0, 0]; c.fav = 0; c.all = 0;
     for (let i = 0; i < all.length; i++) {
       const k = all[i];
       if (adult && k.level < MAX_LEVEL) continue;
+      if (!this.hasSkills(k)) continue;
       c.r[rarityOf(k.uid)]++; c.all++;
       if (k.fav) c.fav++;
     }
-    c.n = all.length; c.ver = this.favVer; c.adult = adult;
+    c.n = all.length; c.ver = this.favVer; c.adult = adult; c.skills = sk;
     return c;
+  }
+
+  /** a koi's own skills (commons have none: only a level-10 bonus, read apart) */
+  private ownSkills(uid: string): string[] {
+    if (rarityOf(uid) === 0) return [];
+    let ids = this.skillIds.get(uid);
+    if (!ids) {
+      if (this.skillIds.size > 500_000) this.skillIds.clear();
+      ids = effectsOf(speciesById(uid)).map(e => e.id);
+      this.skillIds.set(uid, ids);
+    }
+    return ids;
+  }
+  /** the koi has every chosen skill (its own or its level-10 bonus) */
+  private hasSkills(k: OwnedKoi): boolean {
+    const want = this.skills;
+    if (!want.length) return true;
+    const own = this.ownSkills(k.uid);
+    for (const id of want) if (id !== k.bonus && !own.includes(id)) return false;
+    return true;
+  }
+
+  /**
+   * For every skill, how many koi would still be shown with it added to the chosen ones (the tab and
+   * the garden's rules applying): one pass over the koi shown now
+   */
+  private skillCounts(): Map<string, number> {
+    const out = new Map<string, number>();
+    const f = this.filter, adult = this.adultsOnly, ex = this.picking ? new Set(this.picking.exclude) : null;
+    for (const k of this.game.save.koi) {
+      if ((adult && k.level < MAX_LEVEL) || (ex && ex.has(k.uid))) continue;
+      if (f !== -1 && (f === 'fav' ? !k.fav : rarityOf(k.uid) !== f)) continue;
+      if (!this.hasSkills(k)) continue;
+      for (const id of this.ownSkills(k.uid)) out.set(id, (out.get(id) ?? 0) + 1);
+      if (k.bonus) out.set(k.bonus, (out.get(k.bonus) ?? 0) + 1);
+    }
+    return out;
+  }
+
+  /** opens or closes the skills menu, under its pill */
+  private toggleSkills(on = !this.skillMenu.classList.contains('on')) {
+    if (on === this.skillMenu.classList.contains('on')) return;
+    if (on) {
+      this.buildSkillMenu();
+      this.refreshSkillMenu();
+      const sheet = this.modal.querySelector('.sheet')!;
+      const hs = sheet.getBoundingClientRect(), hb = this.skillBtn.getBoundingClientRect();
+      const w = Math.min(440, hs.width - 24);
+      const left = Math.max(12, Math.min(hb.right - hs.left - w, hs.width - w - 12));
+      const top = hb.bottom - hs.top + sheet.scrollTop + 8;
+      Object.assign(this.skillMenu.style, { width: w + 'px', left: left + 'px', top: top + 'px', maxHeight: Math.max(220, hs.bottom - hb.bottom - 20) + 'px' });
+      this.skillMenu.scrollTop = 0;
+      sound.tap(2);
+    }
+    this.skillMenu.classList.toggle('on', on);
+    this.skillBtn.classList.toggle('open', on);
+  }
+
+  /** the menu: a header (how many may be chosen, clear), then every skill grouped by its rarity */
+  private buildSkillMenu() {
+    if (this.skillOpts.size) return;
+    const head = el('div', 'skl-head');
+    const clear = el('button', 'skl-clear', t('coll.skillsClear')) as HTMLButtonElement;
+    clear.onclick = () => { if (!this.skills.length) return; this.skills = []; sound.tap(1); this.skillsChanged(); };
+    head.append(el('b', '', t('coll.skills')), el('span', 'skl-max', tf('coll.skillsMax', { n: MAX_SKILLS })), clear);
+    this.skillMenu.replaceChildren(head);
+    for (let tier = 1; tier <= 6; tier++) {
+      const group = el('div', 'skl-tier');
+      setRarityVars(group, tier);
+      const opts = el('div', 'skl-opts');
+      for (const e of EFFECTS) {
+        if (e.tier !== tier) continue;
+        const b = el('button', 'skl-opt') as HTMLButtonElement;
+        const n = el('small');
+        b.append(el('span', '', effectName(e)), n);
+        b.onclick = () => this.toggleSkill(e.id);
+        opts.appendChild(b);
+        this.skillOpts.set(e.id, { b, n });
+      }
+      group.append(el('span', 'skl-rar', rarityName(tier as Species['rarity'])), opts);
+      this.skillMenu.appendChild(group);
+    }
+  }
+
+  /** the options' state: chosen, how many koi each would leave, out of reach (none, or four chosen) */
+  private refreshSkillMenu() {
+    if (!this.skillOpts.size) return;
+    const counts = this.skillCounts(), full = this.skills.length >= MAX_SKILLS;
+    for (const [id, { b, n }] of this.skillOpts) {
+      const sel = this.skills.includes(id), c = counts.get(id) ?? 0;
+      b.classList.toggle('sel', sel);
+      b.disabled = !sel && (full || !c);
+      n.textContent = String(c);
+    }
+    (this.skillMenu.querySelector('.skl-clear') as HTMLButtonElement).disabled = !this.skills.length;
+  }
+
+  private toggleSkill(id: string) {
+    const i = this.skills.indexOf(id);
+    if (i >= 0) this.skills.splice(i, 1);
+    else if (this.skills.length < MAX_SKILLS) this.skills.push(id);
+    else return;
+    sound.tap(i >= 0 ? 1 : 3);
+    this.skillsChanged();
+  }
+
+  /** the chosen skills changed: the menu at once, then the grid on a clean frame (cards glide) */
+  private skillsChanged() {
+    this.refreshSkillMenu();
+    requestAnimationFrame(() => this.build(true));
+  }
+
+  /** the pill's badge and the row of chosen skills under the tabs (a tap on one takes it off) */
+  private updateSkills() {
+    this.skillBtn.querySelector('.skl-txt')!.textContent = t('coll.skills');
+    const badge = this.skillBtn.querySelector<HTMLElement>('.skl-n')!;
+    const n = this.skills.length ? String(this.skills.length) : '';
+    if (badge.textContent !== n) {
+      badge.textContent = n;
+      if (n) badge.animate([{ transform: 'scale(.3)' }, { transform: 'scale(1.25)', offset: 0.6 }, { transform: 'scale(1)' }], { duration: 380, easing: 'cubic-bezier(.34,1.56,.64,1)' });
+    }
+    this.skillBtn.classList.toggle('has', !!n);
+    const shown = new Set(Array.from(this.skillRow.children, c => (c as HTMLElement).dataset.id));
+    this.skillRow.replaceChildren(...this.skills.map(id => {
+      const e = EFFECTS.find(x => x.id === id)!;
+      const c = el('button', 'skl-chip', `<span></span><i>×</i>`);
+      c.dataset.id = id;
+      c.querySelector('span')!.textContent = effectName(e);
+      setRarityVars(c, e.tier);
+      c.setAttribute('aria-label', `${effectName(e)} ×`);
+      c.onclick = () => this.toggleSkill(id);
+      if (!shown.has(id)) c.animate([{ opacity: 0, transform: 'scale(.6)' }, { opacity: 1, transform: 'scale(1.08)', offset: 0.6 }, { opacity: 1, transform: 'none' }], { duration: 360, easing: 'cubic-bezier(.34,1.56,.64,1)' });
+      return c;
+    }));
   }
 
   private updateTabs() {
@@ -189,6 +352,7 @@ export class Collection {
     size.innerHTML = SORTS.map(k => `<span>${t(('coll.sort.' + k) as Key)}</span>`).join('');
     const cur = this.sortBtn.querySelector('.sort-lbl:not(.out)');
     if (cur) cur.textContent = t(('coll.sort.' + this.sort) as Key);
+    this.updateSkills();
   }
 
   /**
@@ -209,7 +373,7 @@ export class Collection {
     // a card shown now leaves if its koi no longer passes the filter (checked for those cards only)
     const f = this.filter;
     const adult = this.adultsOnly;
-    const stays = (uid: string) => { const k = findKoi(this.game.save, uid); return !!k && (!adult || k.level >= MAX_LEVEL) && (f === -1 || (f === 'fav' ? !!k.fav : rarityOf(uid) === f)); };
+    const stays = (uid: string) => { const k = findKoi(this.game.save, uid); return !!k && (!adult || k.level >= MAX_LEVEL) && (f === -1 || (f === 'fav' ? !!k.fav : rarityOf(uid) === f)) && this.hasSkills(k); };
     if (animate) {
       for (const c of Array.from(this.grid.querySelectorAll<HTMLElement>('.kcard'))) {
         const r = c.getBoundingClientRect();
@@ -235,7 +399,7 @@ export class Collection {
     const list = this.list;
     if (!list.length) {
       this.grid.style.height = '';
-      const empty = el('div', 'coll-empty', t(this.adultsOnly && !this.tally().all ? 'garden.noAdult' : this.filter === 'fav' ? 'coll.emptyFav' : 'coll.empty'));
+      const empty = el('div', 'coll-empty', t(this.skills.length ? 'coll.emptySkills' : this.adultsOnly && !this.tally().all ? 'garden.noAdult' : this.filter === 'fav' ? 'coll.emptyFav' : 'coll.empty'));
       this.grid.appendChild(empty);
       if (animate) empty.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'ease-out' });
       return;
@@ -266,7 +430,7 @@ export class Collection {
   private order(all: OwnedKoi[]): OwnedKoi[] {
     const f = this.filter, ex = this.picking ? new Set(this.picking.exclude) : null, active = this.game.save.active;
     const adult = this.adultsOnly;
-    const keep = (k: OwnedKoi) => (!adult || k.level >= MAX_LEVEL) && (f === -1 || (f === 'fav' ? !!k.fav : rarityOf(k.uid) === f)) && !(ex && ex.has(k.uid));
+    const keep = (k: OwnedKoi) => (!adult || k.level >= MAX_LEVEL) && (f === -1 || (f === 'fav' ? !!k.fav : rarityOf(k.uid) === f)) && !(ex && ex.has(k.uid)) && this.hasSkills(k);
     let lead: OwnedKoi | undefined;
     const out: OwnedKoi[] = [];
     if (this.sort === 'recent') {

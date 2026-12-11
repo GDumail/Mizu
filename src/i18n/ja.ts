@@ -162,6 +162,10 @@ export const ja: Record<Key, string> = {
   'coll.now': '遊泳中',
   'coll.count': '{n}匹',
   'coll.cd': '（{s}秒）',
+  'coll.skills': '特技',
+  'coll.skillsMax': '{n}つまで',
+  'coll.skillsClear': 'すべて外す',
+  'coll.emptySkills': 'これらの特技をすべて持つ鯉はいません。',
   'unit.hm': '{h}時間{m}分',
   'unit.min': '{m}分',
 };

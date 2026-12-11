@@ -159,6 +159,10 @@ export const en = {
   'coll.now': 'Swimming',
   'coll.count': '{n} koi',
   'coll.cd': ' ({s}s)',
+  'coll.skills': 'Skills',
+  'coll.skillsMax': 'up to {n}',
+  'coll.skillsClear': 'Clear',
+  'coll.emptySkills': 'No koi here has all these skills.',
   'unit.hm': '{h} h {m}',
   'unit.min': '{m} min',
 };

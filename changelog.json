@@ -1,5 +1,19 @@
 [
   {
+    "version": "1.33.0",
+    "title": "Filter the collection by skills",
+    "changes": [
+      "Collection: a new Skills button, beside the sort button, opens a menu of every skill, grouped by rarity tier and coloured like it",
+      "Pick 1 to 4 skills (a koi holds at most four: three for a mythic, plus its level-10 bonus): only the koi that have all of them stay, their own skills and their level-10 bonus alike",
+      "Each skill in the menu shows how many koi would still be shown if it were added; skills that would leave none, and any fifth one, are greyed out",
+      "The chosen skills appear as coloured chips under the tabs: tap one to take it off, or Clear in the menu to take them all off; the button carries a badge with how many are chosen",
+      "The rarity chips and the koi count follow the skill filter, and an empty result says that no koi has all these skills",
+      "My Garden: choosing a parent uses the same collection, so the skill filter works there too (still only level-10 koi)",
+      "On a narrow screen the Skills and sort buttons stay side by side on the right",
+      "New texts in English, French and Japanese; skill names follow the language"
+    ]
+  },
+  {
     "version": "1.32.8",
     "title": "The pond never stops",
     "changes": [

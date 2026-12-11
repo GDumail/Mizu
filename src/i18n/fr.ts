@@ -161,6 +161,10 @@ export const fr: Record<Key, string> = {
   'coll.now': 'Nage',
   'coll.count': '{n} koi',
   'coll.cd': ' ({s} s)',
+  'coll.skills': 'Compétences',
+  'coll.skillsMax': 'jusqu’à {n}',
+  'coll.skillsClear': 'Tout retirer',
+  'coll.emptySkills': 'Aucune koi ici n’a toutes ces compétences.',
   'unit.hm': '{h} h {m}',
   'unit.min': '{m} min',
 };
