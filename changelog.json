@@ -1,5 +1,15 @@
 [
   {
+    "version": "1.34.1",
+    "title": "Every lily pad is opaque",
+    "changes": [
+      "Lily pads are always fully opaque: before, the pads close to the season's density threshold were drawn half see-through even with no koi under them",
+      "A pad is now either there or not; when the season brings pads in or out (fewer in winter, more in summer), each one fades in or out over about a second instead of staying half visible",
+      "A pad seen for the first time is shown at once, with no fade-in",
+      "Pads still turn translucent only while your koi swims under them, and frogs still fade with their pad"
+    ]
+  },
+  {
     "version": "1.34.0",
     "title": "Frogs hop from pad to pad",
     "changes": [

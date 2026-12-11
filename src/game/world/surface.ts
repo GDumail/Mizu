@@ -517,6 +517,8 @@ export class LilyPads {
   private static KEEP = 700;
   private chunkPads = new Map<string, Pad[]>();
   private fade = new Map<number, number>();
+  /** how present each pad is (1 = there): only between 0 and 1 while the season brings it in or out */
+  private shown = new Map<number, number>();
   /** pads drawn last frame (sprite and position), so reflections can avoid them */
   lastDraws: { s: HTMLCanvasElement; x: number; y: number; r: number; id: number; kind: number; vis: number; a: number }[] = [];
 
@@ -829,8 +831,14 @@ export class LilyPads {
     const draws: { s: HTMLCanvasElement; x: number; y: number; so: number; a: number; vis: number; r: number; id: number; kind: number }[] = [];
     for (let cy = r0; cy <= r1; cy++) for (let cx = c0; cx <= c1; cx++) {
       for (const p of this.padsFor(cx, cy)) {
-        const vis = clamp((pal.padDensity * Math.min(1, p.mul) - p.h) * 8, 0, 1);
-        if (vis <= 0) continue;
+        // a pad is there or not (fully opaque); when the season brings pads in or out, each one
+        // fades over about a second instead of popping (a pad first seen is shown as it is)
+        const want = pal.padDensity * Math.min(1, p.mul) > p.h ? 1 : 0;
+        const v0 = this.shown.get(p.id);
+        let vis = v0 === undefined ? want : v0 + (want - v0) * (1 - Math.exp(-3 * dt));
+        if (Math.abs(want - vis) < 0.01) vis = want;
+        if (vis <= 0) { this.shown.delete(p.id); continue; }
+        this.shown.set(p.id, vis);
         const bob = Math.sin(time * 0.35 + p.id) * (p.kind === 2 ? 0.4 : 1.2);
         const x = (p.x + bob - v.camX) * v.ppu + v.w / 2, y = (p.y + Math.cos(time * 0.3 + p.id) - v.camY) * v.ppu + v.h / 2;
         const R = p.r * v.ppu;
@@ -853,5 +861,6 @@ export class LilyPads {
     this.lastDraws = draws;
     ctx.globalAlpha = 1;
     if (this.fade.size > 2000) { this.fade.clear(); diag.load('cache', 'clear', { name: 'padFade' }); }
+    if (this.shown.size > 2000) { this.shown.clear(); diag.load('cache', 'clear', { name: 'padShown' }); }
   }
 }
