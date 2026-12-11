@@ -1,5 +1,19 @@
 [
   {
+    "version": "1.34.0",
+    "title": "Frogs hop from pad to pad",
+    "changes": [
+      "Frogs no longer leap into the water: when a koi comes close (or swims under their pad), they hop onto another lily pad within reach, one that takes them further from the koi",
+      "Before each hop a frog turns on its pad to face where it is going, and only springs once it faces it; it lands on the side of the new pad it comes from, the pad dipping under it with a little ripple",
+      "On the new pad it stays, or hops on again if the koi follows",
+      "With no lily pad within reach (or none further from the koi), a frog does not jump at all: it stays put, as see-through as its pad if a koi is under it",
+      "Left alone, a frog now and then hops to a neighbouring pad or turns to look around",
+      "In a hop the frog rises (drawn bigger, legs stretched) and its shadow falls behind it on the water",
+      "Each frog keeps to its own pad: two frogs never sit on or aim for the same one, and a pad another frog sits on gets no extra frog",
+      "Same behaviour in the open pond (where your koi frightens them) and in My Garden (where every koi does)"
+    ]
+  },
+  {
     "version": "1.33.0",
     "title": "Filter the collection by skills",
     "changes": [

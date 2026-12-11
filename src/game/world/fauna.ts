@@ -14,7 +14,29 @@ interface Turtle { x: number; y: number; h: number; sp: number; len: number; see
 interface Fish { x: number; y: number; vx: number; vy: number; ph: number }
 interface Shoal { x: number; y: number; vx: number; vy: number; fish: Fish[]; col: RGB; t: number; fade: number }
 interface Crab { x: number; y: number; dir: number; walk: number; pause: number; hide: number; seed: number; col: RGB }
-interface Frog { state: 0 | 1 | 2; t: number; x: number; y: number; tx: number; ty: number; face: number; back: number }
+/**
+ * A frog (world positions): it sits on a lily pad, turns to face the next one, then hops onto it.
+ * `home` is the pad it was found on (each such pad has one frog), `pad` the one it sits on now.
+ */
+interface Frog {
+  home: number; pad: number;
+  /** 0 sitting, 1 turning (to face its next pad, or just looking around), 2 hopping */
+  state: 0 | 1 | 2; t: number;
+  x: number; y: number;
+  /** where on its pad it sits: an angle, a fifth of the way out from the middle */
+  seat: number;
+  face: number; faceTo: number;
+  /** false: a look around, no hop after the turn */
+  hop: boolean;
+  /** the pad it hops to, where on it it lands, where it took off from, and the hop's length in seconds */
+  to: number; toSeat: number; tx: number; ty: number; fx: number; fy: number; dur: number;
+  /** seconds before it reacts again (it just landed), and before it fancies a move on its own */
+  calm: number; idle: number;
+}
+/** a lily pad in the pond's coordinates, as drawn this frame */
+interface PadW { id: number; x: number; y: number; r: number; kind: number; vis: number; a: number }
+/** how far a frog can hop: from where it sits to the edge of the pad it lands on */
+const FROG_REACH = 46;
 /** world position and target */
 interface Dragonfly { x: number; y: number; tx: number; ty: number; hover: number; h: number; col: RGB; ph: number }
 /** world position; `dive` > 0: it stops over the water on its way and dives */
@@ -42,7 +64,8 @@ export interface FaunaCtx {
 /**
  * Life around the koi:
  * - turtles paddling slowly near the surface (they stop and rest when the koi lingers beside them);
- * - frogs sitting on lily pads, leaping into the water when the koi comes close;
+ * - frogs sitting on lily pads, hopping from pad to pad (they turn to face the next one first) when
+ *   the koi comes close, or now and then on their own; with no pad in reach they stay put;
  * - shoals of tiny medaka, swimming as one and parting around the koi before regrouping;
  * - crabs scuttling sideways on beaches, reefs and in the mangrove, burying themselves when
  *   the koi comes near; seahorses bobbing among the corals.
@@ -51,7 +74,9 @@ export class Fauna {
   private turtles: Turtle[] = [];
   private shoals: Shoal[] = [];
   private crabs: Crab[] = [];
-  private frogs = new Map<number, Frog>();
+  private frogs: Frog[] = [];
+  /** home pads in view that could not have their frog (another frog sat on them): none pops up there */
+  private frogless = new Set<number>();
   private L = new PixelLayer();
   private spawnT = 0;
   readonly deep = new DeepLife();
@@ -298,80 +323,174 @@ export class Fauna {
   }
 
   // ================================================================ on the pads (after the lily pads)
-  /** frogs: some pads have one; when the koi comes near, it leaps into the water with a plop */
+  /**
+   * Frogs: some pads have one. When a koi comes close (or swims under its pad, which turns
+   * see-through), a frog picks a pad within reach that takes it further from the koi, turns to face
+   * it, and hops onto it; it may hop on again if the koi follows. With no pad in reach it stays put
+   * (fading with its pad if a koi is under it). Left alone, it now and then hops to a neighbouring pad
+   * or turns to look around.
+   */
   drawPads(ctx: CanvasRenderingContext2D, c: FaunaCtx) {
     const { v, env, dt } = c;
     const season = seasonal(env, [1, 1, 0.6, 0]);
-    const scare = (c.scare ?? [c.player]).map(k => ({ x: this.sx(v, k.x), y: this.sy(v, k.y), len: k.length }));
+    const scare = c.scare ?? [c.player];
+    // the pads in view, in the pond's coordinates
+    const pads = new Map<number, PadW>();
+    for (const p of c.pads) {
+      const vis = p.vis ?? 1;
+      pads.set(p.id, { id: p.id, x: (p.x - v.w / 2) / v.ppu + v.camX, y: (p.y - v.h / 2) / v.ppu + v.camY, r: p.r / v.ppu, kind: p.kind, vis, a: p.a ?? vis });
+    }
+    const isHome = (p: PadW) => p.kind !== 1 && p.r >= 6 && hash2(p.id, 0, 630) <= 0.18 * season;
+    const seatAt = (p: PadW, seat: number) => ({ x: p.x + Math.cos(seat) * p.r * 0.22, y: p.y + Math.sin(seat) * p.r * 0.22 });
+    // a frog whose pad and home are both out of view is forgotten (it will be on its home pad again);
+    // out of season, the frogs go (once sitting)
+    this.frogs = this.frogs.filter(f => {
+      if (f.state === 2) return true;
+      const home = pads.get(f.home);
+      if (home && !isHome(home)) return false;
+      return !!home || pads.has(f.pad);
+    });
+    // the pads taken: sat on, or about to be landed on
+    const taken = new Set<number>();
+    for (const f of this.frogs) { taken.add(f.pad); if (f.state) taken.add(f.to); }
+    const homes = new Set(this.frogs.map(f => f.home));
+    for (const id of this.frogless) if (!pads.has(id)) this.frogless.delete(id);
+    for (const p of pads.values()) {
+      if (homes.has(p.id) || this.frogless.has(p.id) || !isHome(p) || p.vis < 0.8) continue;
+      if (taken.has(p.id)) { this.frogless.add(p.id); continue; }
+      const seat = hash2(p.id, 2, 633) * TAU, at = seatAt(p, seat), face = hash2(p.id, 1, 631) * TAU;
+      this.frogs.push({ home: p.id, pad: p.id, state: 0, t: 0, x: at.x, y: at.y, seat, face, faceTo: face, hop: false,
+        to: p.id, toSeat: 0, tx: at.x, ty: at.y, fx: at.x, fy: at.y, dur: 1, calm: 0, idle: 4 + hash2(p.id, 3, 634) * 20 });
+      taken.add(p.id);
+    }
+    if (this.frogs.length > 80) this.frogs.splice(0, this.frogs.length - 80);
+
     const L = this.L;
     L.resize(v.w, v.h);
     L.clear();
     let any = false;
-    for (const p of c.pads) {
-      if (p.kind === 1 || p.r < 6 || hash2(p.id, 0, 630) > 0.18 * season) continue;
-      const cx = p.x, cy = p.y;
-      let f = this.frogs.get(p.id);
-      if (!f) { f = { state: 0, t: 0, x: 0, y: 0, tx: 0, ty: 0, face: hash2(p.id, 1, 631) * TAU, back: 0 }; this.frogs.set(p.id, f); }
-      f.t += dt;
-      // the nearest koi that frightens frogs
-      let qx = 0, qy = 0, ql = 0, qd = Infinity;
-      for (const k of scare) { const d = Math.hypot(k.x - cx, k.y - cy); if (d < qd) { qd = d; qx = k.x; qy = k.y; ql = k.len; } }
-      const vis = p.vis ?? 1;
-      // a pad that is barely there (where pads thin out) carries no frog: it would sit on the water
-      if (f.state === 0 && vis < 0.8) continue;
-      if (f.state === 0) {
-        f.x = cx + Math.cos(f.face + 2) * p.r * 0.25; f.y = cy + Math.sin(f.face + 2) * p.r * 0.25;
-        // a koi comes close, or one is already under the pad (it turned see-through): the frog leaps
-        if (Math.hypot(qx - f.x, qy - f.y) < p.r + ql * 0.4 + 16 || (p.a ?? vis) < vis * 0.7) {
-          const a = qd < Infinity ? Math.atan2(f.y - qy, f.x - qx) : f.face;
-          f.state = 1; f.t = 0; f.face = a;
-          f.tx = f.x + Math.cos(a) * (p.r + 14); f.ty = f.y + Math.sin(a) * (p.r + 14);
+    for (const f of this.frogs) {
+      f.t += dt; f.calm -= dt; f.idle -= dt;
+      const p = pads.get(f.pad);
+      if (f.state === 0 && p) {
+        const at = seatAt(p, f.seat); f.x = at.x; f.y = at.y;
+        // the nearest koi that frightens frogs
+        let k: KoiBody | undefined, kd = Infinity;
+        for (const q of scare) { const d = Math.hypot(q.x - f.x, q.y - f.y); if (d < kd) { kd = d; k = q; } }
+        const near = !!k && kd < p.r + k.length * 0.4 + 16;
+        if ((near || p.a < p.vis * 0.7) && f.calm <= 0) {
+          // somewhere further from the koi, within reach; none: it stays where it is
+          const to = this.nextPad(f, pads, taken, k);
+          if (to) this.aim(f, to, taken);
+        } else if (f.idle <= 0) {
+          f.idle = 8 + Math.random() * 22;
+          const to = Math.random() < 0.55 ? this.nextPad(f, pads, taken) : undefined;
+          if (to) this.aim(f, to, taken);
+          else { f.state = 1; f.t = 0; f.hop = false; f.faceTo = f.face + (Math.random() - 0.5) * 2.4; } // a look around
         }
-      } else if (f.state === 1 && f.t >= 0.45) {
-        f.state = 2; f.t = 0; f.back = 30 + Math.random() * 50;
-        // the plop: world position of the landing
-        const wx = (f.tx - v.w / 2) / v.ppu + v.camX, wy = (f.ty - v.h / 2) / v.ppu + v.camY;
-        c.surface.ripple(wx, wy, 7, 1, 1.4);
-        c.surface.bubble(wx, wy, 3, 2);
-        c.plop();
-      } else if (f.state === 2 && f.t > f.back && qd > p.r + 60 && (p.a ?? vis) >= vis * 0.9) { f.state = 0; f.t = 0; f.face = Math.random() * TAU; }
-      if (f.state === 2) continue;
-      any = true;
-      let x = f.x, y = f.y, s = 1;
-      if (f.state === 1) {
-        const u = f.t / 0.45;
-        x = f.x + (f.tx - f.x) * u; y = f.y + (f.ty - f.y) * u;
-        s = 1 + Math.sin(u * Math.PI) * 0.6;                       // bigger as it leaps up
-        L.put(x + 3 * s, y + 4 * s, 14, 34, 30, 70);
       }
-      this.frog(L, x, y, f.face, s, f.state === 1);
+      if (f.state === 1) {
+        // it turns on its pad at a frog's quick pace, and only springs once it faces its landing spot
+        if (p) { const at = seatAt(p, f.seat); f.x = at.x; f.y = at.y; }
+        const q = f.hop ? pads.get(f.to) : undefined;
+        if (q) f.faceTo = Math.atan2(q.y - f.y, q.x - f.x);
+        let d = f.faceTo - f.face; d = Math.atan2(Math.sin(d), Math.cos(d));
+        const step = 10 * dt;
+        f.face += Math.abs(d) <= step ? d : Math.sign(d) * step;
+        if (Math.abs(d) <= step && f.t > 0.14) {
+          if (!f.hop) f.state = 0;
+          // its pad went out of reach meanwhile (a koi under it, or out of view): it thinks again
+          else if (!q || q.vis < 0.8 || q.a < q.vis * 0.7) { f.state = 0; f.to = f.pad; f.calm = 0.2; }
+          else {
+            const at = seatAt(q, f.toSeat);
+            f.state = 2; f.t = 0; f.fx = f.x; f.fy = f.y; f.tx = at.x; f.ty = at.y;
+            f.dur = 0.3 + Math.hypot(at.x - f.x, at.y - f.y) / 220;
+          }
+        }
+      }
+      if (f.state === 2) {
+        // the pad bobs: it aims at where its landing spot is now
+        const q = pads.get(f.to);
+        if (q) { const at = seatAt(q, f.toSeat); f.tx = at.x; f.ty = at.y; }
+        const u = Math.min(1, f.t / f.dur);
+        f.x = f.fx + (f.tx - f.fx) * u; f.y = f.fy + (f.ty - f.fy) * u;
+        if (u >= 1) {
+          f.state = 0; f.t = 0; f.pad = f.to; f.seat = f.toSeat;
+          f.calm = 0.3 + Math.random() * 0.4;
+          // the pad dips under its weight
+          if (q) c.surface.ripple(q.x, q.y, q.r + 6, 0.35, 1.2);
+        }
+      }
+      // drawn where it is: on its pad (as see-through as the pad, if a koi is under it), or in the air
+      const sp = pads.get(f.pad);
+      if (f.state !== 2 && !sp) continue;
+      const x = this.sx(v, f.x), y = this.sy(v, f.y);
+      if (x < -12 || y < -12 || x > v.w + 12 || y > v.h + 12) continue;
+      const lift = f.state === 2 ? Math.sin(Math.min(1, f.t / f.dur) * Math.PI) : 0;
+      this.frog(L, x, y, f.face, 1 + lift * 0.6, f.state === 2, f.state === 2 ? 1 : Math.min(1, sp!.a + 0.05), lift);
+      any = true;
     }
-    if (this.frogs.size > 400) { this.frogs.clear(); diag.load('cache', 'clear', { name: 'frogs' }); }
     if (any) L.flush(ctx);
   }
 
-  /** a frog from above: darker olive back with a pale stripe and spots, an outline, bulging eyes in front, folded hind legs */
-  private frog(L: PixelLayer, x: number, y: number, face: number, s0: number, leaping: boolean) {
+  /**
+   * The pad a frog hops to: free, there, nobody under it, within reach; frightened by a koi, only
+   * one that takes it further from it (as far as it can); otherwise any, the nearer the likelier.
+   */
+  private nextPad(f: Frog, pads: Map<number, PadW>, taken: Set<number>, koi?: KoiBody): PadW | undefined {
+    const kNow = koi ? Math.hypot(koi.x - f.x, koi.y - f.y) : 0;
+    let best: PadW | undefined, bs = -Infinity;
+    for (const q of pads.values()) {
+      if (q.id === f.pad || taken.has(q.id) || q.kind === 1 || q.r < 6 || q.vis < 0.8 || q.a < q.vis * 0.7) continue;
+      const d = Math.hypot(q.x - f.x, q.y - f.y);
+      if (d - q.r > FROG_REACH) continue;
+      let sc = Math.random() * 12 - d * 0.15;
+      if (koi) {
+        const dk = Math.hypot(q.x - koi.x, q.y - koi.y);
+        if (dk <= kNow) continue;
+        sc += dk;
+      }
+      if (sc > bs) { bs = sc; best = q; }
+    }
+    return best;
+  }
+
+  /** the frog has picked its next pad: it turns to face it (it lands on the side it comes from) */
+  private aim(f: Frog, q: PadW, taken: Set<number>) {
+    f.state = 1; f.t = 0; f.hop = true; f.to = q.id;
+    f.faceTo = Math.atan2(q.y - f.y, q.x - f.x);
+    f.toSeat = Math.atan2(f.y - q.y, f.x - q.x) + (Math.random() - 0.5) * 0.8;
+    taken.add(q.id);
+  }
+
+  /**
+   * A frog from above: darker olive back with a pale stripe and spots, an outline, bulging eyes in
+   * front, folded hind legs (stretched out in a hop). `al`: how opaque; `lift`: how high in a hop
+   * (0..1), its shadow left further behind on the water
+   */
+  private frog(L: PixelLayer, x: number, y: number, face: number, s0: number, leaping: boolean, al = 1, lift = 0) {
     const s = s0 * 1.3;
     const ca = Math.cos(face), sa = Math.sin(face), R = Math.ceil(6 * s);
-    // a soft shadow on the pad
+    const A = 255 * al;
+    // a soft shadow on the pad (on the water below, in a hop)
+    const shx = Math.round(1 + lift * 5), shy = Math.round(2 + lift * 7), shA = 90 * al * (1 - lift * 0.4);
     for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) {
       const u = (i * ca + j * sa) / s, w = (-i * sa + j * ca) / s;
-      if ((u * u) / 9 + (w * w) / 5 < 1) L.put(x + i + 1, y + j + 2, 16, 40, 24, 90);
+      if ((u * u) / 9 + (w * w) / 5 < 1) L.put(x + i + shx, y + j + shy, 16, 40, 24, shA);
     }
     for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) {
       const u = (i * ca + j * sa) / s, w = (-i * sa + j * ca) / s;     // u forward
       const q = (u * u) / 9 + (w * w) / 5;
       const legs = leaping ? (u < -1.5 && u > -5.5 && Math.abs(Math.abs(w) - 1.6) < 0.8) : ((u + 1.6) ** 2 / 3 + (Math.abs(w) - 2.3) ** 2 / 1.2 < 1);
       const eye = (u - 2.1) ** 2 + (Math.abs(w) - 1.25) ** 2 < 0.85;
-      if (eye) { const hl = u > 2.25 && w < 0; L.put(x + i, y + j, hl ? 236 : 26, hl ? 230 : 30, hl ? 170 : 20, 255); continue; }
+      if (eye) { const hl = u > 2.25 && w < 0; L.put(x + i, y + j, hl ? 236 : 26, hl ? 230 : 30, hl ? 170 : 20, A); continue; }
       if (q < 1) {
         let r = 78, g = 122, b = 46;
         if (Math.abs(w) < 0.45 && u < 2) { r = 186; g = 204; b = 96; }                    // pale stripe down the back
         else if (hash2(Math.round(u * 1.6), Math.round(w * 1.6), 632) > 0.78) { r = 44; g = 66; b = 28; } // spots
         const l = q > 0.72 ? 0.62 : 1.04 - (u * ca + w * sa) * 0.02;                     // outline
-        L.put(x + i, y + j, r * l, g * l, b * l, 255);
-      } else if (legs) L.put(x + i, y + j, 60, 96, 36, 255);
+        L.put(x + i, y + j, r * l, g * l, b * l, A);
+      } else if (legs) L.put(x + i, y + j, 60, 96, 36, A);
     }
   }
 
