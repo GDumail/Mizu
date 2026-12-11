@@ -25,6 +25,8 @@ const GOLD: C3 = [255, 190, 80], SILVER: C3 = [214, 228, 255];
 /** kinds of shell: 0 peony, 1 willow, 2 ring, 3 two-tone, 4 chrysanthemum (layers), 5 silver strobe, 6 golden crown, 7 confetti */
 const KIND_W = [3, 1.4, 1.4, 1.4, 1.2, 1, 0.8, 1.1];
 const BIG_KIND_W = [1, 1.2, 0.4, 0.4, 2.6, 0.6, 1.6, 1.6];
+/** how wide each kind opens, next to a peony (its sparks' reach; willows and crowns trail far below theirs) */
+const KIND_REACH = [1, 0.68, 1.15, 0.88, 1.08, 0.79, 0.67, 0.94];
 const pickW = (w: number[]) => { let v = Math.random() * w.reduce((a, b) => a + b, 0); for (let i = 0; i < w.length; i++) if ((v -= w[i]) <= 0) return i; return 0; };
 
 /**
@@ -95,8 +97,11 @@ export class Sky {
   private showT = 0;
   /** most sparks alive at once (the game lowers it with the quality) */
   budget = 2800;
-  /** a firework burst: `delay` until its sound arrives (it travels), `size` how big it was, `crackle` if it crackles */
-  onBurst?: (delay: number, size: number, crackle: boolean) => void;
+  /**
+   * A firework bursts, now: `size` how wide it opens (1 for an ordinary shell, up to about 2.6),
+   * `crackle` if it crackles, `pan` where across the screen (-1 left, 1 right).
+   */
+  onBurst?: (size: number, crackle: boolean, pan: number) => void;
   /** a show is about to begin (its sounds can be fetched) */
   onShow?: () => void;
   private showing = false;
@@ -242,7 +247,7 @@ export class Sky {
       G.add(sx, sy, 255, 226, 180, 0.9); G.add(sx, sy + 1, 255, 226, 180, 0.6);
       for (let i = 2; i < 6; i++) G.add(sx, sy + i, 255, 190, 120, 0.3 * (1 - i / 6));
       if (r.glitter && Math.random() < dt * 40) this.sparks.push({ x: r.x + (Math.random() - 0.5) * 2 / ppu, y: r.y + 3 / ppu, vx: (Math.random() - 0.5) * 6 / ppu, vy: 4 / ppu, age: 0, life: 0.35 + Math.random() * 0.3, c: GOLD, c2: null, drag: 2, grav: 10 / ppu, tw: 0.8, tail: 0, sz: 1 });
-      if (r.y <= r.ty || r.vy > -12 / ppu) this.burst(r);
+      if (r.y <= r.ty || r.vy > -12 / ppu) this.burst(r, (sx - v.w / 2) / (v.w / 2));
     }
     this.rockets = this.rockets.filter(r => r.wait > 0 || (r.y > r.ty && r.vy <= -12 / ppu));
     // flashes on the water
@@ -307,7 +312,8 @@ export class Sky {
     });
   }
 
-  private burst(r: Rocket) {
+  /** `px`: where across the view it bursts (-1 left edge, 1 right edge) */
+  private burst(r: Rocket, px: number) {
     const k = r.k, K = k * r.big, sz = r.big > 1.5 ? 2 : 1;
     const m = (r.big > 1.5 ? r.big * 1.15 : 1) * clamp(Math.sqrt(r.s), 0.9, 1.4);
     const sph = () => 0.35 + 0.65 * Math.sqrt(Math.random());
@@ -363,8 +369,8 @@ export class Sky {
     }
     if (this.sparks.length > this.budget) this.sparks.splice(0, this.sparks.length - this.budget);
     this.flashes.push({ x: r.x, y: r.y, age: 0, s: r.s * r.big });
-    // willows, strobes and crowns crackle, and a few of the others
-    this.onBurst?.(0.4 + Math.random() * 0.9, r.big > 1.5 ? 1.5 : 1, r.kind === 1 || r.kind === 5 || r.kind === 6 || Math.random() < 0.2);
+    // heard as it bursts, as loud as it is wide; willows, strobes and crowns crackle, and a few of the others
+    this.onBurst?.(KIND_REACH[r.kind] * r.big, r.kind === 1 || r.kind === 5 || r.kind === 6 || Math.random() < 0.2, Math.max(-1, Math.min(1, px)) * 0.75);
   }
 
   // ------------------------------------------------------------------ rainbow

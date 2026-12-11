@@ -97,12 +97,12 @@ export class Sound {
   fireworksSoon() { this.amb?.warm(Sound.FIREWORKS); }
 
   /**
-   * A distant firework, `delay` seconds after the flash (0.4 to 1.3: the farther, the later and the
-   * more muffled): a real recorded burst, with a crackling tail for crackling shells. Silent until
-   * the recordings have arrived (the old synthesized thump is gone).
+   * A firework, the moment it bursts: a real recorded burst, with a crackling tail for crackling
+   * shells; the wider it opens (`size`, 1 for an ordinary shell), the much louder. `pan`: where it
+   * burst across the screen (-1 to 1). Silent until the recordings have arrived.
    */
-  firework(delay: number, size = 1, crackle = false) {
-    this.amb?.firework(delay, size, crackle, Math.min(1, Math.max(0, (delay - 0.4) / 0.9)));
+  firework(size = 1, crackle = false, pan = 0) {
+    this.amb?.firework(size, crackle, pan);
   }
 
   bubble() {

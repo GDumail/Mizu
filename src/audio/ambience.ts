@@ -122,19 +122,51 @@ export class Ambience {
   warm(names: string[]) { for (const n of names) this.buf(n); }
 
   /**
-   * A firework heard from afar, `delay` seconds from now (the sound travels): a real burst recorded
-   * at the Cauterets fireworks (its echo off the valley included), a crackling tail recorded in
-   * Polinyà de Xúquer for crackling shells. `size` (about 1, 1.5 for a big shell) sets how loud and
-   * how deep; `far` (0..1) muffles it. False while the recordings are still on their way.
+   * The fireworks' own limiter, before the ambience bus: the big bursts can be played much louder
+   * (their body and echo come out far stronger) while their first crack, and several bursts on top
+   * of each other, stay clear of clipping.
    */
-  firework(delay: number, size: number, crackle: boolean, far: number) {
-    const big = size > 1.3;
-    // the deepest, longest boom for the big shells, now and then for the others
-    const boom = big ? (Math.random() < 0.6 ? 6 : 5) : 1 + Math.floor(Math.random() * (Math.random() < 0.15 ? 6 : 5));
-    const pan = Math.random() * 1.2 - 0.6, lp = 12000 - far * 8000;
-    const rate = big ? 0.82 + Math.random() * 0.1 : 0.9 + Math.random() * 0.2;
-    if (!this.once(`fw-boom${boom}`, 0.45 * size * (1 - far * 0.3), rate, pan, 0.45, lp, delay)) return false;
-    if (crackle) this.once(`fw-crackle${1 + Math.floor(Math.random() * 3)}`, 0.42 * (1 - far * 0.3) * (big ? 1.2 : 1), 0.95 + Math.random() * 0.1, pan + Math.random() * 0.2 - 0.1, 0.35, lp, delay + 0.25 + Math.random() * 0.35);
+  private fwBus: AudioNode | null = null;
+  private fireworkBus() {
+    if (this.fwBus) return this.fwBus;
+    const c = this.eng.ctx, k = c.createDynamicsCompressor();
+    k.threshold.value = -3; k.knee.value = 3; k.ratio.value = 12; k.attack.value = 0.002; k.release.value = 0.2;
+    k.connect(this.eng.amb);
+    return (this.fwBus = k);
+  }
+
+  /** one recording into the fireworks' limiter (and the shared reverb), `when` seconds from now */
+  private fwPlay(name: string, gain: number, rate: number, pan: number, send: number, when: number) {
+    const b = this.buf(name);
+    if (!b) return false;
+    const c = this.eng.ctx;
+    const src = c.createBufferSource(); src.buffer = b; src.playbackRate.value = rate;
+    const g = c.createGain(); g.gain.value = gain;
+    const p = c.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan));
+    src.connect(g).connect(p).connect(this.fireworkBus());
+    if (send > 0) { const sg = c.createGain(); sg.gain.value = send * Math.min(gain, 1.5); p.connect(sg).connect(this.eng.sendOf(this.eng.amb)); }
+    src.start(this.eng.now + 0.01 + when);
+    return true;
+  }
+
+  /**
+   * A firework, heard the moment it bursts: a real burst recorded at the Cauterets fireworks (its
+   * echo off the valley included), with a crackling tail recorded in Polinyà de Xúquer for crackling
+   * shells. `size` is how wide it opens (1 for an ordinary shell, up to about 2.6 for the biggest):
+   * the wider, the much louder, the deeper and the fuller (the widest get a second boom under the
+   * first). `pan`: where it burst across the screen (-1 left, 1 right). False while the recordings
+   * are still on their way.
+   */
+  firework(size: number, crackle: boolean, pan: number) {
+    const w = Math.max(0.4, Math.min(2.8, size));
+    const gain = Math.min(5, 1.3 * Math.pow(w, 1.7));
+    const big = w >= 1.6;
+    const boom = big ? (Math.random() < 0.6 ? 6 : 5) : 1 + Math.floor(Math.random() * 5);
+    const rate = Math.max(0.8, Math.min(1.1, 1.13 - 0.13 * w)) * (0.97 + Math.random() * 0.06);
+    if (!this.fwPlay(`fw-boom${boom}`, gain, rate, pan, 0.35, 0)) return false;
+    // the widest: a second, deeper boom right under the first
+    if (big) this.fwPlay(`fw-boom${Math.random() < 0.5 ? 2 : 1}`, gain * 0.55, rate * 0.88, pan * 0.8, 0.3, 0.03);
+    if (crackle) this.fwPlay(`fw-crackle${1 + Math.floor(Math.random() * 3)}`, Math.min(3, 0.9 * Math.pow(w, 1.3)), 0.95 + Math.random() * 0.1, pan, 0.3, 0.45 + Math.random() * 0.4);
     return true;
   }
 

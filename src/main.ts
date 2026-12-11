@@ -45,8 +45,8 @@ game.onHint = k => hint(t(k));
 game.onMaxBonus = e => setTimeout(() => hud.toast(t('capture.maxBonus'), effectName(e)), 1800);
 // the frozen lake only freezes in winter: the rest of the year it is a clear mountain lake
 game.onBiome = b => hud.toast(t('biome.zone'), t(('biome.' + (b === 'frost' && game.env.season !== 'winter' ? 'frostThaw' : b)) as Parameters<typeof t>[0]));
-// fireworks are heard a moment after they are seen
-game.sky.onBurst = (delay, size, crackle) => sound.firework(delay, size, crackle);
+// fireworks are heard the moment they burst, the wider the louder
+game.sky.onBurst = (size, crackle, pan) => sound.firework(size, crackle, pan);
 game.sky.onShow = () => sound.fireworksSoon();
 game.onJet = () => hud.toast(t('jet.small'), t('jet.big'));
 const actions = new ActionBar(ui, game);

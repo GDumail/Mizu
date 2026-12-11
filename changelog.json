@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.36.1",
+    "title": "Fireworks heard as they burst, louder the wider",
+    "changes": [
+      "Each firework's sound now plays at the very moment it bursts (same frame as its flash) instead of after a random 0.4–1.3 s delay",
+      "Much louder: an ordinary shell is about 9 dB louder than before",
+      "The wider a burst opens, the much louder it is (loudness grows faster than the width): the smallest shells stay soft, the biggest are up to about 17 dB louder than an ordinary shell used to be, with the deepest boom and a second, lower boom under it",
+      "Each burst is heard from where it bursts on the screen (left, centre or right)",
+      "Crackling tails also grow with the burst and start about half a second after the boom",
+      "The fireworks have their own fast limiter before the ambience bus, so loud bursts and several at once stay clear of clipping (three of the biggest at once peak just above 0 dB there, about -6 dB at the output)"
+    ]
+  },
+  {
     "version": "1.36.0",
     "title": "Real fireworks sounds, gamepads only when focused",
     "changes": [
