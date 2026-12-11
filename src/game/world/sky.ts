@@ -95,8 +95,11 @@ export class Sky {
   private showT = 0;
   /** most sparks alive at once (the game lowers it with the quality) */
   budget = 2800;
-  /** a firework burst: `delay` until its sound arrives (it travels), `size` how big it was */
-  onBurst?: (delay: number, size: number) => void;
+  /** a firework burst: `delay` until its sound arrives (it travels), `size` how big it was, `crackle` if it crackles */
+  onBurst?: (delay: number, size: number, crackle: boolean) => void;
+  /** a show is about to begin (its sounds can be fetched) */
+  onShow?: () => void;
+  private showing = false;
 
   /** starts a fireworks show now, for `seconds` */
   show(seconds = 45) { this.showT = seconds; this.fwT = 0; }
@@ -117,6 +120,8 @@ export class Sky {
     const day = Math.floor(env.s.clock / DAY_LEN);
     this.showT = Math.max(0, this.showT - dt);
     const festival = this.showT > 0 || (seasonal(env, [0, 1, 0, 0]) > 0.5 && hash2(day, 0, 600) < 0.5 && env.dayT > 0.82 && env.dayT < 0.98 && w.rain < 0.1) ? 1 : 0;
+    if (festival && !this.showing) this.onShow?.();
+    this.showing = festival > 0;
     const fw = festival > 0 || this.sparks.length > 0 || this.rockets.length > 0;
     if (this.bow > 0.01 || auroraK > 0.03 || fw) {
       const L = this.layer, c = this.lctx;
@@ -358,7 +363,8 @@ export class Sky {
     }
     if (this.sparks.length > this.budget) this.sparks.splice(0, this.sparks.length - this.budget);
     this.flashes.push({ x: r.x, y: r.y, age: 0, s: r.s * r.big });
-    this.onBurst?.(0.4 + Math.random() * 0.9, r.big > 1.5 ? 1.5 : r.kind === 1 ? 1.2 : 1);
+    // willows, strobes and crowns crackle, and a few of the others
+    this.onBurst?.(0.4 + Math.random() * 0.9, r.big > 1.5 ? 1.5 : 1, r.kind === 1 || r.kind === 5 || r.kind === 6 || Math.random() < 0.2);
   }
 
   // ------------------------------------------------------------------ rainbow

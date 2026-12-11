@@ -1,6 +1,18 @@
 import { clamp } from '../core/math';
+import { WALLPAPER } from '../wallpaper';
 
 export type Action = 'menu' | 'action' | 'action2' | 'collection';
+
+/**
+ * Whether gamepads may drive the game. In a computer's browser, only while the game's page has the
+ * focus: the pad may be playing something in another window. The wallpaper and the Android app
+ * read them as before.
+ */
+export function padsLive(): boolean {
+  if (WALLPAPER) return true;
+  if ((window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.()) return true;
+  return document.hasFocus();
+}
 
 /**
  * Unified input: keyboard (WASD/ZQSD by physical key + arrows), all standard gamepads
@@ -91,18 +103,21 @@ export class Input {
 
     // gamepads
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    const live = padsLive();
     for (const gp of pads) {
       if (!gp) continue;
+      const b = (i: number) => !!gp.buttons[i]?.pressed;
+      // edge-triggered buttons: A/Cross = action, X/Square = action 2, Y/Triangle = collection, Start/Options/+ = menu
+      const press = [b(0), b(9), b(2), b(3)];
+      // out of focus: the pad is ignored, but its buttons are remembered, so that one still held
+      // when the focus comes back doesn't count as a fresh press
+      if (!live) { this.padPrev = press; break; }
       let gx = gp.axes[0] ?? 0, gy = gp.axes[1] ?? 0;
       const dz = Math.hypot(gx, gy);
       if (dz < 0.18) { gx = gy = 0; } else { const s = (dz - 0.18) / 0.82 / dz; gx *= s; gy *= s; }
-      const b = (i: number) => !!gp.buttons[i]?.pressed;
       if (b(12)) gy = -1; if (b(13)) gy = 1; if (b(14)) gx = -1; if (b(15)) gx = 1;
       if (gx || gy) { x = gx; y = gy; this.source = 'gamepad'; }
       if (b(7) || b(5) || b(6) || b(4)) this.boost = true;
-      // edge-triggered buttons: A/Cross/B(Switch) = action, Start/Options/+ = menu
-      // A/Cross = action, X/Square = action 2, Y/Triangle = collection, Start/Options/+ = menu
-      const press = [b(0), b(9), b(2), b(3)];
       if (press[0] && !this.padPrev[0]) { this.emit('action'); this.source = 'gamepad'; }
       if (press[1] && !this.padPrev[1]) this.emit('menu');
       if (press[2] && !this.padPrev[2]) this.emit('action2');

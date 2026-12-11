@@ -102,7 +102,7 @@ export class Ambience {
     g.gain.setTargetAtTime(level, t, fade);
   }
 
-  /** play a recording once: pitch (`rate`), pan, reverb send, optional lowpass */
+  /** play a recording once: pitch (`rate`), pan, reverb send, optional lowpass, `when` from now */
   private once(name: string, gain: number, rate = 1, pan = 0, send = 0.4, lowpass = 0, when = 0) {
     const b = this.buf(name);
     if (!b) return false;
@@ -117,6 +117,26 @@ export class Ambience {
 
   /** the singing bowl (meditation); false while the recording is still on its way */
   bowl() { return this.once('bowl', 0.22, 1, 0, 0.7); }
+
+  /** starts fetching recordings ahead of their first use (a fireworks show about to begin) */
+  warm(names: string[]) { for (const n of names) this.buf(n); }
+
+  /**
+   * A firework heard from afar, `delay` seconds from now (the sound travels): a real burst recorded
+   * at the Cauterets fireworks (its echo off the valley included), a crackling tail recorded in
+   * Polinyà de Xúquer for crackling shells. `size` (about 1, 1.5 for a big shell) sets how loud and
+   * how deep; `far` (0..1) muffles it. False while the recordings are still on their way.
+   */
+  firework(delay: number, size: number, crackle: boolean, far: number) {
+    const big = size > 1.3;
+    // the deepest, longest boom for the big shells, now and then for the others
+    const boom = big ? (Math.random() < 0.6 ? 6 : 5) : 1 + Math.floor(Math.random() * (Math.random() < 0.15 ? 6 : 5));
+    const pan = Math.random() * 1.2 - 0.6, lp = 12000 - far * 8000;
+    const rate = big ? 0.82 + Math.random() * 0.1 : 0.9 + Math.random() * 0.2;
+    if (!this.once(`fw-boom${boom}`, 0.45 * size * (1 - far * 0.3), rate, pan, 0.45, lp, delay)) return false;
+    if (crackle) this.once(`fw-crackle${1 + Math.floor(Math.random() * 3)}`, 0.42 * (1 - far * 0.3) * (big ? 1.2 : 1), 0.95 + Math.random() * 0.1, pan + Math.random() * 0.2 - 0.1, 0.35, lp, delay + 0.25 + Math.random() * 0.35);
+    return true;
+  }
 
   /** a big temple bell: the gong, slowed down into a deep, long hum, far off */
   templeBell(strikes = 1, vol = 0.42) {

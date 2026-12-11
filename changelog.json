@@ -1,5 +1,18 @@
 [
   {
+    "version": "1.36.0",
+    "title": "Real fireworks sounds, gamepads only when focused",
+    "changes": [
+      "Fireworks now sound like real fireworks: the synthesized thump and crackle are gone, every burst plays a real recording",
+      "Six bursts cut from \"Fireworks #2\" by Pierre Sibanarco (fired in Cauterets on 14 July 2019, with the echo off the valley), and three crackling tails cut from \"Fireworks #1\" by Joseph Sardin (Polinyà de Xúquer); both CC0 (public domain) from BigSoundBank",
+      "Big shells take the deepest, longest boom; the others pick one of five bursts at a slightly different pitch each time, panned left or right",
+      "Willows, silver strobes and golden crowns (and one shell in five of the others) add a crackling tail a moment after the boom",
+      "The farther a burst, the later its sound arrives, the softer and the more muffled it is",
+      "The recordings (160 KB in all) are fetched as soon as a show begins, so the first bursts are already heard",
+      "In a computer's browser, gamepads only drive the game while its page has the focus (a pad used in another window no longer moves the koi or opens menus, on the title screen too); a button still held when the focus comes back doesn't count as a press. The wallpaper and the Android app are unchanged"
+    ]
+  },
+  {
     "version": "1.35.0",
     "title": "Grand fireworks, fewer and clearer currents",
     "changes": [

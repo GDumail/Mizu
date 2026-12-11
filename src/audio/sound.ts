@@ -92,32 +92,17 @@ export class Sound {
     this.bellAt(4, this.eng.now + 0.04, 0.025, 0, 0.95, -1);
   }
 
-  /** a distant firework: a soft low thump arriving after the flash, sometimes a faint crackle */
-  firework(delay: number, size = 1) {
-    if (!this.eng) return;
-    const c = this.eng.ctx, t = this.eng.now + delay;
-    const out = this.eng.out(this.eng.amb, 0.2 * size, Math.random() * 1.2 - 0.6, 0.75);
-    const s = c.createBufferSource(); s.buffer = this.eng.brown();
-    const lp = c.createBiquadFilter(); lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(380, t); lp.frequency.exponentialRampToValueAtTime(60, t + 0.9);
-    const g = c.createGain();
-    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(1, t + 0.02); g.gain.exponentialRampToValueAtTime(0.001, t + 1.4);
-    s.connect(lp).connect(g).connect(out);
-    s.start(t, Math.random() * 2); s.stop(t + 1.5);
-    if (Math.random() < 0.55) {
-      const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 2600;
-      const cg = c.createGain(); cg.gain.value = 0.2;
-      hp.connect(cg).connect(out);
-      const n = 12 + Math.floor(Math.random() * 18);
-      for (let i = 0; i < n; i++) {
-        const tt = t + 0.3 + Math.random() * 1.2;
-        const src = c.createBufferSource(); src.buffer = this.eng.noise();
-        const eg = c.createGain();
-        eg.gain.setValueAtTime(0.3 + Math.random() * 0.5, tt); eg.gain.exponentialRampToValueAtTime(0.001, tt + 0.03);
-        src.connect(eg).connect(hp);
-        src.start(tt, Math.random() * 3); src.stop(tt + 0.04);
-      }
-    }
+  /** the fireworks' recordings (fetched when a show begins, so the first bursts are heard) */
+  static FIREWORKS = ['fw-boom1', 'fw-boom2', 'fw-boom3', 'fw-boom4', 'fw-boom5', 'fw-boom6', 'fw-crackle1', 'fw-crackle2', 'fw-crackle3'];
+  fireworksSoon() { this.amb?.warm(Sound.FIREWORKS); }
+
+  /**
+   * A distant firework, `delay` seconds after the flash (0.4 to 1.3: the farther, the later and the
+   * more muffled): a real recorded burst, with a crackling tail for crackling shells. Silent until
+   * the recordings have arrived (the old synthesized thump is gone).
+   */
+  firework(delay: number, size = 1, crackle = false) {
+    this.amb?.firework(delay, size, crackle, Math.min(1, Math.max(0, (delay - 0.4) / 0.9)));
   }
 
   bubble() {

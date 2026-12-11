@@ -1,4 +1,5 @@
 import { el, tx } from './dom';
+import { padsLive } from '../input/input';
 
 declare const __APP_VERSION__: string;
 
@@ -42,7 +43,8 @@ export function showTitle(parent: HTMLElement, ready: Promise<void>): Promise<vo
         const now = g.buttons.map(b => b.pressed);
         const before = prev.get(g.index);
         prev.set(g.index, now);
-        if (before && performance.now() - born > 600 && FACE.some(i => now[i] && !before[i])) go();
+        // in a computer's browser, only while the page has the focus
+        if (before && padsLive() && performance.now() - born > 600 && FACE.some(i => now[i] && !before[i])) go();
       }
     }, 50);
   });
