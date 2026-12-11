@@ -116,6 +116,9 @@ button { font: inherit; color: inherit; }
 .exp > div { position: absolute; inset: 0; width: 0%; background: linear-gradient(90deg, var(--accent), var(--accent-2)); transition: width .6s cubic-bezier(.22,1,.36,1); }
 
 .top-right { position: absolute; right: calc(var(--pad) + var(--safe-r)); top: calc(var(--pad) + var(--top-r)); display: flex; gap: 10px; }
+/* temporary fireworks button: smaller, its burst in festival colours */
+.cbtn.fwbtn { --s: clamp(36px, 5.6vmin, 46px); align-self: center; }
+.cbtn.fwbtn .ico { stroke: url(#fw-grad); }
 
 .env-card {
   position: absolute; left: calc(var(--pad) + var(--safe-l)); bottom: calc(var(--pad) + var(--safe-b));

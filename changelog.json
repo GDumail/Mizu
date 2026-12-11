@@ -1,5 +1,23 @@
 [
   {
+    "version": "1.35.0",
+    "title": "Grand fireworks, fewer and clearer currents",
+    "changes": [
+      "Fireworks stay where they burst: rockets, sparks and flashes now live in the pond's world instead of following your koi across the screen",
+      "Much fuller shows: salvos of two or three rockets go up one right after the other every 0.6–1.7 s, and now and then a barrage of five to seven (about five times as many bursts as before)",
+      "About one shell in four is a big one, roughly twice as wide with twice the sparks, fatter sparks, a bigger flash on the water and a louder boom",
+      "New shells: chrysanthemums of three or four coloured layers, twinkling silver strobes, golden crowns that glitter as they fall (some turning silver), confetti bursts of three or four colours, double rings",
+      "Gold and silver willows, gold or silver peonies, peonies that change colour as they fade, gold and silver layers in many-coloured shells; nine colours plus gold and silver",
+      "Sparks start white-hot, leave streaks along their motion, add their light where they cross, and some rockets shed glitter as they climb",
+      "Bursts keep the same size on screen at any zoom (they used to look small once your koi had grown)",
+      "Sparks are drawn into one additive pixel buffer instead of thousands of tiny rectangles, and their number is capped by the graphics quality",
+      "Temporary button at the top right (a coloured burst) that starts a 45-second fireworks show at any hour or season, to try them out",
+      "Streams: the floor's current bands, the push, the drifting specks, the floating leaves and the white veil now all follow exactly the same streams (before, the veil showed on only about 40% of the streams you could see and feel)",
+      "Far fewer streams: about a quarter of the river network runs now, so streams cover about 3% of the pond instead of about 11%; carrier currents are also rarer (about 30% fewer)",
+      "Specks now appear wherever the veil shows a current, including thin streams and carrier currents crossing a corner of the view, and stay as dense when the view is wider at a higher level"
+    ]
+  },
+  {
     "version": "1.34.1",
     "title": "Every lily pad is opaque",
     "changes": [

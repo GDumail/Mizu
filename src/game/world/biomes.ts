@@ -96,7 +96,9 @@ export function biomeAt(x: number, y: number, o: BiomeW = out, floor = false): B
   const riv = Math.abs(fbm(x / 1200, y / 1200, 303, 2) - 0.5);
   const home = smoothstep(500, 950, Math.hypot(x, y));
   let deep = smoothstep(0.4, 0.32, depth) * home;
-  const streamW = smoothstep(0.03, 0.017, riv) * (1 - deep) * home;
+  // only the stretches that run (as `streamAt`): the floor's bands, the push, the specks and the
+  // veil all follow the very same streams
+  const streamW = riv < 0.03 && home > 0 ? smoothstep(0.03, 0.017, riv) * (1 - deep) * home * streamRun(x, y) : 0;
   const stream = floor ? 0 : streamW;
   const k = 1 - stream;
   deep *= k;
@@ -117,16 +119,20 @@ export function dominant(w: BiomeW): BiomeId {
 export const weighted = (w: BiomeW, table: BiomeW) => BIOMES.reduce((a, b) => a + w[b] * table[b], 0);
 
 /** share of the river network and of the carrier currents that actually run (higher: fewer) */
-const STREAM_KEEP = 0.49, JET_KEEP = 0.44;
+const STREAM_KEEP = 0.56, JET_KEEP = 0.5;
 
-/** how strong a stream runs at a point (cheap: no region lookup), 0..1 */
+/** only some stretches of the river network run (about a quarter): elsewhere the streams thin out and fade away */
+function streamRun(x: number, y: number) { return smoothstep(STREAM_KEEP, STREAM_KEEP + 0.06, fbm(x / 3400, y / 3400, 404, 2)); }
+
+/** how strong a stream runs at a point (cheap: no region lookup), 0..1; the same as `biomeAt(…).stream` */
 export function streamAt(x: number, y: number): number {
-  const depth = fbm(x / 1700, y / 1700, 101, 2);
   const riv = Math.abs(fbm(x / 1200, y / 1200, 303, 2) - 0.5);
+  if (riv >= 0.03) return 0;
   const home = smoothstep(500, 950, Math.hypot(x, y));
-  // only some stretches of the river network run: elsewhere the streams thin out and fade away
-  const run = smoothstep(STREAM_KEEP, STREAM_KEEP + 0.06, fbm(x / 3400, y / 3400, 404, 2));
+  if (home <= 0) return 0;
+  const run = streamRun(x, y);
   if (run <= 0) return 0;
+  const depth = fbm(x / 1700, y / 1700, 101, 2);
   return smoothstep(0.03, 0.017, riv) * (1 - smoothstep(0.4, 0.32, depth) * home) * home * run;
 }
 

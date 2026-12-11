@@ -6,6 +6,7 @@ export const ja: Record<Key, string> = {
   'title.start': 'タップしてはじめる',
   'title.startKey': 'キーを押してはじめる',
   'hud.level': 'Lv.',
+  'hud.fireworks': '花火（テスト）',
   'hud.exp': 'EXP',
   'menu.settings': '設定',
   'menu.collection': 'コレクション',

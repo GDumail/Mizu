@@ -888,15 +888,23 @@ export class Game implements ActiveHost {
     b.place(b.x + fx * k, b.y + fy * k);
   }
 
-  /** long bright streaks racing along the carrier currents */
+  /**
+   * How many spots to try per second for the specks of a current, so that they are as dense on the
+   * water whatever the size of the view (a wider view, at a higher level, gets as many per area).
+   */
+  private flowTries(rate: number) {
+    const v = this.view;
+    return rate * Math.max(1, (v.w / v.ppu) * (v.h / v.ppu) / 130000);
+  }
+
+  /** long bright streaks racing along the carrier currents (wherever the veil shows one) */
   private jetFx(dt: number) {
     const v = this.view, W = v.w / v.ppu, H = v.h / v.ppu;
-    if (jetAt(v.camX, v.camY) < 0.01 && jetAt(v.camX + W / 2, v.camY) < 0.01 && jetAt(v.camX - W / 2, v.camY) < 0.01 && jetAt(v.camX, v.camY + H / 2) < 0.01 && jetAt(v.camX, v.camY - H / 2) < 0.01) return;
-    const n = Math.round(dt * (this.quality === 0 ? 40 : 90) + Math.random());
+    const n = Math.min(60, Math.round(dt * this.flowTries(this.quality === 0 ? 40 : 90) + Math.random()));
     for (let i = 0; i < n; i++) {
       const x = v.camX + (Math.random() - 0.5) * W * 1.1, y = v.camY + (Math.random() - 0.5) * H * 1.1;
       const w = jetAt(x, y);
-      if (w < 0.25) continue;
+      if (w < 0.2) continue;
       const [fx, fy] = jetFlow(x, y), sp = w * (150 + Math.random() * 60);
       if (Math.random() < 0.75) this.particles.add(x, y, fx * sp, fy * sp, 0.7 + Math.random() * 0.6, [255, 250, 226], 3);
       else this.particles.add(x, y, fx * sp * 0.9, fy * sp * 0.9, 1 + Math.random(), [236, 246, 240], 0);
@@ -995,13 +1003,14 @@ export class Game implements ActiveHost {
   private streamFx(dt: number, sf: number) {
     if (this.biomeW.stream < 0.05 && this.biomeW.garden > 0.95) return;
     const v = this.view;
-    this.flowT += dt * (this.quality === 0 ? 18 : 42);
+    this.flowT = Math.min(60, this.flowT + dt * this.flowTries(this.quality === 0 ? 24 : 56));
     const W = v.w / v.ppu, H = v.h / v.ppu;
     while (this.flowT > 1) {
       this.flowT--;
       const x = v.camX + (Math.random() - 0.5) * W * 1.1, y = v.camY + (Math.random() - 0.5) * H * 1.1;
-      const w = biomeAt(x, y, {} as BiomeW).stream;
-      if (w < 0.35) continue;
+      // the same strength as the veil's: specks wherever it shows a stream
+      const w = streamAt(x, y);
+      if (w < 0.22) continue;
       const [fx, fy] = streamFlow(x, y);
       const speed = (34 + Math.random() * 26) * sf * w;
       if (Math.random() < 0.7) this.particles.add(x, y, fx * speed, fy * speed, 1.4 + Math.random() * 1.2, [232, 248, 246], 3);
@@ -1120,7 +1129,7 @@ export class Game implements ActiveHost {
       const tl = Math.hypot(tx, ty) || 1;
       if (n.flee <= 0) n.wander += angleDiff(n.wander, Math.atan2(ty, tx)) * dt * 0.8;
       b.update(dt, (tx / tl) * pace, (ty / tl) * pace, 64 * (b.length / BASE_LEN) * (n.flee > 0 ? 1.1 : 1), this.time);
-      if (this.biomeW.stream > 0.02) this.applyCurrent(b, biomeAt(b.x, b.y, {} as BiomeW).stream, dt, sf);
+      if (this.biomeW.stream > 0.02) this.applyCurrent(b, streamAt(b.x, b.y), dt, sf);
       if (this.inJet) this.applyJet(b, dt);
       // Gravity Well: a real pull that glides the koi toward you, faster the further it is
       // only koi visible on screen are drawn in, gently
@@ -1244,6 +1253,7 @@ export class Game implements ActiveHost {
     const env = this.env, pal = env.palette;
 
     this.decor.quality = this.quality;
+    this.sky.budget = this.quality === 0 ? 1200 : this.quality === 1 ? 2000 : 2800;
     this.causticT += dt * (1 - this.med * 0.7);
     // the wild koi deepest first; the koi you swim with always on top of them all (its depth changes
     // as it rises and dives, and sorting it with them made it slip under a wild koi mid-swim)

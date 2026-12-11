@@ -9,14 +9,69 @@ export interface Occluder { s: CanvasImageSource; x: number; y: number }
 /** lunar cycle, in game days */
 const LUNAR_DAYS = 8;
 
-interface Spark { x: number; y: number; vx: number; vy: number; age: number; life: number; col: [number, number, number]; drag: number; tx: number[]; ty: number[] }
-interface Rocket { x: number; y: number; vy: number; ty: number; kind: number; col: [number, number, number]; col2: [number, number, number] }
-const FW_COLS: [number, number, number][] = [[255, 90, 110], [255, 190, 70], [120, 220, 255], [170, 120, 255], [120, 255, 160], [255, 255, 255], [255, 140, 220]];
+type C3 = [number, number, number];
+/**
+ * A firework spark, in world units (it stays where it burst while the koi swims on): `c` its
+ * colour, turning to `c2` as it fades; `tw` how much it twinkles; `tail` how long a streak it
+ * leaves; `sz` 2 for the fat sparks of a big shell.
+ */
+interface Spark { x: number; y: number; vx: number; vy: number; age: number; life: number; c: C3; c2: C3 | null; drag: number; grav: number; tw: number; tail: number; sz: number }
+/** a rocket (world units); `wait`: seconds before it leaves (a salvo goes up one after the other) */
+interface Rocket { x: number; y: number; vy: number; ty: number; wait: number; kind: number; cols: C3[]; big: number; s: number; k: number; glitter: boolean }
+/* `s`: how much bigger than at the reference view the bursts are drawn (they keep their size on
+   screen); `k`: the same in world units per pixel; `big`: 1 or so, about 2 for a big shell */
+const FW_COLS: C3[] = [[255, 70, 90], [255, 140, 50], [255, 222, 90], [140, 255, 110], [80, 220, 255], [90, 130, 255], [175, 110, 255], [255, 110, 210], [255, 255, 255]];
+const GOLD: C3 = [255, 190, 80], SILVER: C3 = [214, 228, 255];
+/** kinds of shell: 0 peony, 1 willow, 2 ring, 3 two-tone, 4 chrysanthemum (layers), 5 silver strobe, 6 golden crown, 7 confetti */
+const KIND_W = [3, 1.4, 1.4, 1.4, 1.2, 1, 0.8, 1.1];
+const BIG_KIND_W = [1, 1.2, 0.4, 0.4, 2.6, 0.6, 1.6, 1.6];
+const pickW = (w: number[]) => { let v = Math.random() * w.reduce((a, b) => a + b, 0); for (let i = 0; i < w.length; i++) if ((v -= w[i]) <= 0) return i; return 0; };
+
+/**
+ * An additive pixel buffer: sparks add their light, so where they cross they brighten toward white.
+ * Only the box drawn into is cleared and uploaded.
+ */
+class GlowBuf {
+  canvas = document.createElement('canvas');
+  private ctx = this.canvas.getContext('2d')!;
+  private img!: ImageData;
+  private d!: Uint8ClampedArray;
+  private w = 0; private h = 0;
+  private x0 = 1 << 30; private y0 = 1 << 30; private x1 = -1; private y1 = -1;
+  resize(w: number, h: number) {
+    if (w === this.w && h === this.h) return;
+    this.w = this.canvas.width = w; this.h = this.canvas.height = h;
+    this.img = this.ctx.createImageData(w, h);
+    this.d = this.img.data;
+    this.x0 = this.y0 = 1 << 30; this.x1 = this.y1 = -1;
+  }
+  clear() {
+    if (this.x1 < this.x0) return;
+    for (let y = this.y0; y <= this.y1; y++) this.d.fill(0, (y * this.w + this.x0) * 4, (y * this.w + this.x1 + 1) * 4);
+    this.x0 = this.y0 = 1 << 30; this.x1 = this.y1 = -1;
+  }
+  add(x: number, y: number, r: number, g: number, b: number, k: number) {
+    x = Math.round(x); y = Math.round(y);
+    if (x < 0 || y < 0 || x >= this.w || y >= this.h || k <= 0.01) return;
+    if (x < this.x0) this.x0 = x; if (x > this.x1) this.x1 = x;
+    if (y < this.y0) this.y0 = y; if (y > this.y1) this.y1 = y;
+    const i = (y * this.w + x) * 4, d = this.d;
+    d[i] += r * k; d[i + 1] += g * k; d[i + 2] += b * k; d[i + 3] = 255;
+  }
+  /** draws what was added (on a 'lighter' context: black adds nothing) */
+  flush(c: CanvasRenderingContext2D) {
+    if (this.x1 < this.x0) return;
+    const x = this.x0, y = this.y0, w = this.x1 - x + 1, h = this.y1 - y + 1;
+    this.ctx.putImageData(this.img, 0, 0, x, y, w, h);
+    c.drawImage(this.canvas, x, y, w, h, x, y, w, h);
+  }
+}
 
 /**
  * The sky, as the pond sees it: reflections on the water (moon with its phases, stars, aurora,
  * rainbow) and the light the sky throws on it (golden hours).
- * Reflections follow the viewer, not the world, so they stay put on screen while the koi swims.
+ * Reflections follow the viewer, not the world, so they stay put on screen while the koi swims;
+ * fireworks are the exception: each stays where it burst.
  */
 export class Sky {
   private layer = document.createElement('canvas');
@@ -33,10 +88,18 @@ export class Sky {
   // fireworks (summer festival nights)
   private sparks: Spark[] = [];
   private rockets: Rocket[] = [];
-  private flashes: { x: number; y: number; age: number; col: [number, number, number] }[] = [];
+  private flashes: { x: number; y: number; age: number; s: number }[] = [];
+  private glowBuf = new GlowBuf();
   private fwT = 3;
+  /** seconds left of a show started by hand (the test button), whatever the season or the hour */
+  private showT = 0;
+  /** most sparks alive at once (the game lowers it with the quality) */
+  budget = 2800;
   /** a firework burst: `delay` until its sound arrives (it travels), `size` how big it was */
   onBurst?: (delay: number, size: number) => void;
+
+  /** starts a fireworks show now, for `seconds` */
+  show(seconds = 45) { this.showT = seconds; this.fwT = 0; }
 
   /**
    * Reflections and light, drawn after the night tint (they shine). `occ`: the lily pads drawn
@@ -52,7 +115,8 @@ export class Sky {
     else this.bow = 0;
     const auroraK = seasonal(env, [0, 0, 0.1, 1]) * Math.max(0, night - 0.3) / 0.7 * clear;
     const day = Math.floor(env.s.clock / DAY_LEN);
-    const festival = seasonal(env, [0, 1, 0, 0]) > 0.5 && hash2(day, 0, 600) < 0.5 && env.dayT > 0.82 && env.dayT < 0.98 && w.rain < 0.1 ? 1 : 0;
+    this.showT = Math.max(0, this.showT - dt);
+    const festival = this.showT > 0 || (seasonal(env, [0, 1, 0, 0]) > 0.5 && hash2(day, 0, 600) < 0.5 && env.dayT > 0.82 && env.dayT < 0.98 && w.rain < 0.1) ? 1 : 0;
     const fw = festival > 0 || this.sparks.length > 0 || this.rockets.length > 0;
     if (this.bow > 0.01 || auroraK > 0.03 || fw) {
       const L = this.layer, c = this.lctx;
@@ -142,79 +206,159 @@ export class Sky {
 
   // ------------------------------------------------------------------ fireworks
   /**
-   * Summer festival nights: rockets climb and burst high above, mirrored on the pond: peonies,
-   * golden willows drooping slowly, rings, two-tone bursts; each lights the water for an instant,
-   * and its soft boom arrives a moment later.
+   * Summer festival nights: salvos of two or three rockets climb and burst high above, mirrored on
+   * the pond, one salvo hard on the heels of the last, now and then a barrage of five to seven.
+   * Peonies (some turning colour as they fade), golden or silver willows drooping slowly, rings and
+   * double rings, two-tone bursts, chrysanthemums of three or four coloured layers, twinkling silver
+   * strobes, golden crowns, confetti; about one shell in four is a big one. Everything stays where
+   * it burst (world coordinates) while the koi swims on; each burst lights the water for an
+   * instant, and its soft boom arrives a moment later.
    */
   private fireworks(c: CanvasRenderingContext2D, v: View, dt: number, on: number) {
+    // world → screen: x * ppu + ox
+    const ppu = v.ppu, ox = v.w / 2 - v.camX * ppu, oy = v.h / 2 - v.camY * ppu;
     this.fwT -= dt;
     if (on && this.fwT <= 0) {
-      const salvo = Math.random() < 0.25 ? 3 : 1;
-      this.fwT = salvo > 1 ? 4 + Math.random() * 3 : 1.4 + Math.random() * 3.6;
-      for (let i = 0; i < salvo; i++) {
-        const col = FW_COLS[Math.floor(Math.random() * FW_COLS.length)], col2 = FW_COLS[Math.floor(Math.random() * FW_COLS.length)];
-        this.rockets.push({ x: v.w * (0.12 + 0.76 * Math.random()), y: v.h + 4 + i * 30, vy: -v.h * (0.85 + Math.random() * 0.25), ty: v.h * (0.1 + 0.38 * Math.random()), kind: Math.floor(Math.random() * 4), col, col2 });
-      }
+      const barrage = Math.random() < 0.12;
+      const n = barrage ? 5 + Math.floor(Math.random() * 3) : Math.random() < 0.55 ? 3 : 2;
+      this.fwT = barrage ? 2.4 + Math.random() * 1.2 : 0.6 + Math.random() * 1.1;
+      // spread across the view: each rocket its own band of the width, in a random order
+      const order = Array.from({ length: n }, (_, i) => i).sort(() => Math.random() - 0.5);
+      for (let i = 0; i < n; i++) this.launch(v, (order[i] + 0.15 + 0.7 * Math.random()) / n, i * (barrage ? 0.12 : 0.08 + Math.random() * 0.3));
     }
-    // rockets: a small rising spark with a faint tail
+    const G = this.glowBuf;
+    G.resize(v.w, v.h);
+    G.clear();
+    // rockets: a small rising spark with a faint tail, some shedding glitter
     for (const r of this.rockets) {
+      if (r.wait > 0) { r.wait -= dt; continue; }
       r.y += r.vy * dt; r.vy *= 1 - dt * 0.6;
-      c.globalAlpha = 0.7;
-      c.fillStyle = 'rgb(255,220,170)';
-      c.fillRect(Math.round(r.x), Math.round(r.y), 1, 2);
-      c.globalAlpha = 0.25;
-      c.fillRect(Math.round(r.x), Math.round(r.y) + 2, 1, 4);
-      if (r.y <= r.ty) this.burst(r);
+      const sx = r.x * ppu + ox, sy = r.y * ppu + oy;
+      G.add(sx, sy, 255, 226, 180, 0.9); G.add(sx, sy + 1, 255, 226, 180, 0.6);
+      for (let i = 2; i < 6; i++) G.add(sx, sy + i, 255, 190, 120, 0.3 * (1 - i / 6));
+      if (r.glitter && Math.random() < dt * 40) this.sparks.push({ x: r.x + (Math.random() - 0.5) * 2 / ppu, y: r.y + 3 / ppu, vx: (Math.random() - 0.5) * 6 / ppu, vy: 4 / ppu, age: 0, life: 0.35 + Math.random() * 0.3, c: GOLD, c2: null, drag: 2, grav: 10 / ppu, tw: 0.8, tail: 0, sz: 1 });
+      if (r.y <= r.ty || r.vy > -12 / ppu) this.burst(r);
     }
-    this.rockets = this.rockets.filter(r => r.y > r.ty);
+    this.rockets = this.rockets.filter(r => r.wait > 0 || (r.y > r.ty && r.vy <= -12 / ppu));
     // flashes on the water
     for (const f of this.flashes) {
       f.age += dt;
-      c.globalAlpha = 0.3 * Math.max(0, 1 - f.age / 0.35);
-      const s = 90;
-      c.drawImage(this.glow(), f.x - s / 2, f.y - s / 2, s, s);
+      c.globalAlpha = 0.32 * Math.max(0, 1 - f.age / 0.35);
+      const s = 90 * f.s;
+      c.drawImage(this.glow(), f.x * ppu + ox - s / 2, f.y * ppu + oy - s / 2, s, s);
     }
     this.flashes = this.flashes.filter(f => f.age < 0.35);
-    // sparks with short fading trails
-    for (const p of this.sparks) {
-      p.age += dt;
-      p.vx *= 1 - p.drag * dt; p.vy = p.vy * (1 - p.drag * dt) + 16 * dt;
-      p.tx.unshift(p.x); p.ty.unshift(p.y);
-      if (p.tx.length > 5) { p.tx.pop(); p.ty.pop(); }
-      p.x += p.vx * dt; p.y += p.vy * dt;
-      const u = p.age / p.life, a = u < 0.7 ? 1 : (1 - u) / 0.3;
-      const flick = u > 0.6 && Math.random() < 0.3 ? 0.3 : 1;   // crackling at the end
-      c.fillStyle = `rgb(${p.col[0]},${p.col[1]},${p.col[2]})`;
-      for (let i = 0; i < p.tx.length; i++) {
-        c.globalAlpha = a * 0.35 * (1 - i / p.tx.length);
-        c.fillRect(Math.round(p.tx[i]), Math.round(p.ty[i]), 1, 1);
-      }
-      c.globalAlpha = a * flick;
-      const big = u < 0.45 ? 2 : 1;
-      c.fillRect(Math.round(p.x), Math.round(p.y), big, big);
-    }
-    this.sparks = this.sparks.filter(p => p.age < p.life);
     c.globalAlpha = 1;
+    // sparks with short streaks behind them
+    const sp = this.sparks;
+    let n = 0;
+    for (let j = 0; j < sp.length; j++) {
+      const p = sp[j];
+      p.age += dt;
+      if (p.age >= p.life) continue;
+      sp[n++] = p;
+      const k = 1 - p.drag * dt;
+      p.vx *= k; p.vy = p.vy * k + p.grav * dt;
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      const sx = p.x * ppu + ox, sy = p.y * ppu + oy;
+      if (sx < -10 || sy < -10 || sx > v.w + 10 || sy > v.h + 10) continue;
+      const u = p.age / p.life;
+      let a = u < 0.65 ? 1 : (1 - u) / 0.35;
+      if (u > 0.6 && Math.random() < 0.3) a *= 0.3;              // crackling at the end
+      if (p.tw && u > 0.2 && Math.random() < p.tw * 0.5) a *= 0.15; // twinkling
+      let R = p.c[0], Gc = p.c[1], B = p.c[2];
+      if (p.c2 && u > 0.4) {                                       // turning colour as it fades
+        const m = Math.min(1, (u - 0.4) / 0.2);
+        R += (p.c2[0] - R) * m; Gc += (p.c2[1] - Gc) * m; B += (p.c2[2] - B) * m;
+      }
+      if (u < 0.08) { R += (255 - R) * 0.5; Gc += (255 - Gc) * 0.5; B += (255 - B) * 0.5; } // white-hot at first
+      for (let i = 1; i <= p.tail; i++) G.add(sx - p.vx * ppu * i * 0.022, sy - p.vy * ppu * i * 0.022, R, Gc, B, a * 0.4 * (1 - i / (p.tail + 1)));
+      if (u < (p.sz > 1 ? 0.55 : 0.3)) {
+        const h = a * (p.sz > 1 ? 0.85 : 0.6);
+        G.add(sx, sy, R, Gc, B, h); G.add(sx + 1, sy, R, Gc, B, h); G.add(sx, sy + 1, R, Gc, B, h); G.add(sx + 1, sy + 1, R, Gc, B, h);
+      } else G.add(sx, sy, R, Gc, B, a);
+    }
+    sp.length = n;
+    G.flush(c);
+  }
+
+  /** a rocket from the bottom of the view; `fx` where across it (0..1), `wait` before it leaves */
+  private launch(v: View, fx: number, wait: number) {
+    const ppu = v.ppu, W = v.w / ppu, H = v.h / ppu;
+    const big = Math.random() < 0.25 ? 1.7 + Math.random() * 0.6 : 0.8 + Math.random() * 0.35;
+    const kind = pickW(big > 1.5 ? BIG_KIND_W : KIND_W);
+    // four colours, all different (a shell uses one to four of them)
+    const pool = FW_COLS.slice(), cols: C3[] = [];
+    for (let i = 0; i < 4; i++) cols.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+    // some many-coloured shells get a gold or silver layer, some peonies are all gold or silver
+    if ((kind === 4 || kind === 7) && Math.random() < 0.4) cols[Math.floor(Math.random() * 4)] = Math.random() < 0.5 ? GOLD : SILVER;
+    if (kind === 0 && Math.random() < 0.25) cols[0] = Math.random() < 0.5 ? GOLD : SILVER;
+    // the bursts keep their size on screen at any zoom; big shells burst higher, to fit
+    const s = clamp(v.h / 300, 0.8, 2.4);
+    const at = big > 1.5 ? 0.1 + Math.random() * 0.2 : 0.12 + Math.random() * 0.38;
+    this.rockets.push({
+      x: v.camX + (0.08 + 0.84 * fx - 0.5) * W, y: v.camY + H / 2 + 4 / ppu, vy: -H * (0.95 + Math.random() * 0.25),
+      ty: v.camY + (at - 0.5) * H, wait, kind, cols, big, s, k: s / ppu, glitter: Math.random() < 0.4,
+    });
   }
 
   private burst(r: Rocket) {
-    const kinds = [
-      { n: 80, sp: 78, life: 1.8, drag: 1.2 },     // peony
-      { n: 70, sp: 64, life: 3, drag: 1.8 },       // golden willow
-      { n: 56, sp: 82, life: 1.6, drag: 1.1 },     // ring
-      { n: 90, sp: 74, life: 2, drag: 1.3 },       // two-tone
-    ];
-    const k = kinds[r.kind];
-    const gold: [number, number, number] = [255, 196, 96];
-    for (let i = 0; i < k.n; i++) {
-      const a = (i / k.n) * Math.PI * 2 + Math.random() * 0.08;
-      const s = r.kind === 2 ? k.sp : k.sp * (0.35 + 0.65 * Math.sqrt(Math.random()));
-      const col = r.kind === 1 ? gold : r.kind === 3 && i % 2 ? r.col2 : r.col;
-      this.sparks.push({ x: r.x, y: r.ty, vx: Math.cos(a) * s, vy: Math.sin(a) * s * 0.85, age: 0, life: k.life * (0.8 + Math.random() * 0.4), col, drag: k.drag, tx: [], ty: [] });
+    const k = r.k, K = k * r.big, sz = r.big > 1.5 ? 2 : 1;
+    const m = (r.big > 1.5 ? r.big * 1.15 : 1) * clamp(Math.sqrt(r.s), 0.9, 1.4);
+    const sph = () => 0.35 + 0.65 * Math.sqrt(Math.random());
+    const ang = (i: number, n: number) => (i / n) * Math.PI * 2 + Math.random() * 0.08;
+    const add = (a: number, speed: number, life: number, drag: number, c: C3, c2: C3 | null = null, tw = 0, tail = 3, grav = 16) => {
+      this.sparks.push({ x: r.x, y: r.y, vx: Math.cos(a) * speed * K, vy: Math.sin(a) * speed * K * 0.85, age: 0, life: life * (0.8 + Math.random() * 0.4), c, c2, drag, grav: grav * k, tw, tail, sz });
+    };
+    const [c0, c1] = r.cols;
+    switch (r.kind) {
+      case 0: { // peony, some turning colour as they fade
+        const n = Math.round(80 * m), turn = Math.random() < 0.4 ? c1 : null;
+        for (let i = 0; i < n; i++) add(ang(i, n), 78 * sph(), 1.8, 1.2, c0, turn);
+        break;
+      }
+      case 1: { // willow: gold or silver, long drooping streaks
+        const col = Math.random() < 0.3 ? SILVER : GOLD, n = Math.round(70 * m);
+        for (let i = 0; i < n; i++) add(ang(i, n), 64 * sph(), 3.2, 1.9, col, null, 0.25, 5, 20);
+        break;
+      }
+      case 2: { // ring, half the time a second, smaller ring of another colour inside
+        const n = Math.round(56 * m);
+        for (let i = 0; i < n; i++) add(ang(i, n), 82, 1.6, 1.1, c0);
+        if (Math.random() < 0.5) { const n2 = Math.round(40 * m); for (let i = 0; i < n2; i++) add(ang(i, n2), 46, 1.5, 1.1, c1); }
+        break;
+      }
+      case 3: { // two-tone: one half of each colour
+        const n = Math.round(90 * m), off = Math.random() * Math.PI * 2;
+        for (let i = 0; i < n; i++) { const a = ang(i, n); add(a, 74 * sph(), 2, 1.3, Math.sin(a - off) > 0 ? c0 : c1); }
+        break;
+      }
+      case 4: { // chrysanthemum: three or four layers, each its own colour, the outer the widest
+        const L = r.big > 1.5 || Math.random() < 0.5 ? 4 : 3, n = Math.round(130 * m);
+        for (let l = 0; l < L; l++) {
+          const f = (l + 1) / L, nl = Math.round(n * (0.4 + 0.6 * f) / (L * 0.7));
+          for (let i = 0; i < nl; i++) add(ang(i, nl), 84 * f * (0.88 + 0.12 * Math.random()), 1.7 + 0.3 * f, 1.2, r.cols[l]);
+        }
+        break;
+      }
+      case 5: { // silver strobe: twinkling silver, a few golden sparks among them
+        const n = Math.round(90 * m);
+        for (let i = 0; i < n; i++) add(ang(i, n), 72 * sph(), 2.3, 1.4, i % 5 ? SILVER : GOLD, null, 0.9, 1);
+        break;
+      }
+      case 6: { // golden crown: slow, long-lived gold glittering as it falls, some turning silver
+        const n = Math.round(85 * m);
+        for (let i = 0; i < n; i++) add(ang(i, n), 70 * sph(), 3.4, 1.6, GOLD, Math.random() < 0.3 ? SILVER : null, 0.45, 5, 18);
+        break;
+      }
+      default: { // confetti: every spark one of three or four colours
+        const n = Math.round(100 * m), nc = Math.random() < 0.5 ? 3 : 4;
+        for (let i = 0; i < n; i++) add(ang(i, n), 76 * sph(), 1.9, 1.25, r.cols[Math.floor(Math.random() * nc)]);
+      }
     }
-    if (this.sparks.length > 900) this.sparks.splice(0, this.sparks.length - 900);
-    this.flashes.push({ x: r.x, y: r.ty, age: 0, col: r.col });
-    this.onBurst?.(0.4 + Math.random() * 0.9, r.kind === 1 ? 1.2 : 1);
+    if (this.sparks.length > this.budget) this.sparks.splice(0, this.sparks.length - this.budget);
+    this.flashes.push({ x: r.x, y: r.y, age: 0, s: r.s * r.big });
+    this.onBurst?.(0.4 + Math.random() * 0.9, r.big > 1.5 ? 1.5 : r.kind === 1 ? 1.2 : 1);
   }
 
   // ------------------------------------------------------------------ rainbow
