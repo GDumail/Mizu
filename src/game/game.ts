@@ -109,6 +109,7 @@ export class Game implements ActiveHost {
   cam = { x: 0, y: 0 };
   zoom = 1;
   playing = false;
+  /** a menu is open: the player steers nothing (auto play keeps swimming behind it) */
   paused = false;
   onCapture?: (e: CaptureEvent) => void;
   onHint?: (k: Key) => void;
@@ -336,7 +337,7 @@ export class Game implements ActiveHost {
       else if (icon === 'calm') use = !!n && n.species.rarity >= 3;
       else if (icon === 'pulse') use = !!n && n.progress > 0.05;
       else if (icon === 'time') use = !!n && (n.flee > 0 || n.species.rarity >= 4);
-      if (use && this.useActive(i)) this.onAutoUse?.(i);
+      if (use && this.useActive(i, true)) this.onAutoUse?.(i);
     });
   }
 
@@ -376,11 +377,17 @@ export class Game implements ActiveHost {
     this.mods = m;
   }
 
-  /** Trigger the i-th active ability (button / Space / gamepad). */
-  useActive(i: number) {
+  /** a menu is open and nobody swims the koi meanwhile: it rests until the menu closes */
+  private get resting() { return this.paused && !this.autoplay; }
+
+  /**
+   * Trigger the i-th active ability (button / Space / gamepad, or `auto` play). With a menu open,
+   * only auto play can: the player's keys and buttons belong to the menu.
+   */
+  useActive(i: number, auto = false) {
     const a = this.actives[i];
-    if (!a || a.cd > 0 || !this.playing || this.paused || this.tp) return false;
-    diag.event('ability', { id: a.effect.id, auto: this.autoplay && this.time - this.manualT > 2.5 ? 1 : 0 });
+    if (!a || a.cd > 0 || !this.playing || (this.paused && !auto) || this.tp) return false;
+    diag.event('ability', { id: a.effect.id, auto: auto ? 1 : 0 });
     a.effect.active!.use(this, a.power);
     a.cd = a.effect.active!.cd;
     this.buzz('light');
@@ -770,7 +777,8 @@ export class Game implements ActiveHost {
     if (Math.hypot(dx, dy) > 0.12) this.manualT = this.time;
     const toward = this.playing && Math.hypot(dx, dy) <= 0.12 ? this.followStep() : null;
     if (toward) { dx = toward[0]; dy = toward[1]; this.manualT = this.time; }
-    if (this.autoplay && this.playing && !this.paused && this.time - this.manualT > this.manualHold) {
+    // (a menu open: nobody is steering, the pilot takes over at once)
+    if (this.autoplay && this.playing && (this.paused || this.time - this.manualT > this.manualHold)) {
       const d = this.autopilot(dt);
       dx = d[0]; dy = d[1];
     }
@@ -778,7 +786,7 @@ export class Game implements ActiveHost {
       const a = this.time * 0.18; // idle autopilot on the title screen
       dx = Math.cos(a) * 0.5; dy = Math.sin(a * 2) * 0.5;
     }
-    if (this.paused) { dx = 0; dy = 0; }
+    if (this.resting) { dx = 0; dy = 0; }
     this.computeMods();
     const fx = this.fx;
     for (const k of ['dashT', 'slowT', 'lureT', 'calmT', 'revealT', 'surgeT', 'gravT'] as const) fx[k] = Math.max(0, fx[k] - dt);
@@ -811,7 +819,7 @@ export class Game implements ActiveHost {
     this.applyJet(p, dt);
     this.jetFx(dt);
     this.meditation(dt, dx, dy);
-    if (this.playing && !this.paused) {
+    if (this.playing && !this.resting) {
       this.stats.dist += Math.abs(p.speed) * dt;
       if (this.med > 0.5) { this.stats.med += dt; this.medRun += dt; this.stats.medBest = Math.max(this.stats.medBest, this.medRun); } else this.medRun = 0;
     }
@@ -918,7 +926,7 @@ export class Game implements ActiveHost {
    */
   private meditation(dt: number, dx: number, dy: number) {
     const p = this.player.body;
-    const still = this.playing && !this.paused && !this.tp && Math.hypot(dx, dy) < 0.12 && Math.abs(p.speed) < 6;
+    const still = this.playing && !this.resting && !this.tp && Math.hypot(dx, dy) < 0.12 && Math.abs(p.speed) < 6;
     this.stillT = still ? this.stillT + dt : 0;
     const target = this.stillT > 5 ? 1 : 0;
     this.med = Math.max(0, Math.min(1, this.med + (target - this.med > 0 ? dt * 0.45 : -dt * 3)));

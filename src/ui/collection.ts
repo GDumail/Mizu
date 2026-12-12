@@ -355,6 +355,19 @@ export class Collection {
     this.updateSkills();
   }
 
+  private updateCount() { this.count.textContent = tf('coll.count', { n: this.tally().all.toLocaleString(getLang()) }); }
+
+  /**
+   * A koi joined while the collection is open (auto play goes on behind it): the counts follow at once
+   * and its card glides in, unless the list is scrolled or a koi is being looked at (nothing moves then).
+   */
+  added() {
+    if (!this.isOpen || this.picking) return;
+    if (!this.detail.isOpen && this.body.scrollTop < 4) { this.build(true); return; }
+    this.updateTabs();
+    this.updateCount();
+  }
+
   /**
    * Rebuilds the grid. With `animate`, cards that stay glide to their new place (FLIP), leaving
    * cards shrink and fade out, and new cards pop in with a short stagger.
@@ -363,7 +376,7 @@ export class Collection {
     const all = this.game.save.koi;
     this.buildTabs();
     this.updateTabs();
-    this.count.textContent = tf('coll.count', { n: this.tally().all.toLocaleString(getLang()) });
+    this.updateCount();
 
     this.list = this.order(all);
 

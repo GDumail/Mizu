@@ -33,6 +33,7 @@ const game = new Game(save, hud);
 const card = new CaptureCard(ui);
 game.onCapture = e => {
   card.push(e);
+  if (e.isNew) collection.added();
   if (game.save.koi.length >= 2) tip('collection', 'tip.collection', 4200);
 };
 /** One-time tips, remembered in the save. */

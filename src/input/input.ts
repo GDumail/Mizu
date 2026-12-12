@@ -131,5 +131,6 @@ export class Input {
     if (m > 1) { x /= m; y /= m; }
     this.x = this.enabled ? clamp(x, -1, 1) : 0;
     this.y = this.enabled ? clamp(y, -1, 1) : 0;
+    if (!this.enabled) this.boost = false; // a menu is open: it doesn't push the pilot either
   }
 }

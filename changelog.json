@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.37.0",
+    "title": "Auto-play goes on in the menus",
+    "changes": [
+      "Auto-play keeps swimming, befriending koi and using its skills while the collection, the garden or the settings are open (on the wallpaper too)",
+      "Opening a menu hands the koi to auto-play at once, without waiting for the few seconds that usually follow your own steering",
+      "Without auto-play, nothing changes: your koi waits where it is until the menu closes",
+      "Keys and gamepad buttons pressed in a menu never trigger a skill or a boost, even while auto-play is swimming",
+      "A koi befriended while the collection is open joins it live: the counts follow and its card glides in, unless the list is scrolled or a koi's details are open (only the counts change then)"
+    ]
+  },
+  {
     "version": "1.36.2",
     "title": "Fireworks test button removed",
     "changes": [
