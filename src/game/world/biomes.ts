@@ -84,7 +84,7 @@ function regions(x: number, y: number, o: BiomeW, share: number) {
 
 /**
  * Smooth biome weights at a world position (they sum to 1).
- * Deep lakes come from a large depth noise, streams from a ridged noise line, and everything
+ * Deep lakes come from a large depth noise, streams from long meandering lines, and everything
  * else from the region patchwork. The area around the start is always a calm koi garden.
  * `floor`: weights for drawing the floor. Streams are a current flowing *over* the floor, so they
  * don't take any share there: the other biomes keep their full weights (they sum to 1 without the
@@ -93,12 +93,11 @@ function regions(x: number, y: number, o: BiomeW, share: number) {
 export function biomeAt(x: number, y: number, o: BiomeW = out, floor = false): BiomeW {
   for (const b of BIOMES) o[b] = 0;
   const depth = fbm(x / 1700, y / 1700, 101, 2);
-  const riv = Math.abs(fbm(x / 1200, y / 1200, 303, 2) - 0.5);
   const home = smoothstep(500, 950, Math.hypot(x, y));
   let deep = smoothstep(0.4, 0.32, depth) * home;
   // only the stretches that run (as `streamAt`): the floor's bands, the push, the specks and the
   // veil all follow the very same streams
-  const streamW = riv < 0.03 && home > 0 ? smoothstep(0.03, 0.017, riv) * (1 - deep) * home * streamRun(x, y) : 0;
+  const streamW = home > 0 ? currentAt(STREAMS, x, y) * (1 - deep) * home : 0;
   const stream = floor ? 0 : streamW;
   const k = 1 - stream;
   deep *= k;
@@ -118,53 +117,68 @@ export function dominant(w: BiomeW): BiomeId {
 
 export const weighted = (w: BiomeW, table: BiomeW) => BIOMES.reduce((a, b) => a + w[b] * table[b], 0);
 
-/** share of the river network and of the carrier currents that actually run (higher: fewer) */
-const STREAM_KEEP = 0.56, JET_KEEP = 0.5;
+// ---------------------------------------------------------------- currents
+/**
+ * Currents are long meandering lines crossing the pond side by side, one per lane: a wavy curve along
+ * one axis, so it can't close on itself nor spread into a pool, and it keeps its width all along.
+ * (They used to be level lines of a noise, which do both: whole whirlpools of currents.) Only some
+ * stretches of each line run; they fade in and out at their ends.
+ */
+interface Currents {
+  /** axis they follow (unit vector) */
+  ax: number; ay: number;
+  /** width of a lane (one line in each; the bends never leave it) */
+  gap: number;
+  /** distance from the line where the water is calm again, and where it runs at its strongest */
+  half: number; core: number;
+  /** the meanders: length and reach on each side */
+  bends: [number, number][];
+  /** length of the stretches, and how few of them run (0..1, higher: fewer) */
+  run: number; keep: number;
+  seed: number;
+}
+const axis = (a: number) => ({ ax: Math.cos(a), ay: Math.sin(a) });
+/** Streams: narrow winding brooks over the floor (none over the deep). */
+const STREAMS: Currents = { ...axis(1.95), gap: 4600, half: 62, core: 28, bends: [[1900, 800], [700, 130]], run: 2600, keep: 0.6, seed: 303 };
+/** Carrier currents: a few long, broad "highways" of fast water, carrying the koi far without effort. */
+const JETS: Currents = { ...axis(0.35), gap: 11000, half: 85, core: 38, bends: [[5200, 1900], [1900, 350]], run: 6500, keep: 0.56, seed: 808 };
 
-/** only some stretches of the river network run (about a quarter): elsewhere the streams thin out and fade away */
-function streamRun(x: number, y: number) { return smoothstep(STREAM_KEEP, STREAM_KEEP + 0.06, fbm(x / 3400, y / 3400, 404, 2)); }
+/** where the line of lane `k` passes, `u` along the axis */
+function lineAt(c: Currents, u: number, k: number) {
+  let v = k * c.gap;
+  for (let i = 0; i < c.bends.length; i++) v += (vnoise(u / c.bends[i][0], k, c.seed + i) - 0.5) * 2 * c.bends[i][1];
+  return v;
+}
+const slopeAt = (c: Currents, u: number, k: number) => (lineAt(c, u + 4, k) - lineAt(c, u - 4, k)) / 8;
+
+/** how strong a current runs at a point, 0..1 */
+function currentAt(c: Currents, x: number, y: number): number {
+  const u = x * c.ax + y * c.ay, v = y * c.ax - x * c.ay, k = Math.round(v / c.gap);
+  const off = Math.abs(v - lineAt(c, u, k));
+  if (off > c.half * 2.5) return 0;
+  const run = smoothstep(c.keep, c.keep + 0.08, vnoise(u / c.run, k, c.seed + 9));
+  if (run <= 0) return 0;
+  return smoothstep(c.half, c.core, off / Math.hypot(1, slopeAt(c, u, k))) * run;
+}
+/** direction of a current (along its line, one way for each line) as a unit vector */
+function currentFlow(c: Currents, x: number, y: number): [number, number] {
+  const u = x * c.ax + y * c.ay, k = Math.round((y * c.ax - x * c.ay) / c.gap);
+  const s = slopeAt(c, u, k), l = (hash2(k, 5, c.seed) < 0.5 ? -1 : 1) / Math.hypot(1, s);
+  return [(c.ax - s * c.ay) * l, (c.ay + s * c.ax) * l];
+}
 
 /** how strong a stream runs at a point (cheap: no region lookup), 0..1; the same as `biomeAt(…).stream` */
 export function streamAt(x: number, y: number): number {
-  const riv = Math.abs(fbm(x / 1200, y / 1200, 303, 2) - 0.5);
-  if (riv >= 0.03) return 0;
+  const w = currentAt(STREAMS, x, y);
+  if (w <= 0) return 0;
   const home = smoothstep(500, 950, Math.hypot(x, y));
-  if (home <= 0) return 0;
-  const run = streamRun(x, y);
-  if (run <= 0) return 0;
-  const depth = fbm(x / 1700, y / 1700, 101, 2);
-  return smoothstep(0.03, 0.017, riv) * (1 - smoothstep(0.4, 0.32, depth) * home) * home * run;
+  return home <= 0 ? 0 : w * (1 - smoothstep(0.4, 0.32, fbm(x / 1700, y / 1700, 101, 2)) * home) * home;
 }
+export const streamFlow = (x: number, y: number) => currentFlow(STREAMS, x, y);
 
-// ---------------------------------------------------------------- carrier currents
-/**
- * Carrier currents: a few long, broad "highways" of fast water crossing the whole pond (a thin
- * ridge of a very large noise), carrying the koi far without effort. 0..1 strength.
- */
-const JET = 4200;
-export function jetAt(x: number, y: number): number {
-  const n = fbm(x / JET + 31, y / JET - 17, 808, 2);
-  const run = smoothstep(JET_KEEP, JET_KEEP + 0.05, fbm(x / 9000 - 7, y / 9000 + 3, 909, 2));
-  if (run <= 0) return 0;
-  return smoothstep(0.013, 0.005, Math.abs(n - 0.5)) * smoothstep(900, 1500, Math.hypot(x, y)) * run;
-}
-/** direction of a carrier current (along its ridge, one consistent way) */
-export function jetFlow(x: number, y: number): [number, number] {
-  const e = 8, f = (a: number, b: number) => fbm(a / JET + 31, b / JET - 17, 808, 2);
-  const gx = f(x + e, y) - f(x - e, y), gy = f(x, y + e) - f(x, y - e);
-  const l = Math.hypot(gx, gy) || 1;
-  return [-gy / l, gx / l];
-}
-
-/** Stream flow direction (along the ridge line of the river noise) as a unit vector. */
-export function streamFlow(x: number, y: number): [number, number] {
-  const e = 6;
-  const f = (a: number, b: number) => fbm(a / 1200, b / 1200, 303, 2);
-  const gx = f(x + e, y) - f(x - e, y), gy = f(x, y + e) - f(x, y - e);
-  const l = Math.hypot(gx, gy) || 1;
-  // perpendicular to the gradient; orientation flips by side, keep one consistent direction
-  return [-gy / l, gx / l];
-}
+/** how strong a carrier current runs at a point, 0..1 (none around the home garden) */
+export const jetAt = (x: number, y: number) => currentAt(JETS, x, y) * smoothstep(900, 1500, Math.hypot(x, y));
+export const jetFlow = (x: number, y: number) => currentFlow(JETS, x, y);
 
 // ---------------------------------------------------------------- floor shaders
 // Each writes an albedo color into `c` for a world position. `inv` is world units per pixel.

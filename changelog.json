@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.37.1",
+    "title": "No more whirlpools, far fewer currents",
+    "changes": [
+      "Currents no longer turn into whirlpools: they used to close on themselves or spread into pools wider than the screen, with water running every way around the koi",
+      "Streams and carrier currents are now long open rivers, winding gently, the same width all along, fading in and out at their ends",
+      "Far fewer of them: on an ultra-wide screen at level 10, a current is in view about 13% of the time instead of 34% (on a smaller view, about 6% instead of 16%)",
+      "The big loop of current around the home garden is gone",
+      "Each current always flows one way, and a koi carried by it never comes back to where it was"
+    ]
+  },
+  {
     "version": "1.37.0",
     "title": "Auto-play goes on in the menus",
     "changes": [
